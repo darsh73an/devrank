@@ -123,3 +123,4 @@ Data collection consent and recruiter visibility consent are strictly independen
 - LeetCode uses an unofficial GraphQL endpoint; schema validation and automatic manual fallback ensure candidate assessments never stall if LeetCode changes its API.
 - Bio-token verification confirms account control across GitHub, LeetCode, and Codeforces, not authorship of every individual repository.
 - Default role weights are initial calibrated baselines and should be periodically reviewed against recruiter hiring outcomes stored in `ScoreSnapshot` and `RecruiterDecision`.# devrank
+# devrank
