@@ -1,0 +1,365 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  candidate
+  recruiter
+  admin
+}
+
+enum DeveloperRole {
+  sde
+  frontend
+  backend
+  full_stack
+}
+
+enum Platform {
+  github
+  leetcode
+  codeforces
+  codewars
+  atcoder
+  gfg
+  codechef
+}
+
+enum ExperienceLevel {
+  student
+  junior
+  mid
+  senior
+}
+
+enum CollectionMethod {
+  auto_fetched
+  manual_entry
+  hybrid
+}
+
+enum ConsentPurpose {
+  data_collection
+  recruiter_discovery
+  recruiter_outreach
+  contact_sharing
+}
+
+enum CollectionStatus {
+  pending
+  collecting
+  scanning
+  scoring
+  generating_feedback
+  done
+  failed
+}
+
+enum JobStatus {
+  draft
+  open
+  closed
+}
+
+enum PipelineStage {
+  shortlisted
+  screening
+  interview
+  offer
+  hired
+  rejected
+}
+
+model User {
+  id                   String                @id @default(cuid())
+  clerkUserId          String                @unique
+  email                String?               @unique
+  name                 String?
+  role                 UserRole              @default(candidate)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  candidateProfile     CandidateProfile?
+  recruiterProfile     RecruiterProfile?
+  invitationsSent      RecruiterInvitation[] @relation("InvitationSender")
+  pipelineUpdates      PipelineEntry[]       @relation("PipelineEntryUpdater")
+  auditLogs            AuditLog[]            @relation("AuditLogActor")
+}
+
+model CandidateProfile {
+  id                      String                   @id @default(cuid())
+  userId                  String                   @unique
+  targetRole              DeveloperRole?
+  bio                     String?
+  location                String?
+  deploymentUrls          String[]                 @default([])
+  experienceLevel         ExperienceLevel?
+  portfolioUrl            String?
+  collectionStatus        CollectionStatus         @default(pending)
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  user                    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platformAccounts        PlatformAccount[]
+  consents                CandidateConsent[]
+  collectionRuns          CollectionRun[]
+  platformSnapshots       PlatformSnapshot[]
+  repositoryEvidences     RepositoryEvidence[]
+  deploymentVerifications DeploymentVerification[]
+  candidateScores         CandidateScore[]
+  feedbackReports         FeedbackReport[]
+  pipelineEntries         PipelineEntry[]
+}
+
+model RecruiterProfile {
+  id          String       @id @default(cuid())
+  userId      String       @unique
+  companyName String?
+  title       String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobPostings JobPosting[]
+}
+
+model PlatformAccount {
+  id                    String           @id @default(cuid())
+  candidateProfileId    String
+  platform              Platform
+  collectionMethod      CollectionMethod @default(auto_fetched)
+  handle                String
+  profileUrl            String?
+  isVerified            Boolean          @default(false)
+  verificationToken     String?
+  verificationExpiresAt DateTime?
+  verifiedAt            DateTime?
+  manualStats           Json?
+  lastSyncedAt          DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  candidateProfile      CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([candidateProfileId, platform])
+  @@index([platform, handle])
+}
+
+model CandidateConsent {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  purpose            ConsentPurpose
+  granted            Boolean          @default(false)
+  policyVersion      String
+  grantedAt          DateTime?
+  withdrawnAt        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId, purpose])
+}
+
+model RecruiterInvitation {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  invitedByUserId String?
+  companyName     String
+  token           String    @unique
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  invitedBy       User?     @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([invitedByUserId])
+  @@index([expiresAt])
+}
+
+model CollectionRun {
+  id                      String                   @id @default(cuid())
+  candidateProfileId      String
+  status                  CollectionStatus         @default(pending)
+  triggeredBy             String?
+  startedAt               DateTime?
+  completedAt             DateTime?
+  errorMessage            String?
+  metadata                Json?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  candidateProfile        CandidateProfile         @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  platformSnapshots       PlatformSnapshot[]
+  repositoryEvidences     RepositoryEvidence[]
+  deploymentVerifications DeploymentVerification[]
+  candidateScores         CandidateScore[]
+
+  @@index([candidateProfileId, status])
+  @@index([createdAt])
+}
+
+model PlatformSnapshot {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  collectionRunId    String
+  platform           Platform
+  collectionMethod   CollectionMethod
+  rawPayload         Json
+  normalizedMetrics  Json
+  trustWeight        Float
+  fetchedAt          DateTime         @default(now())
+  createdAt          DateTime         @default(now())
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  collectionRun      CollectionRun    @relation(fields: [collectionRunId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId, platform])
+  @@index([collectionRunId])
+}
+
+model RepositoryEvidence {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  collectionRunId    String
+  repoFullName       String
+  repoUrl            String
+  description        String?
+  primaryLanguage    String?
+  stars              Int              @default(0)
+  forks              Int              @default(0)
+  isFork             Boolean          @default(false)
+  commitCount        Int              @default(0)
+  lastPushedAt       DateTime?
+  detectedSignals    Json
+  qualityScore       Float
+  isDuplicate        Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  collectionRun      CollectionRun    @relation(fields: [collectionRunId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId, collectionRunId])
+}
+
+model DeploymentVerification {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  collectionRunId    String
+  url                String
+  isReachable        Boolean
+  httpStatus         Int?
+  responseTimeMs     Int?
+  hasSsl             Boolean
+  verifiedAt         DateTime         @default(now())
+  createdAt          DateTime         @default(now())
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  collectionRun      CollectionRun    @relation(fields: [collectionRunId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId, collectionRunId])
+}
+
+model RoleScoringRule {
+  id               String        @id @default(cuid())
+  role             DeveloperRole @unique
+  version          Int           @default(1)
+  weights          Json
+  thresholds       Json
+  minEvidenceRules Json
+  isActive         Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model CandidateScore {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  collectionRunId    String
+  role               DeveloperRole
+  overallScore       Float
+  confidenceLevel    String
+  dataTrustScore     Float
+  isInsufficientData Boolean          @default(false)
+  componentBreakdown Json
+  evidenceSummary    Json
+  scoredAt           DateTime         @default(now())
+  createdAt          DateTime         @default(now())
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  collectionRun      CollectionRun    @relation(fields: [collectionRunId], references: [id], onDelete: Cascade)
+  feedbackReport     FeedbackReport?
+
+  @@index([candidateProfileId, role])
+  @@index([overallScore])
+  @@index([collectionRunId])
+}
+
+model FeedbackReport {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  candidateScoreId   String           @unique
+  role               DeveloperRole
+  summary            String
+  strengths          Json
+  gaps               Json
+  actionPlan         Json
+  groundingCitations Json
+  modelVersion       String
+  generatedAt        DateTime         @default(now())
+  createdAt          DateTime         @default(now())
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  candidateScore     CandidateScore   @relation(fields: [candidateScoreId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId])
+}
+
+model JobPosting {
+  id                 String           @id @default(cuid())
+  recruiterProfileId String
+  title              String
+  description        String
+  targetRole         DeveloperRole
+  experienceLevel    ExperienceLevel?
+  location           String?
+  isRemote           Boolean          @default(false)
+  minScore           Float?
+  requiredSkills     String[]         @default([])
+  status             JobStatus        @default(draft)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  recruiterProfile   RecruiterProfile @relation(fields: [recruiterProfileId], references: [id], onDelete: Cascade)
+  pipelineEntries    PipelineEntry[]
+
+  @@index([targetRole, status])
+  @@index([recruiterProfileId])
+}
+
+model PipelineEntry {
+  id                 String           @id @default(cuid())
+  jobPostingId       String
+  candidateProfileId String
+  stage              PipelineStage    @default(shortlisted)
+  notes              String?
+  recruiterRating    Int?
+  hiredOutcome       Boolean?
+  updatedByUserId    String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  jobPosting         JobPosting       @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  updatedBy          User?            @relation("PipelineEntryUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([jobPostingId, candidateProfileId])
+  @@index([candidateProfileId])
+  @@index([updatedByUserId])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  actor       User?    @relation("AuditLogActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([actorUserId])
+}

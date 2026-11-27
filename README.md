@@ -12,7 +12,7 @@ Recruiters can create role-specific job postings, discover opted-in candidates, 
 
 ### 👨‍💻 Candidate Features
 - **4-Role Evaluation:** Select from `SDE`, `Frontend`, `Backend`, or `Full Stack` and get evaluated against role-specific database-driven rules.
-- **Multi-Platform Integration & Verification:** Connect GitHub, LeetCode, and Codeforces profiles with token-based bio/profile ownership verification across all three platforms.
+- **Seven-Platform Integration:** Connect GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks, and CodeChef profiles; collection can be automatic, manual, or hybrid.
 - **Asynchronous Data Collection:** Dedicated Redis + BullMQ background workers collect coding statistics, repository metadata, and technical project signals with authenticated rate-limit protection and caching.
 - **Resilient Manual Fallback:** Schema-guarded external fetchers automatically trigger structured manual entry when an endpoint (such as LeetCode GraphQL) is unavailable or rate-limited.
 - **Developer Score & Insufficient Data Protection:** Receive a deterministic role-specific score, with optional weight redistribution and an `Insufficient Data` status when core platform data is missing so unlinked accounts are not unfairly penalized.
@@ -39,7 +39,7 @@ Recruiters can create role-specific job postings, discover opted-in candidates, 
 
 1. **Candidate Registration:** Candidates sign up and grant data collection consent.
 2. **Select a Developer Role:** Candidates choose one of the 4 supported target roles (`SDE`, `Frontend`, `Backend`, or `Full Stack`).
-3. **Connect & Verify Developer Profiles:** Candidates link GitHub, LeetCode, and Codeforces and optionally verify ownership via a temporary bio/summary token.
+3. **Connect Developer Profiles:** Candidates link GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef profiles. Supported ownership checks can use a temporary profile token.
 4. **Collect & Analyze Technical Evidence:** Background workers fetch external stats (using Redis caching and authenticated tokens), scan repositories, verify deployment URLs safely (SSRF-protected), and run repository code analysis.
 5. **Deterministic Role-Based Evaluation:** The database-driven scoring engine computes Developer Score, Data Trust Score, Readiness (`Ready`, `Trainable`, `Needs Growth`, or `Insufficient Data`), and Skill Gaps.
 6. **AI-Powered Feedback:** OpenAI generates structured, evidence-grounded feedback (with a deterministic fallback if unavailable).
@@ -114,13 +114,13 @@ Data collection consent and recruiter visibility consent are strictly independen
 - **Backend:** Node.js, Express.js, TypeScript, `@clerk/express`, Zod
 - **Worker & Cache:** Redis, BullMQ (`@devrank/worker`)
 - **Database & ORM:** PostgreSQL, Prisma ORM (`apps/api/prisma`)
-- **External Integrations:** GitHub REST API (authenticated), Codeforces API, LeetCode GraphQL (schema-guarded + fallback)
+- **External Integrations:** GitHub REST API (authenticated), Codeforces API, LeetCode GraphQL (schema-guarded + fallback), plus account records for Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef.
 - **AI:** OpenAI API (Structured JSON + deterministic fallback)
 - **Testing & Quality:** Vitest, Supertest, ESLint, Prettier
 
 ## ⚠️ Known Considerations
 
 - LeetCode uses an unofficial GraphQL endpoint; schema validation and automatic manual fallback ensure candidate assessments never stall if LeetCode changes its API.
-- Bio-token verification confirms account control across GitHub, LeetCode, and Codeforces, not authorship of every individual repository.
+- Bio-token verification confirms account control where supported; it does not establish authorship of every individual repository.
 - Default role weights are initial calibrated baselines and should be periodically reviewed against recruiter hiring outcomes stored in `ScoreSnapshot` and `RecruiterDecision`.# devrank
 # devrank

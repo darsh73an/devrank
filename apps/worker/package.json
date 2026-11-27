@@ -9,5 +9,8 @@
   },
   "devDependencies": {
     "tsx": "^4.19.3"
+  },
+  "dependencies": {
+    "@devrank/api": "0.1.0"
   }
 }

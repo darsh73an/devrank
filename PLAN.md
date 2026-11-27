@@ -26,8 +26,8 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 | Phase | Days | Focus |
 |---|---|---|
 | **Phase 1: Foundation & Contracts** | Days 1–5 | Monorepo, Docker (Postgres/Redis), Prisma schema/seed (4 roles + jobs), Shared Zod contracts |
-| **Phase 2: Auth, Candidate & Verification** | Days 6–10 | Clerk auth/RBAC, Candidate profile/platforms, Consent permissions, GitHub/LeetCode/Codeforces verification |
-| **Phase 3: Fetchers, 4-Role Scanner & Security** | Days 11–15 | Authenticated GitHub & schema-guarded Codeforces/LeetCode fetchers, 4-role repo scanner, SSRF verifier |
+| **Phase 2: Auth, Candidate & Verification** | Days 6–10 | Clerk auth/RBAC, Candidate profile and seven platforms (`github`, `leetcode`, `codeforces`, `codewars`, `atcoder`, `gfg`, `codechef`), consent permissions, supported ownership verification |
+| **Phase 3: Fetchers, 4-Role Scanner & Security** | Days 11–15 | Authenticated GitHub and schema-guarded Codeforces/LeetCode fetchers, seven-platform account records, 4-role repo scanner, SSRF verifier |
 | **Phase 4: Scoring, Queue & Caching** | Days 16–20 | DB-driven 4-role scoring engine (`Insufficient Data` + outcome tracking), BullMQ worker, Redis cache |
 | **Phase 5: AI & Recruiter Pipeline** | Days 21–25 | AI feedback & prompt-safe code analysis, Recruiter job postings, discovery, comparison & interview stages |
 | **Phase 6: Frontend & Final Audit** | Days 26–30 | Next.js shell, Candidate UI, Recruiter job/pipeline UI, E2E/security verification, Release audit |
@@ -43,7 +43,7 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - **Verify:** Workspaces install, typecheck, lint, format, and build cleanly; Postgres and Redis containers start.
 
 ### Day 2 — Core Prisma Schema (Users, Profiles, Platforms & Consent)
-- Create `apps/api/prisma/schema.prisma` with enums and models for `User`, `CandidateProfile`, `RecruiterProfile`, `PlatformAccount` (with verification status/timestamps per platform), `CandidateConsent`, and `RecruiterInvitation`.
+- Create `apps/api/prisma/schema.prisma` with enums and models for `User`, `CandidateProfile` (including multiple deployment URLs, experience level, and portfolio URL), `RecruiterProfile`, `PlatformAccount` (all seven platforms, collection method, verification status/timestamps), `CandidateConsent`, and `RecruiterInvitation`.
 - Configure Prisma Client generation in `apps/api/prisma` so both `@devrank/api` and `@devrank/worker` import it cleanly.
 - **Verify:** `npx prisma validate`, `npx prisma generate`, initial migration applies to PostgreSQL, and `/ready` checks DB connectivity.
 
@@ -76,16 +76,16 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - **Verify:** Supertest tests cover CRUD, role validation across all 4 roles, and candidate data isolation.
 
 ### Day 8 — Developer Platform Linking & Manual Fallback APIs
-- Implement `PUT /api/v1/candidate/platforms` (GitHub, LeetCode, Codeforces handle/URL normalization and validation) and `POST /api/v1/candidate/platforms/:platform/manual` for structured self-reported stats.
+- Implement `PUT /api/v1/candidate/platforms` for GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef handle/URL normalization and validation; implement `POST /api/v1/candidate/platforms/:platform/manual` for structured self-reported stats.
 - **Verify:** Supertest tests cover valid linking, invalid handles, duplicate accounts, and manual fallback persistence.
 
 ### Day 9 — Granular Candidate Consent & Privacy Enforcement
 - Implement `GET /api/v1/candidate/consent` and `PUT /api/v1/candidate/consent` supporting 4 independent timestamped, policy-versioned permissions: `data_collection`, `recruiter_discovery`, `recruiter_outreach`, and `contact_sharing`, plus withdrawal audit history.
 - **Verify:** Supertest tests verify consent independence, withdrawal enforcement, and blocking collection without `data_collection` consent.
 
-### Day 10 — Multi-Platform Ownership Verification (GitHub, LeetCode & Codeforces)
-- Implement `POST /api/v1/verification/:platform/challenge` (generates time-limited verification token) and `POST /api/v1/verification/:platform/verify` checking GitHub bio, LeetCode profile summary, or Codeforces organization/bio field to mark `PlatformAccount` verified.
-- **Verify:** Vitest + Supertest tests cover valid verification across all 3 platforms, wrong bio token, expired challenge, and external API failure handling.
+### Day 10 — Multi-Platform Ownership Verification
+- Implement `POST /api/v1/verification/:platform/challenge` (generates time-limited verification token) and `POST /api/v1/verification/:platform/verify` for ownership checks on supported platforms; persist verification state on seven-platform `PlatformAccount` rows.
+- **Verify:** Vitest + Supertest tests cover the seven platform account types and supported verification flows, wrong tokens, expired challenges, and external API failure handling.
 
 ---
 
@@ -168,7 +168,7 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - **Verify:** Role-based route protection and production `next build` succeed.
 
 ### Day 27 — Candidate Onboarding, Multi-Platform Verification & Consent UI
-- Build candidate onboarding wizard: 4-role selector (`SDE`, `Frontend`, `Backend`, `Full Stack`), GitHub/LeetCode/Codeforces linking, token-based ownership verification UI for all 3 platforms, manual fallback modal, and granular privacy toggles.
+- Build candidate onboarding wizard: 4-role selector (`SDE`, `Frontend`, `Backend`, `Full Stack`), linking for GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef, supported token-based ownership verification, manual fallback modal, and granular privacy toggles.
 - **Verify:** Component/integration tests verify form validation, consent toggles, and verification state updates.
 
 ### Day 28 — Candidate Collection Progress, Scorecard & Report UI

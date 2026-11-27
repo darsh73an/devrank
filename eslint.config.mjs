@@ -8,6 +8,7 @@ export default [
       "**/.next/**",
       "**/dist/**",
       "**/coverage/**",
+      "**/src/generated/**",
     ],
   },
   {

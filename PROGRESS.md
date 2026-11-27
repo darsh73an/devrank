@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 2
+**Current Day:** Day 3
 
 **Overall Status:** In Progress
 
@@ -9,8 +9,8 @@
 | Day | Milestone | Status | 
 | ----- | ----- | ----- | 
 | 1 | Monorepo Scaffold & Local Infrastructure (Postgres + Redis) | COMPLETED | 
-| 2 | Core Prisma Schema (Users, Profiles, Platforms & Consent) | NOT STARTED | 
-| 3 | Assessment, Job Posting & Pipeline Prisma Models + 4-Role Seed | NOT STARTED | 
+| 2 | Core Prisma Schema (Users, Profiles, Platforms & Consent) | COMPLETED | 
+| 3 | Assessment, Job Posting & Pipeline Prisma Models + 4-Role Seed | COMPLETED | 
 | 4 | Shared Contracts Part 1 (Common, Roles, Auth, Candidate & Consent) | NOT STARTED | 
 | 5 | Shared Contracts Part 2 (Evidence, Scoring, AI & Recruiter Pipeline) | NOT STARTED | 
 | 6 | Express Clerk Auth, RBAC Middleware & `/api/v1/auth/me` | NOT STARTED | 
@@ -42,6 +42,38 @@
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
+
+## Day 3 — Assessment, Job Posting & Pipeline Prisma Models + 4-Role Seed
+- **Status:** COMPLETED
+- **Built:** Extended `apps/api/prisma/schema.prisma` with `JobStatus` and `PipelineStage` enums plus `CollectionRun`, `PlatformSnapshot`, `RepositoryEvidence`, `DeploymentVerification`, `RoleScoringRule`, `CandidateScore`, `FeedbackReport`, `JobPosting`, `PipelineEntry`, and `AuditLog` models, bidirectional relations on `User`, `CandidateProfile`, and `RecruiterProfile`, indexes, unique constraints, and cascade/set-null delete rules. Added migration `20261127013410_add_assessment_and_pipeline_models`, exported the shared `pg` pool in `apps/api/src/db.ts`, configured `migrations.seed` in `apps/api/prisma.config.ts`, implemented idempotent `apps/api/prisma/seed.ts` for all 4 `RoleScoringRule` entries (`sde`, `frontend`, `backend`, `full_stack`) and sample `admin`/`recruiter`/`candidate` development records, and expanded `apps/api/test/api.test.ts`.
+- **Verification:**
+  - `npx prisma validate`: PASS
+  - `npx prisma migrate dev --name add_assessment_and_pipeline_models`: PASS
+  - `npx prisma generate`: PASS
+  - `npx prisma db seed` (run twice): PASS (idempotent, clean exit)
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (9 passed)
+  - `npm run build`: PASS
+- **Notes / Blockers:** Ready for Day 4 (Shared Contracts Part 1).
+
+## Day 2 — Core Prisma Schema (Users, Profiles, Platforms & Consent)
+- **Status:** COMPLETED
+- **Built:** Added Prisma 7 with PostgreSQL adapter/configuration, the core enums and six relational models, seven supported platforms, profile deployment/experience fields, and platform collection methods. The API exports the generated client for the worker and exposes a Prisma-backed `GET /ready`. Added Vitest/Supertest checks for `/health`, `/ready`, all platform values, profile fields, collection methods, and unique constraints. Added core and expansion migrations. Docker Compose, `.env.example`, and local `.env` use PostgreSQL port 55432 and Redis port 56379.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (6 passed)
+  - `npm run build`: PASS
+  - `prisma validate`: PASS
+  - `prisma generate`: PASS
+  - PostgreSQL migration: PASS
+  - `docker compose up -d`: PASS
+  - PostgreSQL `pg_isready` on 55432: PASS
+  - Redis `redis-cli -p 56379 ping`: PASS (`PONG`)
+- **Notes / Blockers:** Day 2 remains the current day; Day 3 has not started.
 
 ## Day 1 — Monorepo Scaffold & Local Infrastructure
 - **Status:** COMPLETED
