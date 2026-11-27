@@ -1,0 +1,7 @@
+README.md
+PLAN.md
+PROGRESS.md
+package-lock.json
+node_modules/
+.next/
+dist/

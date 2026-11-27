@@ -1,0 +1,29 @@
+{
+  "name": "devrank",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "apps/worker",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@devrank/web",
+    "dev:api": "npm run dev --workspace=@devrank/api",
+    "dev:worker": "npm run dev --workspace=@devrank/worker",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "eslint": "^9.22.0",
+    "eslint-config-next": "^15.2.3",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2"
+  }
+}
