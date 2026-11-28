@@ -3,20 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "workspaces": [
+    "packages/contracts",
     "apps/web",
     "apps/api",
-    "apps/worker",
-    "packages/contracts"
+    "apps/worker"
   ],
   "scripts": {
     "dev": "npm run dev --workspace=@devrank/web",
     "dev:api": "npm run dev --workspace=@devrank/api",
     "dev:worker": "npm run dev --workspace=@devrank/worker",
     "build": "npm run build --workspaces --if-present",
+    "pretypecheck": "npm run build --workspace=@devrank/contracts",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "pretest": "npm run build --workspace=@devrank/contracts",
     "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {

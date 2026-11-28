@@ -12,38 +12,38 @@ Recruiters can create role-specific job postings, discover opted-in candidates, 
 
 ### 👨‍💻 Candidate Features
 - **4-Role Evaluation:** Select from `SDE`, `Frontend`, `Backend`, or `Full Stack` and get evaluated against role-specific database-driven rules.
-- **Seven-Platform Integration:** Connect GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks, and CodeChef profiles; collection can be automatic, manual, or hybrid.
-- **Asynchronous Data Collection:** Dedicated Redis + BullMQ background workers collect coding statistics, repository metadata, and technical project signals with authenticated rate-limit protection and caching.
+- **Seven-Platform Integration & Verified Ownership:** Connect GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks, and CodeChef profiles; collection can be automatic, manual, or hybrid, with **GitHub OAuth auto-verification** (via Clerk), **GitHub profile/README cross-link verification**, and bio-token ownership challenges.
+- **Asynchronous Data Collection:** Dedicated Redis + BullMQ background workers collect coding statistics, repository metadata, and technical project signals with per-candidate locks, collection cooldowns, authenticated rate-limit backoff, fork/toy-repo filtering, and CI/test/Docker engineering-depth signals.
 - **Resilient Manual Fallback:** Schema-guarded external fetchers automatically trigger structured manual entry when an endpoint (such as LeetCode GraphQL) is unavailable or rate-limited.
-- **Developer Score & Insufficient Data Protection:** Receive a deterministic role-specific score, with optional weight redistribution and an `Insufficient Data` status when core platform data is missing so unlinked accounts are not unfairly penalized.
+- **Developer Score & Insufficient Data Protection:** Receive a deterministic role-specific score (plus run-over-run score diffs), with optional weight redistribution and an `Insufficient Data` status when core platform data is missing so unlinked accounts are not unfairly penalized.
 - **Data Trust Score:** Separate metric showing the proportion of evidence obtained from external APIs and verified accounts versus self-reported manual entry.
-- **AI-Powered Feedback & Code Insights:** Receive evidence-grounded strengths, weaknesses, repository architecture insights, and actionable next steps.
-- **Granular Privacy & Visibility Control:** Independently manage data collection consent, recruiter discovery opt-in, recruiter outreach, and contact info sharing.
+- **Prompt-Injection-Safe, Cached AI Feedback:** Receive evidence-grounded strengths, skill gaps, repository insights, and actionable next steps—stripping raw READMEs before LLM prompts and caching responses by evidence hash with a deterministic fallback.
+- **Granular Privacy, Visibility & Shareable Scorecards:** Independently manage data collection consent, recruiter discovery opt-in (with immediate hide/purge on revocation), recruiter outreach, contact info sharing, and **revocable shareable scorecard links**.
 
 ### 🏢 Recruiter Features
-- **Job Postings & Pipeline Stages:** Create open role postings, associate candidates, and track interview stages (`applied`, `screening`, `interview`, `offer`, `hired`, `rejected`).
-- **Candidate Discovery & Filtering:** Explore opted-in candidates filtered by target role, developer score, data trust score, readiness, and verification status.
+- **Job Postings & Pipeline Stages:** Create open role postings, associate candidates, and track interview stages (`shortlisted`, `screening`, `interview`, `offer`, `hired`, `rejected`).
+- **Candidate Discovery, Blind-Review Mode & Filtering:** Explore opted-in candidates filtered by target role, developer score, data trust score, readiness, and verification status, with an optional **blind-review mode** that masks identifying details and surfaces explainable skill-overlap cards.
 - **Assessment Reports & Evidence Audit:** Inspect detailed candidate score breakdowns, repository signals, and skill gaps.
 - **Side-by-Side Candidate Comparison:** Compare multiple candidates applying for the same role with AI-assisted comparison summaries.
 - **Recruitment Decisions & Outcome Calibration:** Record `accept`, `reject`, or `interview` decisions with recruiter notes, audit history, and immutable score snapshots for outcome analysis.
-- **CSV Export:** Export filtered candidate shortlists for offline review.
+- **CSV Export:** Export filtered candidate shortlists and job pipeline entries for offline review.
 
 ### 🤖 AI-Powered Capabilities
-- Generate personalized candidate feedback and improvement steps.
-- Summarize repository architecture, testing, and maintainability signals.
+- Generate personalized candidate feedback and improvement steps using sanitized, evidence-only inputs (raw README text is stripped before LLM prompts) and evidence-hash caching with deterministic fallback.
+- Summarize repository architecture, testing, CI, and Docker maintainability signals inside strict prompt-injection delimiters.
 - Summarize candidate comparisons for recruiters.
 
 **Important:** AI never assigns or modifies Developer Scores. Numerical scores are calculated strictly by the deterministic scoring engine, and AI explains stored assessment evidence.
 
 ## 🔄 How DevRank Works
 
-1. **Candidate Registration:** Candidates sign up and grant data collection consent.
+1. **Candidate Registration:** Candidates sign up via Clerk (with GitHub OAuth auto-verification and webhook user sync) and grant data collection consent.
 2. **Select a Developer Role:** Candidates choose one of the 4 supported target roles (`SDE`, `Frontend`, `Backend`, or `Full Stack`).
-3. **Connect Developer Profiles:** Candidates link GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef profiles. Supported ownership checks can use a temporary profile token.
-4. **Collect & Analyze Technical Evidence:** Background workers fetch external stats (using Redis caching and authenticated tokens), scan repositories, verify deployment URLs safely (SSRF-protected), and run repository code analysis.
-5. **Deterministic Role-Based Evaluation:** The database-driven scoring engine computes Developer Score, Data Trust Score, Readiness (`Ready`, `Trainable`, `Needs Growth`, or `Insufficient Data`), and Skill Gaps.
-6. **AI-Powered Feedback:** OpenAI generates structured, evidence-grounded feedback (with a deterministic fallback if unavailable).
-7. **Recruiter Workflow:** Recruiters post roles, discover opted-in candidates, compare shortlists, advance interview stages, and log hiring outcomes.
+3. **Connect Developer Profiles:** Candidates link GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef profiles. Ownership is confirmed via Clerk GitHub OAuth, verified GitHub profile/README cross-links, or temporary bio-token challenges.
+4. **Collect & Analyze Technical Evidence:** Background workers (with per-candidate locks, cooldowns, and rate-limit backoff) fetch external stats, filter forks and toy repos, score CI/test/Docker depth signals, and verify deployment URLs with DNS-level SSRF protection.
+5. **Deterministic Role-Based Evaluation:** The database-driven scoring engine computes Developer Score, Data Trust Score, run-over-run score diffs, Readiness (`Ready`, `Trainable`, `Needs Growth`, or `Insufficient Data`), and Skill Gaps.
+6. **Prompt-Safe, Cached AI Feedback & Shareable Scorecards:** OpenAI generates structured, evidence-grounded feedback from sanitized signals (raw READMEs stripped), cached by evidence hash with a deterministic fallback; candidates can publish or revoke shareable scorecard links.
+7. **Recruiter Workflow:** Recruiters post roles, discover opted-in candidates (with optional blind-review mode and explainable skill-overlap cards), compare shortlists, advance interview stages, export CSVs, and log hiring outcomes.
 
 ## 🎯 Supported Developer Roles & Weights
 
@@ -77,7 +77,8 @@ Data collection consent and recruiter visibility consent are strictly independen
 - Providing GitHub or coding profiles never automatically exposes a candidate to recruiters.
 - Recruiter discovery requires explicit opt-in (`recruiter_discovery`).
 - Recruiter outreach and contact info sharing require separate opt-in permissions.
-- Candidates can withdraw visibility consent at any time, immediately removing them from recruiter discovery.
+- Candidates can withdraw visibility consent at any time, immediately hiding and purging their profile from recruiter discovery results.
+- Recruiters can enable **blind-review mode** to evaluate candidates without names, handles, or contact details, while candidates can generate and revoke **shareable scorecard links** on demand.
 
 ## 🏗️ System Architecture
 

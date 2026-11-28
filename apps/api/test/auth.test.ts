@@ -1,0 +1,319 @@
+import express from "express";
+import request from "supertest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { createRequireAuth, requireRole } from "../src/middleware/auth";
+import { errorHandler } from "../src/middleware/errorHandler";
+import { requestId } from "../src/middleware/requestId";
+import { createWebhooksRouter } from "../src/routes/webhooks";
+import { createAuthRouter } from "../src/routes/auth";
+import { prisma, pool } from "../src/db";
+import type { AuthenticatedUser } from "../src/middleware/requestId";
+
+const appWithAuth = (
+  resolveToken: (
+    token: string,
+  ) => Promise<{ userId: string; email: string | null; name: string | null }>,
+) => {
+  const app = express();
+  app.use(requestId);
+  app.get(
+    "/protected",
+    createRequireAuth({
+      resolveToken,
+      syncUser: async (identity) => ({
+        id: "user_1",
+        clerkUserId: identity.userId,
+        email: identity.email,
+        name: identity.name,
+        role: "candidate",
+        onboardingComplete: false,
+      }),
+    }),
+    (_req, res) => res.json({ success: true }),
+  );
+  app.get(
+    "/recruiter",
+    createRequireAuth({
+      resolveToken,
+      syncUser: async (identity) => ({
+        id: "user_1",
+        clerkUserId: identity.userId,
+        email: identity.email,
+        name: identity.name,
+        role: "candidate",
+        onboardingComplete: true,
+      }),
+    }),
+    requireRole("recruiter", "admin"),
+    (_req, res) => res.json({ success: true }),
+  );
+  app.use(errorHandler);
+  return app;
+};
+
+describe("auth middleware", () => {
+  const resolver = vi.fn(async (token: string) => {
+    if (token !== "valid") throw new Error("bad token");
+    return { userId: "clerk_1", email: "dev@example.test", name: "Dev" };
+  });
+
+  afterEach(() => resolver.mockClear());
+
+  it.each([undefined, "invalid"])(
+    "rejects missing or invalid bearer tokens (%s)",
+    async (token) => {
+      const app = appWithAuth(resolver);
+      let call = request(app).get("/protected");
+      if (token) call = call.set("Authorization", `Bearer ${token}`);
+      const response = await call;
+      expect(response.status).toBe(401);
+      expect(response.body).toMatchObject({
+        success: false,
+        error: { code: "UNAUTHORIZED" },
+      });
+      expect(response.headers["x-request-id"]).toBe(
+        response.body.error.requestId,
+      );
+    },
+  );
+
+  it("rejects a candidate on recruiter-only routes", async () => {
+    const response = await request(appWithAuth(resolver))
+      .get("/recruiter")
+      .set("Authorization", "Bearer valid");
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe("FORBIDDEN");
+  });
+});
+
+describe("Clerk webhook verification", () => {
+  it("rejects invalid signatures with the standard error envelope", async () => {
+    process.env.CLERK_WEBHOOK_SECRET = "whsec_test";
+    const app = express();
+    app.use(requestId, express.json());
+    app.use(
+      "/api/v1/webhooks",
+      createWebhooksRouter(() => {
+        throw new Error("invalid signature");
+      }),
+    );
+    app.use(errorHandler);
+    const response = await request(app)
+      .post("/api/v1/webhooks/clerk")
+      .send({ type: "user.updated", data: {} });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+  });
+});
+
+describe("auth onboarding routes", () => {
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const userIds: string[] = [];
+  const tokens: string[] = [];
+  function routeApp(authUser: AuthenticatedUser) {
+    const app = express();
+    app.use(requestId, express.json());
+    app.use(
+      "/api/v1/auth",
+      createAuthRouter((_req, _res, next) => {
+        _req.authUser = authUser;
+        next();
+      }),
+    );
+    app.use(errorHandler);
+    return app;
+  }
+  async function newUser(label: string, email: string) {
+    const user = await prisma.user.create({
+      data: { clerkUserId: `auth-test-${suffix}-${label}`, email },
+    });
+    userIds.push(user.id);
+    return {
+      id: user.id,
+      clerkUserId: user.clerkUserId,
+      email: user.email,
+      name: null,
+      role: "candidate" as const,
+      onboardingComplete: false,
+    };
+  }
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.recruiterInvitation.deleteMany({
+      where: { token: { in: tokens } },
+    });
+    await prisma.$disconnect();
+    await pool.end();
+  });
+
+  it("returns a newly synced user from /me and auto-verifies GitHub during candidate onboarding", async () => {
+    const authUser = await newUser(
+      "candidate",
+      `candidate-${suffix}@example.test`,
+    );
+    const app = routeApp({ ...authUser, verifiedGithubHandle: "octocat" });
+    const before = await request(app).get("/api/v1/auth/me");
+    expect(before.status).toBe(200);
+    expect(before.body).toMatchObject({
+      success: true,
+      data: { onboardingComplete: false, candidateProfile: null },
+    });
+
+    const onboarded = await request(app)
+      .post("/api/v1/auth/role")
+      .send({ role: "candidate" });
+    expect(onboarded.status).toBe(200);
+    expect(onboarded.body.data).toMatchObject({
+      onboardingComplete: true,
+      candidateProfile: { id: expect.any(String) },
+    });
+    const github = await prisma.platformAccount.findFirst({
+      where: { candidateProfile: { userId: authUser.id }, platform: "github" },
+    });
+    expect(github).toMatchObject({
+      handle: "octocat",
+      isVerified: true,
+      collectionMethod: "auto_fetched",
+    });
+    const duplicate = await request(app)
+      .post("/api/v1/auth/role")
+      .send({ role: "candidate" });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error.code).toBe("CONFLICT");
+  });
+
+  it("accepts a matching recruiter invitation once and rejects invalid, expired, or reused invitations", async () => {
+    const authUser = await newUser(
+      "recruiter",
+      `recruiter-${suffix}@example.test`,
+    );
+    const validToken = `valid-${suffix}`;
+    const expiredToken = `expired-${suffix}`;
+    const usedToken = `used-${suffix}`;
+    tokens.push(validToken, expiredToken, usedToken);
+    const app = routeApp(authUser);
+    const missing = await request(app)
+      .post("/api/v1/auth/role")
+      .send({ role: "recruiter", invitationToken: `missing-${suffix}` });
+    expect(missing.status).toBe(403);
+    await prisma.recruiterInvitation.create({
+      data: {
+        email: authUser.email!,
+        companyName: "Old Co",
+        token: expiredToken,
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+    const expired = await request(app)
+      .post("/api/v1/auth/role")
+      .send({ role: "recruiter", invitationToken: expiredToken });
+    expect(expired.status).toBe(403);
+    await prisma.recruiterInvitation.delete({ where: { token: expiredToken } });
+    await prisma.recruiterInvitation.create({
+      data: {
+        email: authUser.email!,
+        companyName: "Used Co",
+        token: usedToken,
+        expiresAt: new Date(Date.now() + 60_000),
+        acceptedAt: new Date(),
+      },
+    });
+    const used = await request(app)
+      .post("/api/v1/auth/role")
+      .send({ role: "recruiter", invitationToken: usedToken });
+    expect(used.status).toBe(403);
+    await prisma.recruiterInvitation.delete({ where: { token: usedToken } });
+    await prisma.recruiterInvitation.create({
+      data: {
+        email: authUser.email!,
+        companyName: "Acme",
+        token: validToken,
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    const accepted = await request(app)
+      .post("/api/v1/auth/role")
+      .send({ role: "recruiter", invitationToken: validToken });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.data).toMatchObject({
+      role: "recruiter",
+      onboardingComplete: true,
+      recruiterProfile: { companyName: "Acme" },
+    });
+    const usedAgain = await request(app)
+      .post("/api/v1/auth/role")
+      .send({ role: "recruiter", invitationToken: validToken });
+    expect(usedAgain.status).toBe(409);
+  });
+
+  it("syncs verified GitHub details on user.updated and audits deletion", async () => {
+    const authUser = await newUser("webhook", `webhook-${suffix}@example.test`);
+    await prisma.candidateProfile.create({ data: { userId: authUser.id } });
+    const app = express();
+    app.use(
+      requestId,
+      express.json({
+        verify: (req, _res, buffer) => {
+          (req as typeof req & { rawBody?: string }).rawBody =
+            buffer.toString();
+        },
+      }),
+    );
+    app.use(
+      "/api/v1/webhooks",
+      createWebhooksRouter((payload) => JSON.parse(payload)),
+    );
+    app.use(errorHandler);
+    process.env.CLERK_WEBHOOK_SECRET = "whsec_test";
+    const updated = await request(app)
+      .post("/api/v1/webhooks/clerk")
+      .send({
+        type: "user.updated",
+        data: {
+          id: authUser.clerkUserId,
+          first_name: "Webhook",
+          last_name: "User",
+          email_addresses: [
+            { id: "email_primary", email_address: authUser.email },
+          ],
+          primary_email_address_id: "email_primary",
+          external_accounts: [
+            {
+              provider: "oauth_github",
+              username: "verified-octocat",
+              verification: { status: "verified" },
+            },
+          ],
+        },
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toMatchObject({
+      success: true,
+      data: { received: true },
+    });
+    const github = await prisma.platformAccount.findFirst({
+      where: {
+        candidateProfile: { userId: authUser.id },
+        platform: "github",
+      },
+    });
+    expect(github).toMatchObject({
+      handle: "verified-octocat",
+      isVerified: true,
+    });
+
+    const deleted = await request(app)
+      .post("/api/v1/webhooks/clerk")
+      .send({ type: "user.deleted", data: { id: authUser.clerkUserId } });
+    expect(deleted.status).toBe(200);
+    expect(
+      await prisma.user.findUnique({ where: { id: authUser.id } }),
+    ).toBeNull();
+    expect(
+      await prisma.auditLog.findFirst({
+        where: { entityId: authUser.id, action: "auth.user_deleted" },
+      }),
+    ).not.toBeNull();
+  });
+});

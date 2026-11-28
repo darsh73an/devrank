@@ -142,6 +142,7 @@ export interface PlatformMetadata {
   platform: Platform;
   displayName: string;
   defaultCollectionMethod: Exclude<CollectionMethod, "hybrid">;
+  /** Whether the platform supports a direct ownership challenge. */
   supportsOwnershipVerification: boolean;
   buildProfileUrl: (handle: string) => string;
 }
@@ -178,7 +179,7 @@ export const PLATFORM_METADATA: Record<Platform, PlatformMetadata> = {
     platform: "codewars",
     displayName: "Codewars",
     defaultCollectionMethod: "auto_fetched",
-    supportsOwnershipVerification: false,
+    supportsOwnershipVerification: true,
     buildProfileUrl: (handle) =>
       `https://www.codewars.com/users/${encodeHandle(handle)}`,
   },
@@ -186,7 +187,7 @@ export const PLATFORM_METADATA: Record<Platform, PlatformMetadata> = {
     platform: "atcoder",
     displayName: "AtCoder",
     defaultCollectionMethod: "auto_fetched",
-    supportsOwnershipVerification: false,
+    supportsOwnershipVerification: true,
     buildProfileUrl: (handle) =>
       `https://atcoder.jp/users/${encodeHandle(handle)}`,
   },

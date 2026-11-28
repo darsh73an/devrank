@@ -143,6 +143,7 @@ model PlatformAccount {
   candidateProfile      CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
 
   @@unique([candidateProfileId, platform])
+  // Verified case-insensitive handle uniqueness is enforced by a partial expression index.
   @@index([platform, handle])
 }
 

@@ -3,3 +3,8 @@ export * from "./roles";
 export * from "./auth";
 export * from "./candidate";
 export * from "./consent";
+export * from "./assessment";
+export * from "./scoring";
+export * from "./jobs";
+export * from "./pipeline";
+export * from "./admin";

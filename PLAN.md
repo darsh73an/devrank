@@ -68,8 +68,8 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 ### Day 6 — Express Clerk Auth, RBAC Middleware & `/api/v1/auth/me`
 - Integrate `@clerk/express` and CORS in `apps/api`.
 - Implement `requireAuth` and `requireRole(...roles)` middleware using standard `@devrank/contracts` error envelopes.
-- Implement `GET /api/v1/auth/me` (links pre-seeded recruiter/invited user by email or auto-provisions `candidate` + `CandidateProfile`).
-- **Verify:** Supertest tests verify `401` unauthenticated, `403` wrong role, auto-provisioning, and recruiter linking.
+- Implement `GET /api/v1/auth/me` (links pre-seeded recruiter/invited user by email or auto-provisions `candidate` + `CandidateProfile`, including **Clerk GitHub OAuth auto-verification** for connected GitHub accounts) and **Clerk user-sync webhook** (`POST /api/v1/webhooks/clerk`) with signature verification.
+- **Verify:** Supertest tests verify `401` unauthenticated, `403` wrong role, auto-provisioning, GitHub OAuth auto-verification, webhook user sync, and recruiter linking.
 
 ### Day 7 — Candidate Profile & 4-Role Selection APIs
 - Implement `GET /api/v1/candidate/profile`, `PUT /api/v1/candidate/profile` (supporting all 4 target roles validated against `ScoringRule`), and `DELETE /api/v1/candidate/profile` (deactivation/deletion).
@@ -79,13 +79,15 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - Implement `PUT /api/v1/candidate/platforms` for GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef handle/URL normalization and validation; implement `POST /api/v1/candidate/platforms/:platform/manual` for structured self-reported stats.
 - **Verify:** Supertest tests cover valid linking, invalid handles, duplicate accounts, and manual fallback persistence.
 
-### Day 9 — Granular Candidate Consent & Privacy Enforcement
+### Day 9 — Granular Candidate Consent, Privacy Enforcement & Cross-Link Auto-Verification
 - Implement `GET /api/v1/candidate/consent` and `PUT /api/v1/candidate/consent` supporting 4 independent timestamped, policy-versioned permissions: `data_collection`, `recruiter_discovery`, `recruiter_outreach`, and `contact_sharing`, plus withdrawal audit history.
-- **Verify:** Supertest tests verify consent independence, withdrawal enforcement, and blocking collection without `data_collection` consent.
+- Implement **verified GitHub profile/README cross-link auto-verification** so links from a verified GitHub profile or profile README automatically verify matching linked developer platform accounts.
+- **Verify:** Supertest tests verify consent independence, withdrawal enforcement, blocking collection without `data_collection` consent, and GitHub profile/README cross-link auto-verification.
 
-### Day 10 — Multi-Platform Ownership Verification
+### Day 10 — Multi-Platform Ownership Verification & Immediate Discovery Purge
 - Implement `POST /api/v1/verification/:platform/challenge` (generates time-limited verification token) and `POST /api/v1/verification/:platform/verify` for ownership checks on supported platforms; persist verification state on seven-platform `PlatformAccount` rows.
-- **Verify:** Vitest + Supertest tests cover the seven platform account types and supported verification flows, wrong tokens, expired challenges, and external API failure handling.
+- Enforce **immediate discovery hide/purge on consent revocation** (withdrawing `recruiter_discovery` immediately hides the candidate from discovery queries and purges cached discovery entries).
+- **Verify:** Vitest + Supertest tests cover the seven platform account types, supported verification flows, wrong tokens, expired challenges, external API failure handling, and immediate discovery hide/purge upon consent revocation.
 
 ---
 
@@ -99,37 +101,39 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - Implement official Codeforces API fetcher and Zod-guarded LeetCode GraphQL fetcher that automatically flags `manualFallbackRequired: true` if LeetCode GraphQL schema changes, times out, or blocks requests.
 - **Verify:** Unit tests cover valid responses, missing users, GraphQL schema drift, and automatic fallback flagging.
 
-### Day 13 — 4-Role Repository Technical Signal Scanner (Part 1: Signals)
-- Implement repository scanner detecting signals for all 4 roles (`sde`, `frontend`, `backend`, `full_stack`): Frontend frameworks (`React`, `Next.js`, `Vue`, `Angular`), Backend frameworks (`Express`, `NestJS`, `FastAPI`, `Django`, `Spring`), API route patterns, Database schemas/migrations (`Prisma`, SQL migrations), Testing suites, Docker configs, and project documentation across root and monorepo paths.
-- **Verify:** Fixture tests verify accurate signal detection across frontend, backend, full-stack, DB, Docker, and monorepo fixtures.
+### Day 13 — 4-Role Repository Technical Signal Scanner (Part 1: Signals & Depth Weighting)
+- Implement repository scanner detecting signals for all 4 roles (`sde`, `frontend`, `backend`, `full_stack`): Frontend frameworks (`React`, `Next.js`, `Vue`, `Angular`), Backend frameworks (`Express`, `NestJS`, `FastAPI`, `Django`, `Spring`), API route patterns, Database schemas/migrations (`Prisma`, SQL migrations), **tests/CI/Docker depth weighting** (GitHub Actions/CI configs, automated test suites, Dockerfiles/compose), and project documentation across root and monorepo paths.
+- **Verify:** Fixture tests verify accurate signal detection and tests/CI/Docker depth scoring across frontend, backend, full-stack, DB, Docker, CI, and monorepo fixtures.
 
-### Day 14 — Repository Scanner (Part 2: Quality Filters & Deduplication)
-- Add fork/empty repo filtering, trivial/misleading file rejection, repository scanning caps, and deterministic evidence deduplication keys.
-- **Verify:** Fixture tests verify empty repos, forks, and dummy files produce zero false-positive evidence.
+### Day 14 — Repository Scanner (Part 2: Fork/Toy-Repo Caps, Quality Filters & Deduplication)
+- Add **fork/toy-repo caps** (filtering forks, empty/starter/trivial repos, and enforcing per-candidate repository scanning caps), trivial/misleading file rejection, and deterministic evidence deduplication keys.
+- **Verify:** Fixture tests verify empty repos, forks, toy repos, capped lists, and dummy files produce zero false-positive evidence.
 
-### Day 15 — SSRF-Safe Deployment URL Verifier
-- Implement deployment URL verifier enforcing `http`/`https` only, DNS resolution checks blocking loopback, private IPv4/IPv6, link-local, and cloud metadata IPs (`169.254.169.254`), hop-by-hop redirect revalidation (max 3 redirects), and strict timeouts.
-- **Verify:** Security tests verify localhost, private IPs, metadata endpoints, redirect-to-private attacks, and redirect loops are all blocked.
+### Day 15 — DNS-Level SSRF-Safe Deployment URL Verifier
+- Implement deployment URL verifier enforcing `http`/`https` only, **DNS-level private/metadata IP SSRF blocking** (resolving A/AAAA records pre-connect and rejecting loopback, private IPv4/IPv6, link-local, and cloud metadata IPs like `169.254.169.254`), hop-by-hop redirect revalidation (max 3 redirects), and strict timeouts.
+- **Verify:** Security tests verify localhost, private IPs, DNS rebinding/private A/AAAA records, metadata endpoints, redirect-to-private attacks, and redirect loops are all blocked.
 
 ---
 
 ## PHASE 4 — SCORING, QUEUE & CACHING (DAYS 16–20)
 
-### Day 16 — Deterministic Scoring Engine (Part 1: Component Evaluators)
-- Implement pure, deterministic component scorers (`0–100`) covering all 4 roles (Coding Profile, Project Depth, GitHub Activity, Framework Repos, Deployed Projects, API Projects, Database Evidence, Testing & Docker) plus `Data Trust Score` (`fetched`/`verified` vs `self_reported`).
-- **Verify:** Unit tests verify exact component scores and Data Trust ratios across mixed fetched/verified/manual evidence.
+### Day 16 — Deterministic Scoring Engine (Part 1: Evaluators & Run-Over-Run Diffs)
+- Implement pure, deterministic component scorers (`0–100`) covering all 4 roles (Coding Profile, Project Depth, GitHub Activity, Framework Repos, Deployed Projects, API Projects, Database Evidence, **Testing/CI/Docker depth weighting**) plus `Data Trust Score` (`fetched`/`verified` vs `self_reported`) and **run-over-run score diffs** comparing current vs. prior `CandidateScore` snapshots.
+- **Verify:** Unit tests verify exact component scores, Data Trust ratios across mixed evidence, and run-over-run score diffs.
 
-### Day 17 — Deterministic Scoring Engine (Part 2: DB Rules, `Insufficient Data` & Snapshots)
+### Day 17 — Deterministic Scoring Engine (Part 2: DB Rules, Sanitization & Feedback Caching)
 - Load active `ScoringRule` weights dynamically from PostgreSQL for all 4 roles, apply optional weight redistribution, emit `Insufficient Data` when baseline platform evidence is missing, enforce required-component `Trainable` caps, classify `Ready` / `Trainable` / `Needs Growth` / `Insufficient Data`, and persist immutable `ScoreSnapshot` records.
-- **Verify:** Unit tests cover all 4 roles, `Insufficient Data` cases, missing required components, boundary scores, and deterministic repeatability.
+- Implement prompt-safety **raw README stripping** before LLM prompt construction and **evidence-hash feedback caching + deterministic fallback** keys so unchanged evidence reuses cached feedback safely.
+- **Verify:** Unit tests cover all 4 roles, `Insufficient Data` cases, missing required components, boundary scores, raw README stripping, evidence-hash cache hit/invalidation, and deterministic repeatability.
 
-### Day 18 — Redis & BullMQ Background Pipeline
-- Configure BullMQ queues and worker orchestration in `apps/worker` (`pending` → `collecting` → `scanning` → `scoring` → `generating_feedback` → `done` / `failed`), idempotent job keys, exponential retries, `CollectionEvent` logging, and graceful shutdown.
-- **Verify:** Integration tests verify job state transitions, duplicate job prevention, retry recovery, and failure persistence.
+### Day 18 — Redis & BullMQ Background Pipeline (Locks, Backoff & Cooldowns)
+- Configure BullMQ queues and worker orchestration in `apps/worker` (`pending` → `collecting` → `scanning` → `scoring` → `generating_feedback` → `done` / `failed`), **per-candidate BullMQ locks** preventing concurrent runs, **rate-limit backoff** with exponential retries, **collection cooldowns** preventing rapid re-trigger abuse, `CollectionEvent` logging, and graceful shutdown.
+- **Verify:** Integration tests verify job state transitions, per-candidate lock contention, cooldown rejection, rate-limit backoff retries, and failure persistence.
 
-### Day 19 — Candidate Pipeline Trigger & Status Polling APIs
-- Implement `POST /api/v1/candidate/collect` (validates `data_collection` consent and enqueues BullMQ pipeline) and `GET /api/v1/candidate/status` (returns latest `CollectionJob` status, progress percentage, manual-fallback prompts, and ordered `CollectionEvent` logs).
-- **Verify:** Supertest tests verify consent enforcement (`403` without consent), job creation, and status polling responses.
+### Day 19 — Candidate Pipeline Trigger, Status Polling & Admin DLQ Retry APIs
+- Implement `POST /api/v1/candidate/collect` (validates `data_collection` consent, enforces collection cooldowns, and enqueues BullMQ pipeline) and `GET /api/v1/candidate/status` (returns latest `CollectionJob` status, progress percentage, manual-fallback prompts, and ordered `CollectionEvent` logs).
+- Implement **admin DLQ retry view** (`GET /api/v1/admin/dlq` and `POST /api/v1/admin/dlq/:jobId/retry`) to inspect and replay failed/dead-lettered collection runs with audit logging.
+- **Verify:** Supertest tests verify consent enforcement (`403` without consent), cooldown enforcement, job creation, status polling responses, and admin-only DLQ listing/retry.
 
 ### Day 20 — Redis External API & Repo Analysis Caching
 - Implement Redis caching layer with per-platform/per-repo TTLs, candidate-scoped cache keys, forced refresh flag (`forceRefresh`), and fail-open fallback when Redis is temporarily unavailable.
@@ -140,24 +144,25 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 ## PHASE 5 — AI & RECRUITER PIPELINE (DAYS 21–25)
 
 ### Day 21 — Grounded AI Feedback Report Service
-- Integrate OpenAI API structured JSON generation to produce candidate strengths, skill gaps, next steps, and role summary strictly from stored `ScoreSnapshot` and `EvidenceItem` records, validated with `@devrank/contracts` and backed by a deterministic template fallback.
-- **Verify:** Tests verify valid AI output, schema rejection on malformed JSON, prompt guardrails (scores unchanged), and fallback execution when API key is missing/failing.
+- Integrate OpenAI API structured JSON generation to produce candidate strengths, skill gaps, next steps, and role summary strictly from stored `ScoreSnapshot` and sanitized `EvidenceItem` records (with raw READMEs stripped before LLM prompts), validated with `@devrank/contracts`, **cached by evidence hash**, and backed by a **deterministic fallback**.
+- **Verify:** Tests verify valid AI output, evidence-hash cache reuse, raw README exclusion, schema rejection on malformed JSON, prompt guardrails (scores unchanged), and fallback execution when API key is missing/failing.
 
 ### Day 22 — Prompt-Injection-Safe AI Code Analysis Service
-- Build repository code analyzer selecting bounded, meaningful source/test files, wrapping untrusted repo content in strict delimiters so repo text cannot override instructions, validating structured output, and providing deterministic fallback insights.
+- Build repository code analyzer selecting bounded, meaningful source/test files (stripping raw READMEs and untrusted prose before prompt assembly), wrapping untrusted repo content in strict delimiters so repo text cannot override instructions, validating structured output, and providing deterministic fallback insights.
 - **Verify:** Tests verify representative repos, large/empty files, prompt-injection strings inside repo files, and fallback behavior.
 
-### Day 23 — Candidate Report & Evidence Inspection APIs
-- Implement `GET /api/v1/report` and `GET /api/v1/candidate/evidence` returning the latest `ScoreSnapshot`, `FeedbackReport`, `CodeAnalysisReport`, provenance/verification labels, and missing evidence items.
-- **Verify:** Supertest tests verify complete report payloads and isolation between candidates.
+### Day 23 — Candidate Report, Evidence Inspection & Shareable Scorecard APIs
+- Implement `GET /api/v1/report` and `GET /api/v1/candidate/evidence` returning the latest `ScoreSnapshot` (with run-over-run score diffs), `FeedbackReport`, `CodeAnalysisReport`, provenance/verification labels, and missing evidence items.
+- Implement **revocable shareable candidate scorecard links** (`POST /api/v1/candidate/scorecard/share`, `DELETE /api/v1/candidate/scorecard/share`, and public read `GET /api/v1/public/scorecards/:token`).
+- **Verify:** Supertest tests verify complete report payloads, isolation between candidates, scorecard link creation, public read, and immediate 404/410 enforcement after revocation.
 
-### Day 24 — Recruiter Job Postings, Discovery & CSV Export APIs
-- Implement `POST/GET /api/v1/recruiter/jobs` (role-specific job postings), `GET /api/v1/recruiter/candidates` (enforcing `recruiter_discovery` opt-in, role/score/trust/readiness/verification filters, pagination), `GET /api/v1/recruiter/candidates/:id` (masking contact details unless `contact_sharing` is granted), and `GET /api/v1/recruiter/candidates/export.csv`.
-- **Verify:** Supertest tests verify job posting creation, consent filtering, contact masking, and CSV export.
+### Day 24 — Recruiter Job Postings, Discovery, Blind Review & CSV Export APIs
+- Implement `POST/GET /api/v1/recruiter/jobs` (role-specific job postings), `GET /api/v1/recruiter/candidates` (enforcing `recruiter_discovery` opt-in, role/score/trust/readiness/verification filters, **recruiter blind-review toggle** masking PII/handles, **explainable skill-overlap cards**, and pagination), `GET /api/v1/recruiter/candidates/:id` (masking contact details unless `contact_sharing` is granted), and `GET /api/v1/recruiter/candidates/export.csv`.
+- **Verify:** Supertest tests verify job posting creation, consent filtering, blind-review masking, skill-overlap payloads, contact masking, and CSV export.
 
-### Day 25 — Recruiter Comparison, Interview Stages & Outcome Calibration APIs
-- Implement `POST /api/v1/recruiter/compare` (same-role multi-candidate score/gap breakdown + grounded AI comparison summary), `POST /api/v1/recruiter/candidates/:id/decision` + stage updates (`applied`, `screening`, `interview`, `offer`, `hired`, `rejected`), and `GET /api/v1/recruiter/calibration` (correlating `ScoreSnapshot` components with recorded recruiter outcomes).
-- **Verify:** Supertest tests verify same-role validation, stage/decision audit history, and outcome calibration metrics.
+### Day 25 — Recruiter Comparison, Interview Stages, Pipeline CSV Export & Calibration APIs
+- Implement `POST /api/v1/recruiter/compare` (same-role multi-candidate score/gap breakdown, explainable skill-overlap cards, and grounded AI comparison summary), `POST /api/v1/recruiter/candidates/:id/decision` + stage updates (`shortlisted`, `screening`, `interview`, `offer`, `hired`, `rejected`), **CSV pipeline export** (`GET /api/v1/recruiter/jobs/:id/pipeline/export.csv`), and `GET /api/v1/recruiter/calibration` (correlating `ScoreSnapshot` components with recorded recruiter outcomes).
+- **Verify:** Supertest tests verify same-role validation, stage/decision audit history, pipeline CSV export, and outcome calibration metrics.
 
 ---
 

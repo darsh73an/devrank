@@ -1,0 +1,67 @@
+import type { ErrorRequestHandler } from "express";
+import { ApiErrorResponseSchema } from "@devrank/contracts";
+import { ZodError } from "zod";
+
+type HttpError = Error & {
+  status?: number;
+  statusCode?: number;
+  code?: string;
+  details?: unknown;
+};
+
+export const errorHandler: ErrorRequestHandler = (
+  error: HttpError,
+  req,
+  res,
+  _next,
+) => {
+  let status = 500;
+  let code = "INTERNAL_ERROR";
+  let message = "An unexpected error occurred";
+  let details: unknown;
+  if (error instanceof ZodError) {
+    status = 400;
+    code = "VALIDATION_ERROR";
+    message = "Request validation failed";
+    details = error.issues;
+  } else if (error.code === "P2002") {
+    status = 409;
+    code = "CONFLICT";
+    message = "A record with this value already exists";
+  } else if (error.status === 404 || error.statusCode === 404) {
+    status = 404;
+    code = "NOT_FOUND";
+    message = error.message || "Resource not found";
+  } else if (error.status === 409 || error.statusCode === 409) {
+    status = 409;
+    code = "CONFLICT";
+    message = error.message || "The request conflicts with the current state";
+  } else if (error.status === 401 || error.statusCode === 401) {
+    status = 401;
+    code = "UNAUTHORIZED";
+    message = error.message || "Authentication required";
+  } else if (error.status === 403 || error.statusCode === 403) {
+    status = 403;
+    code = error.code === "CONSENT_REQUIRED" ? error.code : "FORBIDDEN";
+    message = error.message || "Access denied";
+  } else if (error.status === 502 || error.statusCode === 502) {
+    status = 502;
+    code = "EXTERNAL_SERVICE_ERROR";
+    message = error.message || "External service request failed";
+  } else if (error.status === 400 || error.statusCode === 400) {
+    status = 400;
+    code = "VALIDATION_ERROR";
+    message = error.message;
+  }
+  res.status(status).json(
+    ApiErrorResponseSchema.parse({
+      success: false,
+      error: {
+        code,
+        message,
+        ...(details === undefined ? {} : { details }),
+        requestId: req.requestId,
+      },
+    }),
+  );
+};

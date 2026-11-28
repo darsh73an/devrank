@@ -63,6 +63,11 @@ export const CandidateProfileSchema = z.object({
 });
 export type CandidateProfile = z.infer<typeof CandidateProfileSchema>;
 
+export const DeleteCandidateProfileResponseSchema = z.object({
+  deleted: z.literal(true),
+  id: IdSchema,
+});
+
 /**
  * Structured self-reported coding statistics for manual entry or API fallback.
  */
@@ -85,7 +90,7 @@ export type ManualPlatformStats = z.infer<typeof ManualPlatformStatsSchema>;
  */
 export const LinkPlatformAccountSchema = z.object({
   platform: PlatformSchema,
-  handle: PlatformHandleSchema,
+  handle: z.union([PlatformHandleSchema, HttpUrlSchema]),
   profileUrl: HttpUrlSchema.optional(),
   manualStats: ManualPlatformStatsSchema.optional(),
 });
@@ -101,6 +106,12 @@ export const PlatformVerificationChallengeSchema = z.object({
   expiresAt: IsoDateTimeSchema,
   instructions: NonEmptyStringSchema,
 });
+export const ConfirmPlatformVerificationSchema = z
+  .object({
+    verificationToken: NonEmptyStringSchema.max(256).optional(),
+  })
+  .default({});
+
 export type PlatformVerificationChallenge = z.infer<
   typeof PlatformVerificationChallengeSchema
 >;
@@ -125,3 +136,8 @@ export const PlatformAccountSchema = z.object({
   updatedAt: IsoDateTimeSchema,
 });
 export type PlatformAccount = z.infer<typeof PlatformAccountSchema>;
+
+export const DeletePlatformAccountResponseSchema = z.object({
+  deleted: z.literal(true),
+  platform: PlatformSchema,
+});
