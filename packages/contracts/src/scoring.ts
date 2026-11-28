@@ -18,6 +18,14 @@ export const ConfidenceLevelSchema = z.enum([
 ]);
 export type ConfidenceLevel = z.infer<typeof ConfidenceLevelSchema>;
 
+export const CandidateReadinessSchema = z.enum([
+  "Ready",
+  "Trainable",
+  "Needs Growth",
+  "Insufficient Data",
+]);
+export type CandidateReadiness = z.infer<typeof CandidateReadinessSchema>;
+
 export const WEIGHT_SUM_TARGET = 1;
 export const WEIGHT_SUM_TOLERANCE = 0.001;
 
@@ -127,6 +135,7 @@ export const CandidateEvidenceSummarySchema = z
     repositoriesAnalyzed: z.number().int().min(0).default(0),
     deploymentsVerified: z.number().int().min(0).default(0),
     missingRequiredComponents: z.array(NonEmptyStringSchema).default([]),
+    readiness: CandidateReadinessSchema.optional(),
   })
   .catchall(z.unknown());
 export type CandidateEvidenceSummary = z.infer<

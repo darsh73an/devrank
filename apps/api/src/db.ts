@@ -23,6 +23,11 @@ export const pool =
 
 const adapter = new PrismaPg(pool);
 
+/** Use the shared database connection without logging queries or database errors. */
+export function createWorkerDatabaseClient() {
+  return new PrismaClient({ adapter });
+}
+
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({

@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 15
+**Current Day:** Day 20
 
 **Overall Status:** In Progress
 
@@ -23,11 +23,11 @@
 | 13 | 4-Role Repository Technical Signal Scanner (Part 1: Signals) | COMPLETED |
 | 14 | Repository Scanner (Part 2: Quality Filters & Deduplication) | COMPLETED |
 | 15 | SSRF-Safe Deployment URL Verifier | COMPLETED |
-| 16 | Deterministic Scoring Engine (Part 1: Component Evaluators) | NOT STARTED | 
-| 17 | Deterministic Scoring Engine (Part 2: DB Rules, `Insufficient Data` & Snapshots) | NOT STARTED | 
-| 18 | Redis & BullMQ Background Pipeline | NOT STARTED | 
-| 19 | Candidate Pipeline Trigger & Status Polling APIs | NOT STARTED | 
-| 20 | Redis External API & Repo Analysis Caching | NOT STARTED | 
+| 16 | Deterministic Scoring Engine (Part 1: Component Evaluators) | COMPLETED |
+| 17 | Deterministic Scoring Engine (Part 2: DB Rules, `Insufficient Data` & Snapshots) | COMPLETED |
+| 18 | Redis & BullMQ Background Pipeline | COMPLETED |
+| 19 | Candidate Pipeline Trigger & Status Polling APIs | COMPLETED |
+| 20 | Redis External API & Repo Analysis Caching | COMPLETED |
 | 21 | Grounded AI Feedback Report Service | NOT STARTED | 
 | 22 | Prompt-Injection-Safe AI Code Analysis Service | NOT STARTED | 
 | 23 | Candidate Report, Evidence Inspection, Shareable Scorecards & Secure Resume APIs | NOT STARTED |
@@ -50,6 +50,61 @@
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
+
+## Day 20 — Redis External API & Repo Analysis Caching
+- **Status:** COMPLETED
+- **Built:** Added validated Redis caches for GitHub, Codeforces, authorized LeetCode, and repository analysis. Keys include candidate scope, platform account revision, refresh generation, and schema version. Repository entries also include repository identity, commit, and tree. Cache reuse preserves observation timestamps and provenance. Force refresh and relinking invalidate prior entries, and cache outages fall back to guarded collection.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (392 passed, including 10 new cache integration tests)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. Earlier API timeouts did not reproduce. Two Vitest workers reduced peak PostgreSQL sessions from 40 to 18 in local measurements. Assertions and timeout settings were preserved.
+
+## Day 19 — Candidate Pipeline Trigger, Status Polling & Admin DLQ Retry APIs
+- **Status:** COMPLETED
+- **Built:** Added candidate collection and status endpoints with ownership, consent, cooldown, and atomic admission checks. Status returns progress, manual fallback platforms, and ordered sanitized events. Added administrator-only failed-job listing and idempotent replay with fresh eligibility and consent checks. Each replay preserves the original run and records its successor and administrator in the audit log. The API and worker share the queue publisher, and PostgreSQL queue intent supports recovery after Redis outages.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (382 passed, including 14 new API integration tests)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. The full suite passed with two Vitest workers after test timeouts on the initial run. Accepted requests return 202 after PostgreSQL commits the queue intent. An administrator replay creates one successor per failed job and applies the candidate's cooldown.
+
+## Day 18 — Redis & BullMQ Background Pipeline
+- **Status:** COMPLETED
+- **Built:** Added the Redis-backed BullMQ worker and integrated platform collection, repository scanning, deployment verification, scoring, and deterministic feedback. Candidate leases and PostgreSQL admission checks serialize runs and enforce cooldowns. The worker rechecks consent before outbound requests and retries, honors upstream rate limits, and persists progress, events, partial evidence, manual fallback flags, and structured failure codes. Checkpoints and stable job IDs support retry and stalled-job recovery. Worker shutdown drains active jobs.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (368 passed, including 11 new PostgreSQL and Redis integration tests)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. Cooldowns start at admission. Collection events and checkpoints use the existing `CollectionRun.metadata` field. Exhausted upstream retries can still yield an assessment using the evidence collected.
+
+## Day 17 — Deterministic Scoring Engine (Part 2: DB Rules, Sanitization & Feedback Caching)
+- **Status:** COMPLETED
+- **Built:** Loaded active PostgreSQL rules for all four roles and reused the Day 16 evaluators. Added baseline checks, proportional redistribution of missing optional weight, zero credit and readiness caps for missing required components, and configured readiness and confidence thresholds. Stored immutable candidate-run snapshots with versions, evidence provenance, and compatible score differences. Added an allowlist for prompt evidence and candidate-scoped PostgreSQL feedback caching with deterministic fallback. Documented the scoring policy in [SCORING.md](docs/SCORING.md).
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (357 passed, including 24 new Day 17 cases)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. Baseline counts use observed platforms and distinct accepted repository scans. Resumes have zero scoring impact. OpenAI integration is scheduled for Day 21.
+
+## Day 16 — Deterministic Scoring Engine (Part 1: Evaluators & Run-Over-Run Diffs)
+- **Status:** COMPLETED
+- **Built:** Added eight pure scoring components for SDE, Frontend, Backend, and Full Stack. The evaluators reuse validated collector evidence, quality exclusions, and Git tree deduplication. They report missing, unavailable, observed-zero, and lower-bound results. Data Trust counts each eligible observation once and reports verified ownership separately. Run-over-run comparisons check snapshot compatibility and show score, trust, availability, and effective-weight changes. Documented formulas and thresholds in [SCORING.md](docs/SCORING.md).
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (333 passed, including 41 new scoring cases)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. Deployment credit has a 50-point ceiling because the verifier measures reachability. Resumes are outside the scoring inputs.
 
 ## Day 15 — DNS-Level SSRF-Safe Deployment URL Verifier
 - **Status:** COMPLETED

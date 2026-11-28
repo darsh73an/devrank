@@ -7,7 +7,7 @@ import {
   IdSchema,
   type DeploymentVerification,
 } from "@devrank/contracts";
-import { withRequestTimeout } from "../http";
+import { retryAfterTime, withRequestTimeout } from "../http";
 import {
   getHostname,
   isPublicAddress,
@@ -41,6 +41,7 @@ type FailureReason =
 export type DeploymentVerificationResult = {
   verification: DeploymentVerification | null;
   failureReason: FailureReason | null;
+  retryAt?: string;
 };
 
 class VerificationError extends Error {
@@ -168,6 +169,8 @@ export async function verifyDeployment(input: {
   url: string;
   candidateProfileId: string;
   collectionRunId: string;
+  beforeRequest?: () => Promise<void>;
+  signal?: AbortSignal;
 }): Promise<DeploymentVerificationResult> {
   const candidateProfileId = IdSchema.parse(input.candidateProfileId);
   const collectionRunId = IdSchema.parse(input.collectionRunId);
@@ -182,6 +185,7 @@ export async function verifyDeployment(input: {
   let httpStatus: number | null = null;
   let hasSsl = false;
   let failureReason: FailureReason | null = null;
+  let retryAt: string | undefined;
 
   try {
     let target = parseTarget(input.url);
@@ -189,7 +193,10 @@ export async function verifyDeployment(input: {
     recordedUrl = target.origin + target.pathname;
     await withRequestTimeout(
       timeoutMs,
-      async (signal) => {
+      async (requestSignal) => {
+        const signal = input.signal
+          ? AbortSignal.any([requestSignal, input.signal])
+          : requestSignal;
         const visited = new Set<string>();
         for (let redirects = 0; ; redirects++) {
           checkDeadline(signal);
@@ -199,7 +206,10 @@ export async function verifyDeployment(input: {
             throw new VerificationError("redirect_loop");
           visited.add(target.href);
 
+          await input.beforeRequest?.();
+          checkDeadline(signal);
           const address = await pinAddress(target, signal);
+          await input.beforeRequest?.();
           checkDeadline(signal);
           const response = await openResponse(target, address, signal);
           try {
@@ -210,6 +220,16 @@ export async function verifyDeployment(input: {
 
             httpStatus = status;
             hasSsl = target.protocol === "https:";
+            if (status === 429 || status === 503) {
+              const headers = new Headers();
+              const retryAfter = response.headers["retry-after"];
+              if (retryAfter) headers.set("retry-after", retryAfter);
+              const now = Date.now();
+              const time =
+                retryAfterTime(headers, now) ||
+                (status === 429 ? now + 60_000 : 0);
+              if (time) retryAt = new Date(time).toISOString();
+            }
             if (Number(response.headers["content-length"]) > maxBodyBytes)
               throw new VerificationError("response_too_large");
 
@@ -256,5 +276,6 @@ export async function verifyDeployment(input: {
         })
       : null,
     failureReason,
+    ...(retryAt ? { retryAt } : {}),
   };
 }

@@ -13,6 +13,7 @@ import {
   requestIssue,
   type ScanIssue,
 } from "./repositoryAnalyzer";
+import type { RepositoryAnalysisCache } from "./repositoryAnalysisCache";
 import type {
   GithubRepository,
   GithubRepositoryEvidence,
@@ -41,6 +42,7 @@ export async function scanGithubRepository(
     now: () => Date;
   },
   acceptedTrees: ReadonlyMap<string, string>,
+  cache?: RepositoryAnalysisCache,
 ) {
   const base = `/repos/${metadata.repoFullName}` as const;
   const source = {
@@ -54,7 +56,6 @@ export async function scanGithubRepository(
     z.infer<typeof githubTreeSchema>,
     "truncated" | "tree"
   > | null = null;
-  let stage: "head" | "tree" = "head";
   let deduplicationKey: string | null = null;
 
   function exclude(
@@ -99,68 +100,93 @@ export async function scanGithubRepository(
     deduplicationKey = `github-tree:${source.treeSha.toLowerCase()}`;
     const duplicateOf = acceptedTrees.get(deduplicationKey);
     if (duplicateOf) return exclude("duplicate_tree", undefined, duplicateOf);
-    stage = "tree";
-    const tree = await read(
-      `${base}/git/trees/${source.treeSha}?recursive=1`,
-      githubTreeSchema,
-    );
-    if (tree.sha !== source.treeSha)
-      throw new GithubRequestError(200, "invalid_response");
-    inventory = tree;
   } catch (error) {
     if (
-      stage === "head" &&
       error instanceof GithubRequestError &&
       error.status === 409 &&
       repo.size === 0
     ) {
       inventory = { tree: [], truncated: false };
     } else {
-      issues.push(requestIssue(stage, error));
+      issues.push(requestIssue("head", error));
     }
   }
 
-  if (metadata.commitCount === null)
-    issues.push({
-      stage: "metadata",
-      reason: "commit_count_unavailable",
-    });
-
-  const scan = await analyzeRepository(
-    inventory,
-    async (file) => {
-      const blob = await read(`${base}/git/blobs/${file.sha}`, blobSchema);
-      const encoded = blob.content.replace(/\s+/g, "");
-      const decoded = Buffer.from(encoded, "base64");
-      if (
-        file.sha !== blob.sha ||
-        file.size !== blob.size ||
-        decoded.length !== blob.size ||
-        decoded.toString("base64") !== encoded
-      )
-        throw new GithubRequestError(200, "invalid_response");
-      const objectSha = createHash("sha1")
-        .update(`blob ${decoded.length}\0`)
-        .update(decoded)
-        .digest("hex");
-      if (objectSha !== blob.sha)
-        throw new GithubRequestError(200, "invalid_response");
+  async function loadAnalysis() {
+    if (source.treeSha) {
       try {
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(decoded);
-        if (text.includes("\0")) throw new Error();
-        return text;
-      } catch {
-        throw new GithubRequestError(200, "invalid_response");
+        const tree = await read(
+          `${base}/git/trees/${source.treeSha}?recursive=1`,
+          githubTreeSchema,
+        );
+        if (tree.sha !== source.treeSha)
+          throw new GithubRequestError(200, "invalid_response");
+        inventory = tree;
+      } catch (error) {
+        issues.push(requestIssue("tree", error));
       }
-    },
-    source,
-    issues,
-  );
+    }
+    const analysis = await analyzeRepository(
+      inventory,
+      async (file) => {
+        const blob = await read(`${base}/git/blobs/${file.sha}`, blobSchema);
+        const encoded = blob.content.replace(/\s+/g, "");
+        const decoded = Buffer.from(encoded, "base64");
+        if (
+          file.sha !== blob.sha ||
+          file.size !== blob.size ||
+          decoded.length !== blob.size ||
+          decoded.toString("base64") !== encoded
+        )
+          throw new GithubRequestError(200, "invalid_response");
+        const objectSha = createHash("sha1")
+          .update(`blob ${decoded.length}\0`)
+          .update(decoded)
+          .digest("hex");
+        if (objectSha !== blob.sha)
+          throw new GithubRequestError(200, "invalid_response");
+        try {
+          const text = new TextDecoder("utf-8", { fatal: true }).decode(
+            decoded,
+          );
+          if (text.includes("\0")) throw new Error();
+          return text;
+        } catch {
+          throw new GithubRequestError(200, "invalid_response");
+        }
+      },
+      source,
+      issues,
+    );
+    return { ...analysis, scannedAt: record.now().toISOString() };
+  }
+
+  const scan =
+    cache && source.commitSha && source.treeSha
+      ? await cache(
+          {
+            repositoryId: metadata.githubRepositoryId,
+            repoFullName: metadata.repoFullName,
+            defaultBranch: metadata.defaultBranch,
+            commitSha: source.commitSha,
+            treeSha: source.treeSha,
+          },
+          loadAnalysis,
+        )
+      : await loadAnalysis();
+
   if (scan.qualityExclusion)
     return exclude(scan.qualityExclusion.reason, scan.qualityExclusion.files);
 
-  const detectedSignals = {
+  const scanIssues = scan.detectedSignals.issues;
+  const detectedSignals: RepositoryEvidence["detectedSignals"] = {
     ...scan.detectedSignals,
+    ...(metadata.commitCount === null && {
+      issues: [
+        { stage: "metadata", reason: "commit_count_unavailable" },
+        ...(Array.isArray(scanIssues) ? scanIssues : []),
+      ],
+    }),
     commitCountIsLowerBound: metadata.commitCountIsLowerBound,
     deduplicationKey,
   };
@@ -196,13 +222,14 @@ export async function scanGithubRepository(
       detectedSignals,
       qualityScore: scan.qualityScore,
       isDuplicate: false,
-      createdAt: record.now().toISOString(),
+      createdAt: scan.scannedAt,
     });
   }
 
   return {
     exclusion: null,
     scan: {
+      scannedAt: scan.scannedAt,
       repoFullName: metadata.repoFullName,
       qualityScore: scan.qualityScore,
       deduplicationKey,

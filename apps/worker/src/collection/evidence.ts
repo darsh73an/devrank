@@ -1,0 +1,409 @@
+import {
+  ManualPlatformStatsSchema,
+  PlatformSnapshotSchema,
+  RepositoryEvidenceSchema,
+  type Platform,
+  type PlatformSnapshot,
+} from "@devrank/contracts";
+import { createCodeforcesCollector } from "../collectors/codeforces";
+import { CodingRequestError } from "../collectors/coding";
+import { verifyDeployment } from "../collectors/deployment";
+import {
+  createGithubCollector,
+  GithubRequestError,
+  readGithubPlatformObservation,
+} from "../collectors/github";
+import { githubMetricsSchema } from "../collectors/github/schemas";
+import { readRepositoryAnalysis } from "../collectors/github/repositoryAnalysisCache";
+import { createLeetCodeCollector } from "../collectors/leetcode";
+import type { Prisma, PrismaClient } from "../prisma";
+import { accountRevision, digest, type EvidenceCache } from "./cache";
+import { readCodingObservation } from "./codingCache";
+import { retryable, upstreamIssueSchema, type UpstreamIssue } from "./failures";
+import {
+  readCollectionState,
+  type RunScope,
+  type createCollectionState,
+} from "./state";
+import { type AutoPlatform, type createCollectionTransport } from "./transport";
+
+export type CollectionTransports = {
+  github?: typeof fetch;
+  codeforces?: typeof fetch;
+  authorizedLeetCode?: typeof fetch;
+  deployment?: typeof verifyDeployment;
+};
+
+type Checkpoint = ReturnType<
+  typeof readCollectionState
+>["state"]["checkpoints"][string];
+const autoPlatforms: ReadonlySet<Platform> = new Set([
+  "github",
+  "codeforces",
+  "leetcode",
+]);
+
+function knownIssue(error: unknown) {
+  if (
+    !(error instanceof CodingRequestError) &&
+    !(error instanceof GithubRequestError)
+  )
+    throw error;
+  return upstreamIssueSchema.parse({
+    reason: error.reason,
+    status: error.status,
+    retryAt: error.retryAt?.toISOString(),
+  });
+}
+
+function pickIssue(issues: unknown[]) {
+  const parsed = issues.flatMap((entry) => {
+    const result = upstreamIssueSchema.safeParse(entry);
+    return result.success ? [result.data] : [];
+  });
+  const retry = parsed
+    .filter(retryable)
+    .sort(
+      (a, b) =>
+        (Date.parse(b.retryAt ?? "") || 0) - (Date.parse(a.retryAt ?? "") || 0),
+    )[0];
+  return retry ?? parsed[0];
+}
+
+async function saveSnapshot(
+  tx: Prisma.TransactionClient,
+  scope: RunScope,
+  snapshot: PlatformSnapshot,
+  revision: string,
+) {
+  const data = {
+    ...snapshot,
+    ...scope,
+    id: digest(scope.collectionRunId, snapshot.id),
+    rawPayload: {},
+    normalizedMetrics: {
+      ...snapshot.normalizedMetrics,
+      accountRevision: revision,
+    } as Prisma.InputJsonObject,
+  };
+  await tx.platformSnapshot.createMany({ data: [data], skipDuplicates: true });
+}
+
+export function createEvidenceCollection(options: {
+  client: PrismaClient;
+  scope: RunScope;
+  state: ReturnType<typeof createCollectionState>;
+  cache: EvidenceCache;
+  transport: ReturnType<typeof createCollectionTransport>;
+  transports: CollectionTransports;
+  signal: AbortSignal;
+  checkpoints: Record<string, Checkpoint>;
+  hasRetry: boolean;
+  onScanStart: () => Promise<void>;
+}) {
+  const {
+    client,
+    scope,
+    state,
+    cache,
+    transport,
+    transports,
+    signal,
+    checkpoints,
+    hasRetry,
+    onScanStart,
+  } = options;
+  const { candidateProfileId, collectionRunId } = scope;
+  const retryFailures: { platform?: Platform; issue: UpstreamIssue }[] = [];
+  const accountSelect = {
+    id: true,
+    updatedAt: true,
+    platform: true,
+    collectionMethod: true,
+    handle: true,
+    manualStats: true,
+  } as const;
+  type Account = Prisma.PlatformAccountGetPayload<{
+    select: typeof accountSelect;
+  }>;
+
+  function outcome(
+    issue: UpstreamIssue | undefined,
+    platform?: Platform,
+  ): Checkpoint {
+    const retry = !!issue && retryable(issue) && hasRetry;
+    if (retry) retryFailures.push({ platform, issue });
+    return { retry, ...(issue && { issue }) };
+  }
+
+  function shouldCollect(key: string) {
+    return !Object.hasOwn(checkpoints, key) || checkpoints[key].retry;
+  }
+
+  async function collectAccount(account: Account) {
+    const { platform, handle, collectionMethod, manualStats } = account;
+    const revision = accountRevision(account);
+    const key = `platform-${platform}-${revision}`;
+    if (!shouldCollect(key)) return;
+    await state.checkConsent();
+    const input = { ...scope, handle };
+    let issues: unknown[] = [];
+    let snapshot: PlatformSnapshot | null = null;
+    let github:
+      Awaited<ReturnType<ReturnType<typeof createGithubCollector>>> | undefined;
+    let fallback = false;
+
+    if (collectionMethod !== "manual_entry" && autoPlatforms.has(platform)) {
+      const base = { sleep: transport.wait };
+      try {
+        switch (platform) {
+          case "github":
+            github = await createGithubCollector({
+              ...base,
+              fetch: transport.wrap(platform, transports.github),
+              deferRateLimits: true,
+              onScanStart,
+              platformCache: (load, validateHit) =>
+                cache.remember(
+                  "github",
+                  ["github-platform-v1", revision],
+                  (value) => readGithubPlatformObservation(value, handle),
+                  load,
+                  validateHit,
+                ),
+              repositoryCache: (repo, load) =>
+                cache.remember(
+                  "repository",
+                  [
+                    "github-analysis-v1",
+                    revision,
+                    String(repo.repositoryId),
+                    repo.repoFullName,
+                    repo.defaultBranch,
+                    repo.commitSha,
+                    repo.treeSha,
+                  ],
+                  (value) => readRepositoryAnalysis(value, repo),
+                  load,
+                ),
+            })(input);
+            snapshot = github.snapshot;
+            issues = [
+              ...githubMetricsSchema.parse(snapshot.normalizedMetrics).issues,
+              ...github.repositoryScans.flatMap(({ detectedSignals }) => {
+                const issues = detectedSignals.issues;
+                return Array.isArray(issues)
+                  ? issues.map((issue) => ({
+                      reason: issue.reason,
+                      status: issue.httpStatus,
+                      retryAt: issue.retryAt,
+                    }))
+                  : [];
+              }),
+            ];
+            break;
+          case "codeforces":
+            snapshot = await cache.remember(
+              platform,
+              ["coding-v1", revision],
+              (value) => readCodingObservation(value, scope, platform, handle),
+              async () => {
+                const result = await createCodeforcesCollector({
+                  ...base,
+                  fetch: transport.wrap(platform, transports.codeforces),
+                })(input);
+                issues = result.snapshot.normalizedMetrics.issues as unknown[];
+                return result.snapshot;
+              },
+            );
+            break;
+          case "leetcode": {
+            async function load() {
+              const result = await createLeetCodeCollector({
+                ...base,
+                ...(transports.authorizedLeetCode && {
+                  authorizedFetch: transport.wrap(
+                    "leetcode",
+                    transports.authorizedLeetCode,
+                  ),
+                }),
+              })(input);
+              issues = result.issues;
+              fallback = result.manualFallbackRequired;
+              return result.snapshot;
+            }
+            snapshot = transports.authorizedLeetCode
+              ? await cache.remember(
+                  platform,
+                  ["coding-v1", revision],
+                  (value) =>
+                    readCodingObservation(value, scope, platform, handle),
+                  load,
+                )
+              : await load();
+          }
+        }
+      } catch (error) {
+        await state.checkConsent();
+        issues = [knownIssue(error)];
+      }
+    }
+
+    const issue = pickIssue(issues);
+    if (issue?.retryAt && autoPlatforms.has(platform))
+      await transport.rememberLimit(
+        platform as AutoPlatform,
+        Date.parse(issue.retryAt),
+      );
+    const manual = ManualPlatformStatsSchema.safeParse(manualStats).data;
+    fallback ||=
+      platform !== "github" && (!snapshot ? !manual || !!issue : !!issue);
+    const savedAt = new Date().toISOString();
+    const fallbackSnapshot =
+      manual && platform !== "github"
+        ? PlatformSnapshotSchema.parse({
+            id: digest(collectionRunId, key),
+            ...scope,
+            platform,
+            collectionMethod: "manual_entry",
+            rawPayload: {},
+            normalizedMetrics: { ...manual, handle },
+            trustWeight: 0,
+            fetchedAt: savedAt,
+            createdAt: savedAt,
+          })
+        : null;
+
+    await state.checkpoint(key, outcome(issue, platform), {
+      platform,
+      manualFallback: fallback,
+      persist: async (tx) => {
+        // The candidate lock also serializes supported account edits and unlinking.
+        const current = await tx.platformAccount.findUnique({
+          where: {
+            candidateProfileId_platform: { candidateProfileId, platform },
+          },
+          select: accountSelect,
+        });
+        if (!current || accountRevision(current) !== revision)
+          throw new Error("Platform account changed during collection");
+        if (snapshot) await saveSnapshot(tx, scope, snapshot, revision);
+        if (fallbackSnapshot)
+          await saveSnapshot(tx, scope, fallbackSnapshot, revision);
+        if (!github) return;
+        const repos = github.repositoryScans.flatMap((scan) => {
+          const meta = github.repositories.find(
+            ({ repoFullName }) => repoFullName === scan.repoFullName,
+          );
+          if (!meta || !scan.deduplicationKey || scan.qualityScore === null)
+            return [];
+          // The GitHub snapshot retains a null commit count for these technical-only observations.
+          const evidence =
+            scan.evidence ??
+            RepositoryEvidenceSchema.parse({
+              ...scope,
+              id: digest(collectionRunId, scan.deduplicationKey),
+              ...meta,
+              isFork: false,
+              isDuplicate: false,
+              commitCount: 0,
+              qualityScore: scan.qualityScore,
+              detectedSignals: {
+                ...scan.detectedSignals,
+                commitCountIsLowerBound: true,
+              },
+              createdAt: scan.scannedAt,
+            });
+          return [
+            {
+              ...evidence,
+              ...scope,
+              // Keep each distinct retry observation available for auditing.
+              id: digest(github.snapshot.id, scan.deduplicationKey),
+              detectedSignals: {
+                ...evidence.detectedSignals,
+                accountRevision: revision,
+              } as Prisma.InputJsonObject,
+            },
+          ];
+        });
+        if (repos.length)
+          await tx.repositoryEvidence.createMany({
+            data: repos,
+            skipDuplicates: true,
+          });
+      },
+    });
+  }
+
+  return {
+    retryFailures,
+    async coding() {
+      const accounts = await client.platformAccount.findMany({
+        where: { candidateProfileId, platform: { not: "github" } },
+        select: accountSelect,
+        orderBy: { platform: "asc" },
+      });
+      for (const account of accounts) await collectAccount(account);
+    },
+    async github() {
+      const account = await client.platformAccount.findUnique({
+        where: {
+          candidateProfileId_platform: {
+            candidateProfileId,
+            platform: "github",
+          },
+        },
+        select: accountSelect,
+      });
+      if (account) await collectAccount(account);
+    },
+    async deployments() {
+      const { deploymentUrls } =
+        await client.candidateProfile.findUniqueOrThrow({
+          where: { id: candidateProfileId },
+          select: { deploymentUrls: true },
+        });
+      for (const url of new Set(deploymentUrls)) {
+        const key = `deployment-${digest(url)}`;
+        if (!shouldCollect(key)) continue;
+        await state.checkConsent();
+        const { verification, failureReason, retryAt } = await (
+          transports.deployment ?? verifyDeployment
+        )({
+          ...scope,
+          url,
+          signal,
+          beforeRequest: () => state.checkConsent(),
+        });
+        const issue = failureReason
+          ? upstreamIssueSchema.parse({
+              reason: retryAt ? "rate_limited" : failureReason,
+              status: verification?.httpStatus ?? undefined,
+              retryAt,
+            })
+          : undefined;
+        await state.checkpoint(key, outcome(issue), {
+          persist: async (tx) => {
+            if (!verification) return;
+            await tx.deploymentVerification.createMany({
+              data: [
+                {
+                  ...verification,
+                  ...scope,
+                  // A policy/transport failure or rate limit is unavailable evidence.
+                  httpStatus:
+                    failureReason &&
+                    (failureReason !== "http_status" || retryAt)
+                      ? null
+                      : verification.httpStatus,
+                },
+              ],
+              skipDuplicates: true,
+            });
+          },
+        });
+      }
+    },
+  };
+}

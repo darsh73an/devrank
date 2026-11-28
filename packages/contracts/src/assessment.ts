@@ -63,6 +63,62 @@ export type CollectionStatusResponse = z.infer<
   typeof CollectionStatusResponseSchema
 >;
 
+export const CollectionUpstreamIssueSchema = z.object({
+  reason: z.enum([
+    "rate_limited",
+    "timeout",
+    "network_error",
+    "http_error",
+    "invalid_response",
+    "not_found",
+    "graphql_error",
+    "access_unavailable",
+    "invalid_url",
+    "unsupported_protocol",
+    "credentials_not_allowed",
+    "unsafe_port",
+    "blocked_address",
+    "dns_failed",
+    "request_failed",
+    "response_too_large",
+    "http_status",
+    "invalid_redirect",
+    "redirect_loop",
+    "too_many_redirects",
+  ]),
+  status: z.number().int().min(100).max(599).optional(),
+  retryAt: IsoDateTimeSchema.optional(),
+});
+
+export const CollectionFailureCodeSchema = z.enum([
+  "consent_required",
+  "target_role_required",
+  "collection_in_progress",
+  "cooldown",
+  "upstream_retry",
+  "worker_error",
+  "stalled",
+]);
+
+export const CollectionFailureSchema = z.object({
+  code: CollectionFailureCodeSchema,
+  platform: PlatformSchema.optional(),
+  issue: CollectionUpstreamIssueSchema.optional(),
+  retryAt: IsoDateTimeSchema.optional(),
+  attempt: z.number().int().positive().optional(),
+});
+
+/** A durable, sanitized failed job in the administrator's dead-letter view. */
+export const CollectionDeadLetterSchema = z.object({
+  jobId: IdSchema,
+  collectionRunId: IdSchema,
+  candidateProfileId: IdSchema,
+  status: z.literal("failed"),
+  createdAt: IsoDateTimeSchema,
+  completedAt: IsoDateTimeSchema.nullable(),
+  failure: CollectionFailureSchema,
+});
+
 /**
  * Platform snapshot DTO aligned with Prisma `PlatformSnapshot`.
  */

@@ -1,0 +1,642 @@
+import { randomUUID } from "node:crypto";
+import express from "express";
+import Redis from "ioredis";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  ApiErrorResponseSchema,
+  ApiSuccessResponseSchema,
+  CollectionDeadLetterSchema,
+  CollectionRunSchema,
+  CollectionStatusResponseSchema,
+  type CollectionStatus,
+} from "@devrank/contracts";
+import { startCollectionWorker } from "../../worker/src/collection/queue";
+import { seedDatabase } from "../prisma/seed";
+import {
+  collectionConfig,
+  collectionJobId,
+  createCollectionQueue,
+  pendingCollectionPipeline,
+} from "../src/collection";
+import { pool, prisma } from "../src/db";
+import { createRequireAuth } from "../src/middleware/auth";
+import { errorHandler } from "../src/middleware/errorHandler";
+import { requestId } from "../src/middleware/requestId";
+import { createAdminRouter } from "../src/routes/admin";
+import { createCandidateRouter } from "../src/routes/candidate";
+import { createCollectionService } from "../src/services/collection";
+
+const prefix = `day19-${randomUUID()}`;
+const redisUrl = process.env.REDIS_URL ?? "redis://127.0.0.1:56379";
+const unavailableUrl = "redis://127.0.0.1:1";
+const config = collectionConfig.parse({
+  cooldownMs: 60_000,
+  lockMs: 600,
+  stalledIntervalMs: 150,
+  backoffMs: 50,
+  maxBackoffMs: 100,
+});
+const collectPath = "/api/v1/candidate/collect";
+const statusPath = "/api/v1/candidate/status";
+const dlqPath = "/api/v1/admin/dlq";
+const runResponse = ApiSuccessResponseSchema(CollectionRunSchema);
+const statusResponse = ApiSuccessResponseSchema(CollectionStatusResponseSchema);
+const dlqResponse = ApiSuccessResponseSchema(
+  CollectionDeadLetterSchema.array(),
+);
+const secret = "Authorization: Bearer private-redis-token";
+const clerkId = (label: string) => `${prefix}-${label}`;
+const auth = createRequireAuth({
+  resolveToken: async (label) => ({
+    userId: clerkId(label),
+    email: null,
+    name: null,
+  }),
+});
+
+function makeApp(queuePrefix = prefix, url = redisUrl) {
+  const service = createCollectionService({
+    config,
+    queuePrefix,
+    redisUrl: url,
+  });
+  const app = express();
+  app.use(requestId, express.json());
+  app.use("/api/v1/candidate", createCandidateRouter(auth, undefined, service));
+  app.use("/api/v1/admin", createAdminRouter(auth, service));
+  app.use(errorHandler);
+  return app;
+}
+const app = makeApp();
+const authHeader = (label: string) => `Bearer ${label}`;
+const post = (label: string, target = app) =>
+  request(target).post(collectPath).set("Authorization", authHeader(label));
+const poll = (label: string, target = app) =>
+  request(target).get(statusPath).set("Authorization", authHeader(label));
+const list = (label = "admin", target = app) =>
+  request(target).get(dlqPath).set("Authorization", authHeader(label));
+const retry = (jobId: string, label = "admin", target = app) =>
+  request(target)
+    .post(`${dlqPath}/${jobId}/retry`)
+    .set("Authorization", authHeader(label));
+
+const producer = new Redis(redisUrl, {
+  lazyConnect: true,
+  maxRetriesPerRequest: 1,
+});
+const queue = createCollectionQueue(producer, config, prefix);
+
+beforeAll(async () => {
+  await seedDatabase(prisma);
+  await prisma.user.create({
+    data: { clerkUserId: clerkId("admin"), role: "admin" },
+  });
+  await prisma.user.create({
+    data: { clerkUserId: clerkId("second-admin"), role: "admin" },
+  });
+  await prisma.user.create({
+    data: {
+      clerkUserId: clerkId("recruiter"),
+      role: "recruiter",
+      recruiterProfile: { create: {} },
+    },
+  });
+  await queue.waitUntilReady();
+});
+
+afterAll(async () => {
+  try {
+    await queue.obliterate({ force: true });
+    const where = { clerkUserId: { startsWith: prefix } };
+    await prisma.auditLog.deleteMany({ where: { actor: where } });
+    await prisma.user.deleteMany({ where });
+  } finally {
+    await queue.close();
+    producer.disconnect();
+    await prisma.$disconnect();
+    await pool.end();
+  }
+});
+
+async function candidate(
+  label: string,
+  options: {
+    consent?: boolean;
+    targetRole?: "sde" | null;
+    leetcode?: boolean;
+  } = {},
+) {
+  const user = await prisma.user.create({
+    data: {
+      clerkUserId: clerkId(label),
+      candidateProfile: {
+        create: {
+          targetRole:
+            options.targetRole === undefined ? "sde" : options.targetRole,
+          consents: {
+            create: {
+              purpose: "data_collection",
+              granted: options.consent ?? true,
+              policyVersion: "1",
+            },
+          },
+          ...(options.leetcode && {
+            platformAccounts: {
+              create: { platform: "leetcode", handle: "dev" },
+            },
+          }),
+        },
+      },
+    },
+    include: { candidateProfile: true },
+  });
+  return user.candidateProfile!;
+}
+
+async function historicRun(
+  id: string,
+  status: CollectionStatus = "failed",
+  options: {
+    queuePrefix?: string;
+    startedAt?: Date;
+    completedAt?: Date;
+    forceRefresh?: boolean;
+  } = {},
+) {
+  const createdAt = new Date(Date.now() - 120_000);
+  return prisma.collectionRun.create({
+    data: {
+      candidateProfileId: id,
+      status,
+      startedAt: options.startedAt ?? createdAt,
+      completedAt: options.completedAt ?? new Date(),
+      createdAt,
+      errorMessage: secret,
+      metadata: {
+        rawRequest: secret,
+        ...(options.forceRefresh && { forceRefresh: true }),
+        pipeline: {
+          ...pendingCollectionPipeline(
+            options.queuePrefix ?? prefix,
+            createdAt,
+          ),
+          progressPercentage: 100,
+          lastFailure: {
+            code: "worker_error",
+            attempt: 3,
+            engineError: secret,
+          },
+        },
+      },
+    },
+  });
+}
+
+function expectError(response: request.Response, status: number, code: string) {
+  expect(response.status).toBe(status);
+  const { error } = ApiErrorResponseSchema.parse(response.body);
+  expect(error.code).toBe(code);
+  expect(error.requestId).toBe(response.headers["x-request-id"]);
+  expect(response.text).not.toContain(secret);
+}
+
+async function withWorker(
+  queuePrefix: string,
+  operation: (ctx: {
+    onlineApp: typeof app;
+    outageApp: typeof app;
+    jobQueue: typeof queue;
+  }) => Promise<void>,
+) {
+  const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
+  const control = new Redis(redisUrl, {
+    maxRetriesPerRequest: 1,
+    commandTimeout: 1_000,
+  });
+  const jobQueue = createCollectionQueue(control, config, queuePrefix);
+  const runtime = startCollectionWorker({
+    client: prisma,
+    queue: jobQueue,
+    connection,
+    control,
+    config,
+  });
+  try {
+    await runtime.worker.waitUntilReady();
+    await operation({
+      onlineApp: makeApp(queuePrefix),
+      outageApp: makeApp(queuePrefix, unavailableUrl),
+      jobQueue,
+    });
+  } finally {
+    await runtime.close();
+    await jobQueue.obliterate({ force: true });
+    await jobQueue.close();
+    connection.disconnect();
+    control.disconnect();
+  }
+}
+
+describe("candidate collection endpoints", () => {
+  it("requires authentication and a candidate account", async () => {
+    expectError(await request(app).post(collectPath), 401, "UNAUTHORIZED");
+    expectError(await request(app).get(statusPath), 401, "UNAUTHORIZED");
+    expectError(await post("admin"), 403, "FORBIDDEN");
+    expectError(await poll("recruiter"), 403, "FORBIDDEN");
+    expectError(await post("not-onboarded"), 403, "FORBIDDEN");
+  });
+
+  it("requires collection consent and a target role before accepting a run", async () => {
+    const noConsent = await candidate("no-consent", { consent: false });
+    const noRole = await candidate("no-role", { targetRole: null });
+    expectError(
+      await post("no-consent").send({ forceRefresh: true }),
+      403,
+      "CONSENT_REQUIRED",
+    );
+    expectError(await post("no-role"), 409, "CONFLICT");
+    expectError(
+      await post("no-role").send({ forceRefresh: "yes" }),
+      400,
+      "VALIDATION_ERROR",
+    );
+    expect(
+      await prisma.collectionRun.count({
+        where: { candidateProfileId: { in: [noConsent.id, noRole.id] } },
+      }),
+    ).toBe(0);
+  });
+
+  it("reserves and publishes the caller's run and scopes status to the authenticated profile", async () => {
+    const owner = await candidate("owner");
+    const neighbor = await candidate("neighbor");
+    const empty = await poll("neighbor");
+    expect(statusResponse.parse(empty.body).data).toEqual({
+      candidateProfileId: neighbor.id,
+      collectionStatus: "pending",
+      latestRun: null,
+      progressPercentage: 0,
+      logs: [],
+      manualFallbackPlatforms: [],
+    });
+    const queued = await post("owner").send({
+      candidateProfileId: neighbor.id,
+      forceRefresh: true,
+    });
+    expect(queued.status).toBe(202);
+    expect(queued.headers["cache-control"]).toBe("no-store");
+    const { data } = runResponse.parse(queued.body);
+    expect(data).toMatchObject({
+      candidateProfileId: owner.id,
+      status: "pending",
+      metadata: null,
+    });
+    const job = await queue.getJob(collectionJobId(data.id));
+    expect(
+      await prisma.collectionRun.findUniqueOrThrow({ where: { id: data.id } }),
+    ).toMatchObject({ metadata: { forceRefresh: true } });
+    expect(job?.data).toEqual({ collectionRunId: data.id });
+    expect(await job?.getState()).toBe("waiting");
+
+    const own = await poll("owner");
+    expect(statusResponse.parse(own.body).data).toMatchObject({
+      latestRun: { id: data.id },
+      logs: [{ step: "pending" }],
+    });
+    const snoop = await poll("neighbor").query({
+      candidateProfileId: owner.id,
+      jobId: job?.id,
+    });
+    expect(statusResponse.parse(snoop.body).data.latestRun).toBeNull();
+    expect(snoop.text).not.toContain(data.id);
+  });
+
+  it("atomically rejects duplicate concurrent triggers", async () => {
+    const profile = await candidate("parallel");
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => post("parallel")),
+    );
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      202, 409, 409, 409, 409,
+    ]);
+    const runs = await prisma.collectionRun.findMany({
+      where: { candidateProfileId: profile.id },
+    });
+    expect(runs).toHaveLength(1);
+    expect(await queue.getJob(collectionJobId(runs[0].id))).toBeTruthy();
+  });
+
+  it("returns a Retry-After cooldown that forceRefresh cannot bypass", async () => {
+    const profile = await candidate("cooldown");
+    const startedAt = new Date(Date.now() - 5_000);
+    await historicRun(profile.id, "done", { startedAt });
+    const response = await post("cooldown").send({ forceRefresh: true });
+    expectError(response, 429, "RATE_LIMITED");
+    expect(response.body.error.details.retryAt).toBe(
+      new Date(startedAt.getTime() + config.cooldownMs).toISOString(),
+    );
+    expect(Number(response.headers["retry-after"])).toBeGreaterThan(0);
+    expect(
+      await prisma.collectionRun.count({
+        where: { candidateProfileId: profile.id },
+      }),
+    ).toBe(1);
+  });
+
+  it("returns ordered status events and sanitized progress through consent withdrawal", async () => {
+    const profile = await candidate("status", { consent: false });
+    const date = new Date(Date.now() - 120_000);
+    const stamp = (seconds: number) =>
+      new Date(date.getTime() + seconds * 1000).toISOString();
+    const run = await prisma.collectionRun.create({
+      data: {
+        candidateProfileId: profile.id,
+        status: "scanning",
+        errorMessage: secret,
+        triggeredBy: "internal-admin-id",
+        metadata: {
+          raw: secret,
+          pipeline: {
+            progressPercentage: 50,
+            manualFallbackPlatforms: ["leetcode", "leetcode", "codewars"],
+            logs: [
+              {
+                step: "scanning",
+                status: "scanning",
+                timestamp: stamp(3),
+                message: secret,
+              },
+              {
+                step: "pending",
+                status: "pending",
+                timestamp: stamp(1),
+                message: secret,
+              },
+              {
+                step: "evidence_partial",
+                status: "collecting",
+                timestamp: stamp(2),
+                message: secret,
+                platform: "leetcode",
+              },
+              {
+                step: secret,
+                status: "collecting",
+                timestamp: stamp(2),
+                message: secret,
+              },
+            ],
+          },
+        },
+      },
+    });
+    const response = await poll("status");
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const { data } = statusResponse.parse(response.body);
+    expect(data).toMatchObject({
+      collectionStatus: "scanning",
+      latestRun: {
+        id: run.id,
+        triggeredBy: null,
+        metadata: null,
+        errorMessage: null,
+      },
+      manualFallbackPlatforms: ["leetcode", "codewars"],
+      progressPercentage: 50,
+    });
+    expect(data.logs.map(({ step }) => step)).toEqual([
+      "pending",
+      "evidence_partial",
+      "scanning",
+    ]);
+    expect(response.text).not.toMatch(/private-redis-token|internal-admin-id/);
+  });
+
+  it("executes the published run through the existing worker and exposes its manual fallback", async () => {
+    await candidate("live", { leetcode: true });
+    await withWorker(`${prefix}-live`, async ({ onlineApp }) => {
+      const response = await post("live", onlineApp);
+      expect(response.status).toBe(202);
+      const id = runResponse.parse(response.body).data.id;
+      const finished = await vi.waitFor(
+        async () => {
+          const { data } = statusResponse.parse(
+            (await poll("live", onlineApp)).body,
+          );
+          expect(data.collectionStatus).toBe("done");
+          return data;
+        },
+        { timeout: 5_000 },
+      );
+      expect(finished.progressPercentage).toBe(100);
+      expect(finished.manualFallbackPlatforms).toEqual(["leetcode"]);
+      expect(finished.latestRun?.id).toBe(id);
+      expect(
+        finished.logs
+          .filter(({ step, status }) => step === status)
+          .map(({ step }) => step),
+      ).toEqual([
+        "pending",
+        "collecting",
+        "scanning",
+        "scoring",
+        "generating_feedback",
+        "done",
+      ]);
+      expect(
+        await prisma.candidateScore.count({ where: { collectionRunId: id } }),
+      ).toBe(1);
+    });
+  });
+
+  it("accepts one durable run during a Redis outage and lets the worker recover it", async () => {
+    await candidate("outage");
+    await withWorker(`${prefix}-outage`, async ({ outageApp }) => {
+      const response = await post("outage", outageApp);
+      expect(response.status).toBe(202);
+      const data = runResponse.parse(response.body).data;
+      expect(data.status).toBe("pending");
+      expect(response.text).not.toMatch(/127\.0\.0\.1|ECONNREFUSED/);
+      await vi.waitFor(
+        async () => {
+          const status = statusResponse.parse(
+            (await poll("outage", outageApp)).body,
+          ).data;
+          expect(status.latestRun?.id).toBe(data.id);
+          expect(status.collectionStatus).toBe("done");
+        },
+        { timeout: 5_000 },
+      );
+    });
+  });
+});
+
+describe("administrative collection DLQ", () => {
+  it("restricts listing and retries to administrators", async () => {
+    await candidate("dlq-candidate");
+    expectError(await request(app).get(dlqPath), 401, "UNAUTHORIZED");
+    expectError(await list("dlq-candidate"), 403, "FORBIDDEN");
+    expectError(await retry("missing", "recruiter"), 403, "FORBIDDEN");
+    expectError(
+      await request(app).post(`${dlqPath}/missing/retry`),
+      401,
+      "UNAUTHORIZED",
+    );
+  });
+
+  it("paginates durable failed jobs and strips failure internals even with Redis unavailable", async () => {
+    const profile = await candidate("dlq-list");
+    const listingPrefix = `${prefix}-listing`;
+    const older = await historicRun(profile.id, "failed", {
+      queuePrefix: listingPrefix,
+      completedAt: new Date(Date.now() - 40_000),
+    });
+    const newer = await historicRun(profile.id, "failed", {
+      queuePrefix: listingPrefix,
+    });
+    await historicRun(profile.id, "failed");
+    await historicRun(profile.id, "done", { queuePrefix: listingPrefix });
+    const outageApp = makeApp(listingPrefix, unavailableUrl);
+    const response = await list("admin", outageApp).query({ limit: 1 });
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const parsed = dlqResponse.parse(response.body);
+    expect(parsed.meta).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2 });
+    expect(parsed.data).toMatchObject([
+      {
+        jobId: collectionJobId(newer.id),
+        collectionRunId: newer.id,
+        status: "failed",
+        failure: { code: "worker_error", attempt: 3 },
+      },
+    ]);
+    expect(response.text).not.toMatch(
+      /private-redis-token|engineError|rawRequest/,
+    );
+    const next = await list("admin", outageApp).query({ page: 2, limit: 1 });
+    expect(dlqResponse.parse(next.body).data[0].collectionRunId).toBe(older.id);
+  });
+
+  it("checks that the job is failed, owned by the queue, and still eligible for collection", async () => {
+    const profile = await candidate("retry-eligibility", { consent: false });
+    const old = await historicRun(profile.id);
+    const done = await historicRun(profile.id, "done");
+    const other = await historicRun(profile.id, "failed", {
+      queuePrefix: "other-queue",
+    });
+    expectError(await retry(collectionJobId(done.id)), 404, "NOT_FOUND");
+    expectError(await retry(collectionJobId(other.id)), 404, "NOT_FOUND");
+    expectError(await retry("unknown"), 404, "NOT_FOUND");
+    expectError(await retry(collectionJobId(old.id)), 403, "CONSENT_REQUIRED");
+
+    await prisma.candidateConsent.updateMany({
+      where: { candidateProfileId: profile.id },
+      data: { granted: true },
+    });
+    await prisma.candidateProfile.update({
+      where: { id: profile.id },
+      data: { targetRole: null },
+    });
+    expectError(await retry(collectionJobId(old.id)), 409, "CONFLICT");
+    await prisma.user.update({
+      where: { id: profile.userId },
+      data: { role: "recruiter" },
+    });
+    expectError(await retry(collectionJobId(old.id)), 403, "FORBIDDEN");
+    expect(await prisma.auditLog.count({ where: { entityId: old.id } })).toBe(
+      0,
+    );
+  });
+
+  it("honors the candidate cooldown and active run reservation on an admin retry", async () => {
+    const profile = await candidate("retry-limits");
+    const failed = await historicRun(profile.id, "failed", {
+      startedAt: new Date(),
+    });
+    expectError(await retry(collectionJobId(failed.id)), 429, "RATE_LIMITED");
+    await prisma.collectionRun.update({
+      where: { id: failed.id },
+      data: { startedAt: new Date(Date.now() - 65_000) },
+    });
+    await prisma.collectionRun.create({
+      data: { candidateProfileId: profile.id },
+    });
+    expectError(await retry(collectionJobId(failed.id)), 409, "CONFLICT");
+  });
+
+  it("creates one replay across concurrent admins and preserves the original failure history", async () => {
+    const profile = await candidate("retry-once");
+    const old = await historicRun(profile.id, "failed", { forceRefresh: true });
+    const [left, right] = await Promise.all([
+      retry(collectionJobId(old.id), "second-admin"),
+      retry(collectionJobId(old.id)),
+    ]);
+    expect([left.status, right.status]).toEqual([202, 202]);
+    const newRun = runResponse.parse(left.body).data;
+    expect(runResponse.parse(right.body).data.id).toBe(newRun.id);
+    expect(newRun.id).not.toBe(old.id);
+    expect(
+      await prisma.collectionRun.findUniqueOrThrow({
+        where: { id: newRun.id },
+      }),
+    ).toMatchObject({ metadata: { retryOf: old.id, forceRefresh: true } });
+    expect(
+      await prisma.collectionRun.findUniqueOrThrow({ where: { id: old.id } }),
+    ).toEqual(old);
+    expect(
+      await prisma.collectionRun.count({
+        where: { candidateProfileId: profile.id },
+      }),
+    ).toBe(2);
+    const history = await prisma.auditLog.findMany({
+      where: { entityId: old.id },
+      include: { actor: true },
+    });
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      action: "admin.collection_job_retried",
+      entityType: "CollectionRun",
+      metadata: { jobId: collectionJobId(old.id), retryRunId: newRun.id },
+    });
+    expect([clerkId("admin"), clerkId("second-admin")]).toContain(
+      history[0].actor?.clerkUserId,
+    );
+    expect((await queue.getJob(collectionJobId(newRun.id)))?.data).toEqual({
+      collectionRunId: newRun.id,
+    });
+    await prisma.candidateConsent.updateMany({
+      where: { candidateProfileId: profile.id },
+      data: { granted: false },
+    });
+    expectError(await retry(collectionJobId(old.id)), 403, "CONSENT_REQUIRED");
+  });
+
+  it("records a retry once when Redis is unavailable and republishes the same run later", async () => {
+    const profile = await candidate("retry-outage");
+    const queuePrefix = `${prefix}-retry-outage`;
+    const old = await historicRun(profile.id, "failed", { queuePrefix });
+    await withWorker(queuePrefix, async ({ outageApp }) => {
+      const response = await retry(collectionJobId(old.id), "admin", outageApp);
+      expect(response.status).toBe(202);
+      const replay = runResponse.parse(response.body).data;
+      expect(replay.status).toBe("pending");
+      await vi.waitFor(
+        async () => {
+          const { data } = statusResponse.parse(
+            (await poll("retry-outage", outageApp)).body,
+          );
+          expect(data.latestRun?.id).toBe(replay.id);
+          expect(data.collectionStatus).toBe("done");
+        },
+        { timeout: 5_000 },
+      );
+      const again = await retry(collectionJobId(old.id), "admin", outageApp);
+      expect(runResponse.parse(again.body).data.id).toBe(replay.id);
+      expect(await prisma.auditLog.count({ where: { entityId: old.id } })).toBe(
+        1,
+      );
+    });
+  });
+});

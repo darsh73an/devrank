@@ -1,0 +1,248 @@
+import {
+  RoleScoringRuleSchema,
+  type CandidateReadiness,
+  type ConfidenceLevel,
+  type RoleScoringRule,
+} from "@devrank/contracts";
+import {
+  signalWeights,
+  type Signal,
+} from "../collectors/github/repositorySignals";
+import {
+  evaluateRunEvidence,
+  roleComponents,
+  type ScoringEvidence,
+} from "./index";
+import { compareText } from "./evidence";
+import { qualityUnavailable, signalUnavailable } from "./repositories";
+import {
+  buildFeedbackEvidence,
+  componentLabels,
+  hashScoringData,
+} from "./feedback";
+
+export function parseActiveScoringRule(input: unknown): RoleScoringRule {
+  const rule = RoleScoringRuleSchema.parse(input);
+  const keys: readonly string[] = roleComponents[rule.role];
+  if (
+    !rule.isActive ||
+    Object.keys(rule.weights).length !== keys.length ||
+    keys.some((key) => !Object.hasOwn(rule.weights, key)) ||
+    rule.minEvidenceRules.requiredComponents.some((key) => !keys.includes(key))
+  ) {
+    throw new Error(`Invalid active scoring rule for ${rule.role}`);
+  }
+  return rule;
+}
+
+const round = (value: number, precision: number) =>
+  Number(value.toFixed(precision));
+const knownSignals = (Object.keys(signalWeights) as Signal[]).sort(compareText);
+
+export function assessCandidate(input: unknown, evidence: ScoringEvidence) {
+  const rule = parseActiveScoringRule(input);
+  const { role, weights, thresholds, minEvidenceRules: minimums } = rule;
+  const { scores: evaluated, evidence: selected } = evaluateRunEvidence(
+    role,
+    evidence,
+  );
+  const { dataTrust, scoringVersion } = evaluated;
+  const {
+    platforms,
+    githubObserved,
+    repositoryCoverageIncomplete,
+    deployment,
+  } = selected;
+  const repositories = [...selected.repositories].sort((a, b) =>
+    compareText(a.treeKey, b.treeKey),
+  );
+  const deployments = [...deployment.attempts].sort((a, b) =>
+    compareText(a.endpoint, b.endpoint),
+  );
+  const observedPlatforms = platforms.coding.map(({ platform }) => platform);
+  const observed = githubObserved
+    ? ["github" as const, ...observedPlatforms]
+    : observedPlatforms;
+  const missingPlatforms = [...new Set(minimums.requiredPlatforms)]
+    .filter((platform) => !observed.includes(platform))
+    .sort(compareText);
+  const platformShortfall = Math.max(
+    0,
+    minimums.minPlatforms - observed.length,
+  );
+  const repositoryShortfall = Math.max(
+    0,
+    minimums.minRepositories - repositories.length,
+  );
+  const required = new Set(minimums.requiredComponents);
+  const observedWeight = evaluated.components.reduce(
+    (sum, { key, status }) => sum + (status === "observed" ? weights[key] : 0),
+    0,
+  );
+  const missingRequiredComponents = evaluated.components
+    .filter(({ key, status }) => status !== "observed" && required.has(key))
+    .map(({ key }) => key);
+  const requiredWeight = missingRequiredComponents.reduce(
+    (sum, key) => sum + weights[key],
+    0,
+  );
+  // Normalize accepted rounding drift while reserving the configured weight for each missing required component.
+  const observedBudget = Math.max(0, 1 - requiredWeight);
+  const isInsufficientData =
+    missingPlatforms.length > 0 ||
+    platformShortfall > 0 ||
+    repositoryShortfall > 0 ||
+    observedWeight === 0;
+  let points = 0;
+  const componentBreakdown = evaluated.components.map(
+    ({ key, score, notes }) => {
+      const isRequired = required.has(key);
+      const isAvailable = score !== null;
+      const weight = weights[key];
+      const effectiveWeight = !isAvailable
+        ? isRequired
+          ? weight
+          : 0
+        : observedWeight > 0
+          ? (weight / observedWeight) * observedBudget
+          : 0;
+      const weighted = (score ?? 0) * effectiveWeight;
+      points += weighted;
+      return {
+        key,
+        label: componentLabels[key],
+        rawScore: score ?? 0,
+        weight,
+        effectiveWeight: round(effectiveWeight, 6),
+        weightedScore: round(weighted, 2),
+        isRequired,
+        isAvailable,
+        notes,
+      };
+    },
+  );
+
+  const overallScore = isInsufficientData ? 0 : round(Math.min(100, points), 2);
+  const readiness: CandidateReadiness = isInsufficientData
+    ? "Insufficient Data"
+    : overallScore >= thresholds.ready && missingRequiredComponents.length === 0
+      ? "Ready"
+      : overallScore >= thresholds.trainable
+        ? "Trainable"
+        : "Needs Growth";
+  const confidenceLevel: ConfidenceLevel = isInsufficientData
+    ? "insufficient"
+    : dataTrust.score === null
+      ? "low"
+      : dataTrust.score >= thresholds.highConfidenceTrust
+        ? "high"
+        : dataTrust.score >= thresholds.mediumConfidenceTrust
+          ? "medium"
+          : "low";
+
+  const feedbackEvidence = buildFeedbackEvidence({
+    role,
+    readiness,
+    overallScore: isInsufficientData ? null : overallScore,
+    confidenceLevel,
+    scoringVersion,
+    scoringRuleVersion: rule.version,
+    readyThreshold: thresholds.ready,
+    dataTrust,
+    missingPlatforms,
+    platformShortfall,
+    repositoryShortfall,
+    observedPlatforms: observed,
+    components: evaluated.components.map(
+      ({ key, status, score, isLowerBound }, index) => ({
+        key,
+        status,
+        rawScore: score,
+        isLowerBound,
+        effectiveWeight: componentBreakdown[index].effectiveWeight,
+        isRequired: required.has(key),
+      }),
+    ),
+    coding: platforms.coding.map(({ platform, source, metrics }) => ({
+      platform,
+      source,
+      ...metrics,
+    })),
+    repositories: repositories.map((repo) => ({
+      qualityScore: repo.qualityScore,
+      commitCount: repo.commitCount,
+      commitCountIsLowerBound: repo.commitCountIsLowerBound,
+      qualityScoreIsLowerBound: qualityUnavailable(repo),
+      signals: knownSignals.filter((signal) =>
+        repo.detectedSignals.signals.includes(signal),
+      ),
+      unavailableSignals: knownSignals.filter((signal) =>
+        signalUnavailable(repo, signal),
+      ),
+    })),
+    repositoryCoverageIncomplete,
+    deployments,
+    deploymentCoverageIncomplete: deployment.unavailable,
+  });
+  const scoringRuleHash = hashScoringData({
+    weights,
+    thresholds,
+    minEvidenceRules: {
+      ...minimums,
+      requiredPlatforms: [...new Set(minimums.requiredPlatforms)].sort(
+        compareText,
+      ),
+      requiredComponents: [...required].sort(compareText),
+    },
+  });
+  const feedbackKey = hashScoringData({
+    candidateProfileId: evidence.candidateProfileId,
+    scoringRuleHash,
+    evidence: feedbackEvidence,
+    repositoryObservations: repositories.map(({ treeKey, lastCommitAt }) => ({
+      treeKey,
+      lastCommitAt,
+    })),
+    deploymentEndpoints: deployments.map(({ endpoint }) => endpoint),
+  });
+
+  return {
+    role,
+    overallScore,
+    confidenceLevel,
+    dataTrustScore: dataTrust.score ?? 0,
+    isInsufficientData,
+    componentBreakdown,
+    evidenceSummary: {
+      readiness,
+      scoringVersion,
+      scoringRuleVersion: rule.version,
+      scoringRuleId: rule.id,
+      scoringRuleHash,
+      platformsLinked: platforms.platformsLinked,
+      verifiedPlatforms: dataTrust.verifiedOwnershipPlatforms.length,
+      repositoriesAnalyzed: repositories.length,
+      deploymentsVerified: deployments.filter(
+        ({ outcome }) => outcome === "reachable",
+      ).length,
+      missingRequiredComponents,
+      provenance: {
+        githubSnapshotId: platforms.githubSnapshot?.id ?? null,
+        coding: platforms.coding.map(
+          ({ platform, source, snapshotId, accountId }) => ({
+            platform,
+            source,
+            snapshotId: snapshotId ?? null,
+            accountId: accountId ?? null,
+          }),
+        ),
+        repositoryEvidenceIds: repositories.flatMap(({ evidenceId }) =>
+          evidenceId ? [evidenceId] : [],
+        ),
+        deploymentVerificationIds: deployments.map(({ id }) => id),
+      },
+      feedbackEvidence,
+      feedbackKey,
+    },
+  };
+}

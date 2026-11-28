@@ -118,17 +118,25 @@ export function withCandidateDataCollectionConsent<T>(
   ) => Promise<T>,
 ) {
   return withCandidateProfile(userId, async (tx, candidateProfileId) => {
-    const consent = await tx.candidateConsent.findFirst({
-      where: { candidateProfileId, purpose: "data_collection" },
-      orderBy: latestConsentFirst,
-      select: { granted: true },
-    });
-    if (!consent?.granted) {
-      throw Object.assign(new Error("Data collection consent is required"), {
-        status: 403,
-        code: "CONSENT_REQUIRED",
-      });
-    }
+    await requireCandidateDataCollectionConsent(tx, candidateProfileId);
     return operation(tx, candidateProfileId);
   });
+}
+
+/** Call under the candidate profile lock for any state-changing operation. */
+export async function requireCandidateDataCollectionConsent(
+  tx: Prisma.TransactionClient,
+  candidateProfileId: string,
+) {
+  const consent = await tx.candidateConsent.findFirst({
+    where: { candidateProfileId, purpose: "data_collection" },
+    orderBy: latestConsentFirst,
+    select: { granted: true },
+  });
+  if (!consent?.granted) {
+    throw Object.assign(new Error("Data collection consent is required"), {
+      status: 403,
+      code: "CONSENT_REQUIRED",
+    });
+  }
 }

@@ -7,6 +7,7 @@ type HttpError = Error & {
   statusCode?: number;
   code?: string;
   details?: unknown;
+  retryAt?: Date;
 };
 
 export const errorHandler: ErrorRequestHandler = (
@@ -44,6 +45,22 @@ export const errorHandler: ErrorRequestHandler = (
     status = 403;
     code = error.code === "CONSENT_REQUIRED" ? error.code : "FORBIDDEN";
     message = error.message || "Access denied";
+  } else if (error.status === 429 || error.statusCode === 429) {
+    status = 429;
+    code = "RATE_LIMITED";
+    message = "Collection cooldown is active";
+    if (
+      error.retryAt instanceof Date &&
+      Number.isFinite(error.retryAt.getTime())
+    ) {
+      details = { retryAt: error.retryAt.toISOString() };
+      res.set(
+        "Retry-After",
+        String(
+          Math.max(1, Math.ceil((error.retryAt.getTime() - Date.now()) / 1000)),
+        ),
+      );
+    }
   } else if (error.status === 502 || error.statusCode === 502) {
     status = 502;
     code = "EXTERNAL_SERVICE_ERROR";

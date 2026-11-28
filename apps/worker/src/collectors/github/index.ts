@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   IdSchema,
+  IsoDateTimeSchema,
   PlatformSnapshotSchema,
   PLATFORM_METADATA,
 } from "@devrank/contracts";
@@ -12,6 +13,7 @@ import {
   type GithubClient,
   type GithubClientOptions,
 } from "./client";
+import type { RepositoryAnalysisCache } from "./repositoryAnalysisCache";
 import { scanGithubRepository } from "./repositoryScanner";
 import {
   githubCommitsSchema,
@@ -36,9 +38,90 @@ const inputSchema = z.object({
   userToken: z.string().optional(),
   repositoryScanLimit: scanLimitSchema.optional(),
 });
+const platformObservationSchema = z.object({
+  profile: githubProfileSchema,
+  repos: githubRepositorySchema.array(),
+  metrics: githubMetricsSchema.omit({ repositoryScan: true }),
+  exclusions:
+    githubMetricsSchema.shape.repositoryScan.unwrap().shape.exclusions,
+  fetchedAt: IsoDateTimeSchema,
+});
+type PlatformObservation = z.infer<typeof platformObservationSchema>;
+
+export function readGithubPlatformObservation(
+  value: unknown,
+  handle: string,
+): PlatformObservation | undefined {
+  const parsed = platformObservationSchema.safeParse(value).data;
+  if (
+    !parsed ||
+    !parsed.metrics.repositoryListingComplete ||
+    parsed.metrics.issues.length ||
+    parsed.profile.login.toLowerCase() !== handle.toLowerCase() ||
+    parsed.metrics.handle !== parsed.profile.login ||
+    parsed.exclusions.some(
+      ({ repoFullName, reason }) =>
+        !/^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(repoFullName) ||
+        repoFullName.split("/")[0].toLowerCase() !== handle.toLowerCase() ||
+        (reason !== "fork" && reason !== "scan_cap"),
+    ) ||
+    parsed.repos.length !== parsed.metrics.repositories.length ||
+    parsed.repos.some(
+      (repo, index) =>
+        repo.private ||
+        repo.fork ||
+        repo.owner.login.toLowerCase() !== handle.toLowerCase() ||
+        (repo.visibility && repo.visibility !== "public") ||
+        repo.id !== parsed.metrics.repositories[index].githubRepositoryId ||
+        repo.default_branch !==
+          parsed.metrics.repositories[index].defaultBranch ||
+        repositoryIdentity(repo).repoFullName !==
+          parsed.metrics.repositories[index].repoFullName,
+    )
+  )
+    return;
+  return {
+    ...parsed,
+    profile: { ...parsed.profile, name: null },
+    repos: parsed.repos.map((repo) => ({ ...repo, description: null })),
+    exclusions: parsed.exclusions.map(
+      ({ repoFullName, githubRepositoryId, reason }) => ({
+        repoFullName,
+        githubRepositoryId,
+        reason,
+        provenance: { repoUrl: `https://github.com/${repoFullName}` },
+      }),
+    ),
+    metrics: {
+      ...parsed.metrics,
+      profileUrl: PLATFORM_METADATA.github.buildProfileUrl(
+        parsed.profile.login,
+      ),
+      provenance: {
+        source: "github_rest",
+        profileEndpoint: `https://api.github.com/users/${handle}`,
+        repositoriesEndpoint: `https://api.github.com/users/${parsed.profile.login}/repos?type=owner&sort=pushed&direction=desc&per_page=100`,
+        commitScope:
+          "candidate-authored commits reachable from each default branch",
+      },
+      repositories: parsed.metrics.repositories.map((repo) => ({
+        ...repo,
+        repoUrl: `https://github.com/${repo.repoFullName}`,
+        description: null,
+      })),
+    },
+  };
+}
+
 type GithubCollectorOptions = Omit<GithubClientOptions, "userToken"> & {
   createId?: () => string;
   repositoryScanLimit?: number;
+  onScanStart?: () => Promise<void>;
+  platformCache?: (
+    load: () => Promise<PlatformObservation>,
+    validateHit: (cached: PlatformObservation) => Promise<boolean>,
+  ) => Promise<PlatformObservation>;
+  repositoryCache?: RepositoryAnalysisCache;
 };
 
 function recordIssue(
@@ -195,78 +278,151 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
       repositoryScanLimit = defaultScanLimit,
     } = inputSchema.parse(rawInput);
     const client = createGithubClient({ ...options, userToken });
-    const profilePath = `/users/${handle}` as const;
-    const response = await client.request(profilePath);
-    const profile = githubProfileSchema.safeParse(response.data).data;
-    if (profile?.login.toLowerCase() !== handle.toLowerCase())
-      throw new GithubRequestError(200, "invalid_response");
+    async function collectPlatform(): Promise<PlatformObservation> {
+      const profilePath = `/users/${handle}` as const;
+      const response = await client.request(profilePath);
+      const profile = githubProfileSchema.safeParse(response.data).data;
+      if (profile?.login.toLowerCase() !== handle.toLowerCase())
+        throw new GithubRequestError(200, "invalid_response");
 
-    const issues: GithubCollectionIssue[] = [];
-    const repositoryPath =
-      `/users/${profile.login}/repos?type=owner&sort=pushed&direction=desc&per_page=100` as const;
-    const listed = await listRepositories(
-      client,
-      profile.login,
-      repositoryPath,
-      issues,
-    );
-    const repositoryListingComplete = issues.length === 0;
-    const candidates = listed.filter((repo) => !repo.fork);
-    const repos = candidates.slice(0, repositoryScanLimit);
-    const exclusions: RepositoryExclusion[] = [];
-    for (const [reason, excluded] of [
-      ["fork", listed.filter((repo) => repo.fork)],
-      ["scan_cap", candidates.slice(repositoryScanLimit)],
-    ] as const) {
-      for (const repo of excluded) {
-        const { repoUrl, ...identity } = repositoryIdentity(repo);
-        exclusions.push({ ...identity, reason, provenance: { repoUrl } });
-      }
-    }
-    const repositories = [];
-    const languages = new Map<string, number>();
-    const activityComplete =
-      repositoryListingComplete && repos.length === candidates.length;
-    let languagesComplete = activityComplete;
-    let hasLanguageData = false;
-    let commitCount: number | null = null;
-    let commitsComplete = activityComplete;
-
-    // Keep enrichment requests sequential to reduce secondary rate limiting.
-    for (const repo of repos) {
-      const evidence = await collectRepository(
+      const issues: GithubCollectionIssue[] = [];
+      const repositoryPath =
+        `/users/${profile.login}/repos?type=owner&sort=pushed&direction=desc&per_page=100` as const;
+      const listed = await listRepositories(
         client,
-        repo,
         profile.login,
+        repositoryPath,
         issues,
       );
-      repositories.push(evidence);
-      if (evidence.languages === null) {
-        languagesComplete = false;
-      } else {
-        hasLanguageData = true;
-        for (const [name, bytes] of Object.entries(evidence.languages))
-          languages.set(name, (languages.get(name) ?? 0) + bytes);
+      const repositoryListingComplete = issues.length === 0;
+      const candidates = listed.filter((repo) => !repo.fork);
+      const repos = candidates.slice(0, repositoryScanLimit);
+      const exclusions: RepositoryExclusion[] = [];
+      for (const [reason, excluded] of [
+        ["fork", listed.filter((repo) => repo.fork)],
+        ["scan_cap", candidates.slice(repositoryScanLimit)],
+      ] as const) {
+        for (const repo of excluded) {
+          const { repoUrl, ...identity } = repositoryIdentity(repo);
+          exclusions.push({ ...identity, reason, provenance: { repoUrl } });
+        }
       }
-      if (evidence.commitCount !== null)
-        commitCount = (commitCount ?? 0) + evidence.commitCount;
-      if (evidence.commitCount === null || evidence.commitCountIsLowerBound)
-        commitsComplete = false;
-    }
+      const repositories = [];
+      const languages = new Map<string, number>();
+      const activityComplete =
+        repositoryListingComplete && repos.length === candidates.length;
+      let languagesComplete = activityComplete;
+      let hasLanguageData = false;
+      let commitCount: number | null = null;
+      let commitsComplete = activityComplete;
 
+      // Keep enrichment requests sequential to reduce secondary rate limiting.
+      for (const repo of repos) {
+        const evidence = await collectRepository(
+          client,
+          repo,
+          profile.login,
+          issues,
+        );
+        repositories.push(evidence);
+        if (evidence.languages === null) {
+          languagesComplete = false;
+        } else {
+          hasLanguageData = true;
+          for (const [name, bytes] of Object.entries(evidence.languages))
+            languages.set(name, (languages.get(name) ?? 0) + bytes);
+        }
+        if (evidence.commitCount !== null)
+          commitCount = (commitCount ?? 0) + evidence.commitCount;
+        if (evidence.commitCount === null || evidence.commitCountIsLowerBound)
+          commitsComplete = false;
+      }
+
+      const metrics = platformObservationSchema.shape.metrics.parse({
+        handle: profile.login,
+        profileUrl: PLATFORM_METADATA.github.buildProfileUrl(profile.login),
+        profileCreatedAt: profile.created_at,
+        followers: profile.followers,
+        following: profile.following,
+        publicRepositoryCount: profile.public_repos,
+        eligibleRepositoryCount: candidates.length,
+        repositoryListingComplete,
+        languages:
+          languagesComplete || hasLanguageData
+            ? Object.fromEntries(languages)
+            : null,
+        languagesComplete,
+        commitCount: commitsComplete ? (commitCount ?? 0) : commitCount,
+        commitCountIsLowerBound: commitCount !== null && !commitsComplete,
+        repositories,
+        issues,
+        provenance: {
+          source: "github_rest",
+          profileEndpoint: `https://api.github.com${profilePath}`,
+          repositoriesEndpoint: `https://api.github.com${repositoryPath}`,
+          commitScope:
+            "candidate-authored commits reachable from each default branch",
+        },
+      });
+      return {
+        profile,
+        repos,
+        metrics,
+        exclusions,
+        fetchedAt: now().toISOString(),
+      };
+    }
+    const { profile, repos, metrics, exclusions, fetchedAt } =
+      options.platformCache
+        ? await options.platformCache(collectPlatform, async (cached) => {
+            // A repo can become private, move, or change its default branch within the platform TTL.
+            const issues: GithubCollectionIssue[] = [];
+            const path =
+              `/users/${cached.profile.login}/repos?type=owner&sort=pushed&direction=desc&per_page=100` as const;
+            const listed = await listRepositories(
+              client,
+              cached.profile.login,
+              path,
+              issues,
+            );
+            const current = listed.filter((repo) => !repo.fork);
+            const identity = (repo: GithubRepository) =>
+              JSON.stringify([
+                repo.id,
+                repo.owner.login,
+                repo.name,
+                repo.default_branch,
+              ]);
+            return (
+              !issues.length &&
+              current.length === cached.metrics.eligibleRepositoryCount &&
+              Math.min(current.length, repositoryScanLimit) ===
+                cached.repos.length &&
+              current
+                .slice(0, repositoryScanLimit)
+                .every(
+                  (repo, index) =>
+                    cached.repos[index] &&
+                    identity(repo) === identity(cached.repos[index]),
+                )
+            );
+          })
+        : await collectPlatform();
+    await options.onScanStart?.();
     const repositoryScans = [];
     const acceptedTrees = new Map<string, string>();
     for (const [index, repo] of repos.entries()) {
       const { scan, exclusion } = await scanGithubRepository(
         client,
         repo,
-        repositories[index],
+        metrics.repositories[index],
         {
           candidateProfileId,
           collectionRunId,
           now,
         },
         acceptedTrees,
+        options.repositoryCache,
       );
       if (exclusion) {
         exclusions.push(exclusion);
@@ -278,38 +434,14 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
     }
 
     const normalizedMetrics = githubMetricsSchema.parse({
-      handle: profile.login,
-      profileUrl: PLATFORM_METADATA.github.buildProfileUrl(profile.login),
-      profileCreatedAt: profile.created_at,
-      followers: profile.followers,
-      following: profile.following,
-      publicRepositoryCount: profile.public_repos,
-      eligibleRepositoryCount: candidates.length,
-      repositoryListingComplete,
-      languages:
-        languagesComplete || hasLanguageData
-          ? Object.fromEntries(languages)
-          : null,
-      languagesComplete,
-      commitCount: commitsComplete ? (commitCount ?? 0) : commitCount,
-      commitCountIsLowerBound: commitCount !== null && !commitsComplete,
-      repositories,
+      ...metrics,
       repositoryScan: {
         limit: repositoryScanLimit,
         attemptedCount: repos.length,
         evidenceCount: acceptedTrees.size,
         exclusions,
       },
-      issues,
-      provenance: {
-        source: "github_rest",
-        profileEndpoint: `https://api.github.com${profilePath}`,
-        repositoriesEndpoint: `https://api.github.com${repositoryPath}`,
-        commitScope:
-          "candidate-authored commits reachable from each default branch",
-      },
     });
-    const fetchedAt = now().toISOString();
     const snapshot = PlatformSnapshotSchema.parse({
       id: createId(),
       candidateProfileId,

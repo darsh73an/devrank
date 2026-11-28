@@ -13,6 +13,7 @@ export type GithubClientOptions = {
   now?: () => Date;
   sleep?: (delayMs: number) => Promise<void>;
   timeoutMs?: number;
+  deferRateLimits?: boolean;
 };
 
 export type GithubFailureReason =
@@ -87,9 +88,13 @@ export function createGithubClient(options: GithubClientOptions = {}) {
       if (reset > currentTime) credential.blockedUntil = reset;
 
       if (!response.ok) {
+        const retryAt = retryAfterTime(response.headers, currentTime);
+        if (response.status === 503 && retryAt) {
+          secondaryBlockedUntil = retryAt;
+          throw new GithubRequestError(503, "rate_limited", new Date(retryAt));
+        }
         // A secondary limit can apply across credentials.
         if (response.status === 403 || response.status === 429) {
-          const retryAt = retryAfterTime(response.headers, currentTime);
           const primary = response.headers.get("x-ratelimit-remaining") === "0";
           let secondary = response.status === 429 && !primary;
           if (response.status === 403 && !primary && !retryAt) {
@@ -161,7 +166,11 @@ export function createGithubClient(options: GithubClientOptions = {}) {
             Math.min(...available.map(({ blockedUntil }) => blockedUntil)),
           );
           const delay = next - currentTime;
-          if (retries >= maxRetries || delay > remainingWait)
+          if (
+            options.deferRateLimits ||
+            retries >= maxRetries ||
+            delay > remainingWait
+          )
             throw limitError?.retryAt?.getTime() === next
               ? limitError
               : new GithubRequestError(429, "rate_limited", new Date(next));
@@ -175,6 +184,12 @@ export function createGithubClient(options: GithubClientOptions = {}) {
         } catch (error) {
           if (!(error instanceof GithubRequestError)) throw error;
           if (error.retryAt) {
+            // A transport can apply a shared limit before an HTTP request is sent.
+            if (
+              Math.max(ready.blockedUntil, secondaryBlockedUntil) <
+              error.retryAt.getTime()
+            )
+              throw error;
             limitError = error;
             continue;
           }

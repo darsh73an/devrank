@@ -2,8 +2,11 @@ import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
   CandidateProfileSchema,
+  CollectionRunSchema,
+  CollectionStatusResponseSchema,
   DeleteCandidateProfileResponseSchema,
   UpdateCandidateProfileSchema,
+  TriggerCollectionRunSchema,
 } from "@devrank/contracts";
 import { prisma } from "../db";
 import type { CandidateProfile } from "../generated/prisma/client";
@@ -13,6 +16,7 @@ import {
   requireRole,
 } from "../middleware/auth";
 import type { VerificationFetchers } from "../services/platformVerifier";
+import { collectionService } from "../services/collection";
 import { candidateConsentsRouter } from "./candidateConsents";
 import { createPlatformRouter } from "./platforms";
 
@@ -20,15 +24,47 @@ const deleteResponse = ApiSuccessResponseSchema(
   DeleteCandidateProfileResponseSchema,
 );
 const profileResponse = ApiSuccessResponseSchema(CandidateProfileSchema);
+const collectResponse = ApiSuccessResponseSchema(CollectionRunSchema);
+const statusResponse = ApiSuccessResponseSchema(CollectionStatusResponseSchema);
 const profileNotFound = () =>
   Object.assign(new Error("Candidate profile not found"), { status: 404 });
 
 export function createCandidateRouter(
   auth: RequestHandler = requireAuth,
   verificationFetchers?: VerificationFetchers,
+  collection = collectionService,
 ) {
   const router = Router();
   const guards = [auth, requireOnboardingComplete, requireRole("candidate")];
+
+  router.post("/collect", ...guards, async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const input = TriggerCollectionRunSchema.parse(req.body ?? {});
+      const data = await collection.trigger(req.authUser!.id, input);
+      res.status(202).json(
+        collectResponse.parse({
+          success: true,
+          data,
+          requestId: req.requestId,
+        }),
+      );
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/status", ...guards, async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const data = await collection.status(req.authUser!.id);
+      res.json(
+        statusResponse.parse({ success: true, data, requestId: req.requestId }),
+      );
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.get("/profile", ...guards, async (req, res, next) => {
     try {

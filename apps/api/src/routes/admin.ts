@@ -3,6 +3,8 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import {
   ApiSuccessResponseSchema,
+  CollectionDeadLetterSchema,
+  CollectionRunSchema,
   CreateRecruiterInvitationSchema,
   IdSchema,
   PaginationQuerySchema,
@@ -15,11 +17,16 @@ import {
   requireOnboardingComplete,
   requireRole,
 } from "../middleware/auth";
+import { collectionService } from "../services/collection";
 
 const invitationResponse = ApiSuccessResponseSchema(RecruiterInvitationSchema);
 const listResponse = ApiSuccessResponseSchema(
   RecruiterInvitationSchema.array(),
 );
+const deadLetterResponse = ApiSuccessResponseSchema(
+  CollectionDeadLetterSchema.array(),
+);
+const retryResponse = ApiSuccessResponseSchema(CollectionRunSchema);
 const deleteResponse = ApiSuccessResponseSchema(
   z.object({ deleted: z.literal(true), id: IdSchema }),
 );
@@ -34,9 +41,47 @@ function serializeInvitation(invitation: RecruiterInvitation) {
   };
 }
 
-export function createAdminRouter(auth: RequestHandler = requireAuth) {
+export function createAdminRouter(
+  auth: RequestHandler = requireAuth,
+  collection = collectionService,
+) {
   const router = Router();
   const guards = [auth, requireOnboardingComplete, requireRole("admin")];
+
+  router.get("/dlq", ...guards, async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const { page, limit } = PaginationQuerySchema.parse(req.query);
+      const { entries, total } = await collection.deadLetters(page, limit);
+      res.json(
+        deadLetterResponse.parse({
+          success: true,
+          data: entries,
+          meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+          requestId: req.requestId,
+        }),
+      );
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/dlq/:jobId/retry", ...guards, async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const jobId = IdSchema.parse(req.params.jobId);
+      const data = await collection.retry(req.authUser!.id, jobId);
+      res.status(202).json(
+        retryResponse.parse({
+          success: true,
+          data,
+          requestId: req.requestId,
+        }),
+      );
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.post("/invitations", ...guards, async (req, res, next) => {
     try {

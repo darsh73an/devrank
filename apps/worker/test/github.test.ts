@@ -13,6 +13,7 @@ import {
   githubMetricsSchema,
   githubRepositoryEvidenceSchema,
 } from "../src/collectors/github/schemas";
+import { evaluateComponents } from "../src/scoring";
 
 const date = "2026-11-28T00:00:00.000Z";
 const input = {
@@ -317,7 +318,10 @@ describe("GitHub collector", () => {
   });
 
   it("lets a later matching tree supply evidence when the earlier repository could not", async () => {
-    const files = { "src/project.ts": 'router.get("/projects", handler);' };
+    const files = {
+      "src/project.ts": 'router.get("/projects", handler);',
+      "src/project.test.ts": "expect(findProject()).toEqual(project);",
+    };
     const result = await collector(
       projectFetch([
         {
@@ -341,6 +345,13 @@ describe("GitHub collector", () => {
       evidenceCount: 1,
       exclusions: [],
     });
+    const score = evaluateComponents("backend", { ...input, github: result });
+    expect(score.components).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "projectDepth", score: 18 }),
+        expect.objectContaining({ key: "githubActivity", score: 2.8 }),
+      ]),
+    );
   });
 
   it("normalizes REST evidence, follows every repository page and excludes forks and non-public or unowned repos", async () => {
