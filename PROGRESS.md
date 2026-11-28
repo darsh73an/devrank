@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 3
+**Current Day:** Day 4
 
 **Overall Status:** In Progress
 
@@ -11,7 +11,7 @@
 | 1 | Monorepo Scaffold & Local Infrastructure (Postgres + Redis) | COMPLETED | 
 | 2 | Core Prisma Schema (Users, Profiles, Platforms & Consent) | COMPLETED | 
 | 3 | Assessment, Job Posting & Pipeline Prisma Models + 4-Role Seed | COMPLETED | 
-| 4 | Shared Contracts Part 1 (Common, Roles, Auth, Candidate & Consent) | NOT STARTED | 
+| 4 | Shared Contracts Part 1 (Common, Roles, Auth, Candidate & Consent) | COMPLETED | 
 | 5 | Shared Contracts Part 2 (Evidence, Scoring, AI & Recruiter Pipeline) | NOT STARTED | 
 | 6 | Express Clerk Auth, RBAC Middleware & `/api/v1/auth/me` | NOT STARTED | 
 | 7 | Candidate Profile & 4-Role Selection APIs | NOT STARTED | 
@@ -42,6 +42,17 @@
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
+
+## Day 4 — Shared Contracts Part 1 (Common, Roles, Auth, Candidate & Consent)
+- **Status:** COMPLETED
+- **Built:** Added `zod` (`4.6.7`) and `vitest` (`5.1.2`) to `packages/contracts/package.json` with `packages/contracts/vitest.config.mts`. Implemented modular Zod schemas, metadata constants, and inferred TypeScript types in `packages/contracts/src/common.ts` (API success/error envelopes, error codes, pagination, health/readiness, trimmed strings, CUID/ID, ISO datetime, strict HTTP/HTTPS URLs), `roles.ts` (`UserRole`, `DeveloperRole` + `DEVELOPER_ROLE_METADATA`, `ExperienceLevel` + `EXPERIENCE_LEVEL_METADATA`, `Platform` + `PLATFORM_METADATA`, `CollectionMethod`, `CollectionStatus`), `auth.ts` (role selection, recruiter invitations, `/api/v1/auth/me` DTO), `candidate.ts` (profile update/DTO with max 5 deployment URLs, `ManualPlatformStatsSchema`, handle validation, platform linking, verification challenge, `PlatformAccountSchema`), and `consent.ts` (`ConsentPurposeSchema`, `CONSENT_PURPOSE_METADATA`, `CONSENT_POLICY_VERSION`, independent consent updates, consent records/state DTOs). Re-exported all modules from `packages/contracts/src/index.ts` and added unit tests in `packages/contracts/test/contracts.test.ts`.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (17 passed: 9 `@devrank/api`, 8 `@devrank/contracts`)
+  - `npm run build`: PASS
+- **Notes / Blockers:** Ready for Day 5 (Shared Contracts Part 2).
 
 ## Day 3 — Assessment, Job Posting & Pipeline Prisma Models + 4-Role Seed
 - **Status:** COMPLETED
