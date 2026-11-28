@@ -12,6 +12,14 @@
 
 Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporating 4-role evaluation (`sde`, `frontend`, `backend`, `full_stack`), multi-platform ownership verification, resilient caching/fallbacks, and recruiter job/pipeline workflows. Every day is scoped to a single, self-contained milestone that can be implemented, tested, and verified within one coding-agent session.
 
+The daily targets describe the roadmap. [PROGRESS.md](PROGRESS.md) records shipped scope and verification results.
+
+### Planned Candidate Journey
+
+Login → Role selection → Profile setup → Coding platform linking → Ownership verification → Optional resume upload → Optional live project links → Consent → Evaluation → Scorecard → AI feedback → Recruiter discovery.
+
+Data collection consent gates evaluation. Recruiter discovery and resume sharing each require their own opt-in.
+
 ### Non-Negotiable Rules
 1. Implement real, working functionality—no mock stubs in production paths.
 2. Keep `packages/contracts`, `apps/api/prisma/schema.prisma`, `apps/api`, `apps/worker`, and `apps/web` strictly in sync.
@@ -29,8 +37,8 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 | **Phase 2: Auth, Candidate & Verification** | Days 6–10 | Clerk auth/RBAC, Candidate profile and seven platforms (`github`, `leetcode`, `codeforces`, `codewars`, `atcoder`, `gfg`, `codechef`), consent permissions, supported ownership verification |
 | **Phase 3: Fetchers, 4-Role Scanner & Security** | Days 11–15 | Authenticated GitHub and schema-guarded Codeforces/LeetCode fetchers, seven-platform account records, 4-role repo scanner, SSRF verifier |
 | **Phase 4: Scoring, Queue & Caching** | Days 16–20 | DB-driven 4-role scoring engine (`Insufficient Data` + outcome tracking), BullMQ worker, Redis cache |
-| **Phase 5: AI & Recruiter Pipeline** | Days 21–25 | AI feedback & prompt-safe code analysis, Recruiter job postings, discovery, comparison & interview stages |
-| **Phase 6: Frontend & Final Audit** | Days 26–30 | Next.js shell, Candidate UI, Recruiter job/pipeline UI, E2E/security verification, Release audit |
+| **Phase 5: AI & Recruiter Pipeline** | Days 21–25 | AI feedback & prompt-safe code analysis, private resume management, recruiter job postings, discovery, comparison & interview stages |
+| **Phase 6: Frontend & Final Audit** | Days 26–30 | Next.js shell, candidate onboarding with optional PDF resume and live project links, recruiter job/pipeline UI, E2E/security verification, release audit |
 
 ---
 
@@ -48,8 +56,8 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - **Verify:** `npx prisma validate`, `npx prisma generate`, initial migration applies to PostgreSQL, and `/ready` checks DB connectivity.
 
 ### Day 3 — Assessment, Job Posting & Pipeline Prisma Models + Idempotent Seed
-- Extend `apps/api/prisma/schema.prisma` with `EvidenceItem`, `ScoringRule`, `ScoreSnapshot`, `FeedbackReport`, `CodeAnalysisReport`, `CandidateComparison`, `JobPosting`, `CandidateApplication` (with interview stage tracking), `RecruiterDecision`, `CollectionJob`, and `CollectionEvent`.
-- Write `apps/api/prisma/seed.ts` seeding versioned `ScoringRule` rows for all **4 roles** (`sde`, `frontend`, `backend`, `full_stack`).
+- Extend `apps/api/prisma/schema.prisma` with `EvidenceItem`, `RoleScoringRule`, `ScoreSnapshot`, `FeedbackReport`, `CodeAnalysisReport`, `CandidateComparison`, `JobPosting`, `CandidateApplication` (with interview stage tracking), `RecruiterDecision`, `CollectionJob`, and `CollectionEvent`.
+- Write `apps/api/prisma/seed.ts` seeding versioned `RoleScoringRule` rows for all **4 roles** (`sde`, `frontend`, `backend`, `full_stack`).
 - **Verify:** Migration applies cleanly; running `npx prisma db seed` twice is idempotent; Vitest database smoke tests pass.
 
 ### Day 4 — Shared Contracts Part 1 (Common, Roles, Auth, Candidate & Consent)
@@ -66,28 +74,28 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 ## PHASE 2 — AUTH, CANDIDATE & VERIFICATION (DAYS 6–10)
 
 ### Day 6 — Express Clerk Auth, RBAC Middleware & `/api/v1/auth/me`
-- Integrate `@clerk/express` and CORS in `apps/api`.
+- Integrate `@clerk/backend` for Clerk authentication and configure CORS in `apps/api`.
 - Implement `requireAuth` and `requireRole(...roles)` middleware using standard `@devrank/contracts` error envelopes.
 - Implement `GET /api/v1/auth/me` (links pre-seeded recruiter/invited user by email or auto-provisions `candidate` + `CandidateProfile`, including **Clerk GitHub OAuth auto-verification** for connected GitHub accounts) and **Clerk user-sync webhook** (`POST /api/v1/webhooks/clerk`) with signature verification.
 - **Verify:** Supertest tests verify `401` unauthenticated, `403` wrong role, auto-provisioning, GitHub OAuth auto-verification, webhook user sync, and recruiter linking.
 
 ### Day 7 — Candidate Profile & 4-Role Selection APIs
-- Implement `GET /api/v1/candidate/profile`, `PUT /api/v1/candidate/profile` (supporting all 4 target roles validated against `ScoringRule`), and `DELETE /api/v1/candidate/profile` (deactivation/deletion).
+- Implement `GET /api/v1/candidate/profile` and `PUT /api/v1/candidate/profile` (supporting all 4 target roles). Profile deactivation via `DELETE /api/v1/candidate/profile` was delivered with Day 8.
 - **Verify:** Supertest tests cover CRUD, role validation across all 4 roles, and candidate data isolation.
 
 ### Day 8 — Developer Platform Linking & Manual Fallback APIs
 - Implement `PUT /api/v1/candidate/platforms` for GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef handle/URL normalization and validation; implement `POST /api/v1/candidate/platforms/:platform/manual` for structured self-reported stats.
 - **Verify:** Supertest tests cover valid linking, invalid handles, duplicate accounts, and manual fallback persistence.
 
-### Day 9 — Granular Candidate Consent, Privacy Enforcement & Cross-Link Auto-Verification
-- Implement `GET /api/v1/candidate/consent` and `PUT /api/v1/candidate/consent` supporting 4 independent timestamped, policy-versioned permissions: `data_collection`, `recruiter_discovery`, `recruiter_outreach`, and `contact_sharing`, plus withdrawal audit history.
-- Implement **verified GitHub profile/README cross-link auto-verification** so links from a verified GitHub profile or profile README automatically verify matching linked developer platform accounts.
-- **Verify:** Supertest tests verify consent independence, withdrawal enforcement, blocking collection without `data_collection` consent, and GitHub profile/README cross-link auto-verification.
+### Day 9 — Platform Ownership Verification & GitHub Cross-Link Auto-Verification
+- Implement `POST /api/v1/candidate/platforms/:platform/challenge` (generates a time-limited verification token) and `POST /api/v1/candidate/platforms/:platform/verify` for supported platforms. Persist verification state on the linked `PlatformAccount`.
+- Implement `POST /api/v1/candidate/platforms/github/cross-links` to verify matching developer accounts from a verified GitHub profile or profile README.
+- **Verify:** Vitest and Supertest cover supported verification flows, wrong tokens, expired challenges, external API failures, and GitHub cross-link verification.
 
-### Day 10 — Multi-Platform Ownership Verification & Immediate Discovery Purge
-- Implement `POST /api/v1/verification/:platform/challenge` (generates time-limited verification token) and `POST /api/v1/verification/:platform/verify` for ownership checks on supported platforms; persist verification state on seven-platform `PlatformAccount` rows.
-- Enforce **immediate discovery hide/purge on consent revocation** (withdrawing `recruiter_discovery` immediately hides the candidate from discovery queries and purges cached discovery entries).
-- **Verify:** Vitest + Supertest tests cover the seven platform account types, supported verification flows, wrong tokens, expired challenges, external API failure handling, and immediate discovery hide/purge upon consent revocation.
+### Day 10 — Granular Consent, Privacy Controls & Immediate Revocation Enforcement
+- Implement `GET /api/v1/candidate/consents` and `PUT /api/v1/candidate/consents` with four independent, timestamped, policy-versioned permissions (`data_collection`, `recruiter_discovery`, `recruiter_outreach`, and `contact_sharing`) and withdrawal audit history.
+- Require `data_collection` consent before starting collection. Withdrawing `recruiter_discovery` immediately excludes the candidate from discovery queries. Purge cached discovery entries when discovery caching is added.
+- **Verify:** Supertest covers consent independence, withdrawal, the collection consent guard, and immediate exclusion from discovery queries.
 
 ---
 
@@ -98,7 +106,7 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - **Verify:** Unit tests cover valid profiles, empty accounts, rate limits (`403`/`429`), timeouts, and malformed payloads.
 
 ### Day 12 — Schema-Guarded Codeforces & LeetCode Fetchers
-- Implement official Codeforces API fetcher and Zod-guarded LeetCode GraphQL fetcher that automatically flags `manualFallbackRequired: true` if LeetCode GraphQL schema changes, times out, or blocks requests.
+- Implement the official Codeforces API fetcher and a Zod-guarded LeetCode GraphQL fetcher. Flag `manualFallbackRequired: true` when LeetCode access is unavailable or blocked, the request times out, or the schema changes.
 - **Verify:** Unit tests cover valid responses, missing users, GraphQL schema drift, and automatic fallback flagging.
 
 ### Day 13 — 4-Role Repository Technical Signal Scanner (Part 1: Signals & Depth Weighting)
@@ -122,7 +130,7 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - **Verify:** Unit tests verify exact component scores, Data Trust ratios across mixed evidence, and run-over-run score diffs.
 
 ### Day 17 — Deterministic Scoring Engine (Part 2: DB Rules, Sanitization & Feedback Caching)
-- Load active `ScoringRule` weights dynamically from PostgreSQL for all 4 roles, apply optional weight redistribution, emit `Insufficient Data` when baseline platform evidence is missing, enforce required-component `Trainable` caps, classify `Ready` / `Trainable` / `Needs Growth` / `Insufficient Data`, and persist immutable `ScoreSnapshot` records.
+- Load active `RoleScoringRule` weights dynamically from PostgreSQL for all 4 roles, apply optional weight redistribution, emit `Insufficient Data` when baseline platform evidence is missing, enforce required-component `Trainable` caps, classify `Ready` / `Trainable` / `Needs Growth` / `Insufficient Data`, and persist immutable `ScoreSnapshot` records.
 - Implement prompt-safety **raw README stripping** before LLM prompt construction and **evidence-hash feedback caching + deterministic fallback** keys so unchanged evidence reuses cached feedback safely.
 - **Verify:** Unit tests cover all 4 roles, `Insufficient Data` cases, missing required components, boundary scores, raw README stripping, evidence-hash cache hit/invalidation, and deterministic repeatability.
 
@@ -151,10 +159,13 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - Build repository code analyzer selecting bounded, meaningful source/test files (stripping raw READMEs and untrusted prose before prompt assembly), wrapping untrusted repo content in strict delimiters so repo text cannot override instructions, validating structured output, and providing deterministic fallback insights.
 - **Verify:** Tests verify representative repos, large/empty files, prompt-injection strings inside repo files, and fallback behavior.
 
-### Day 23 — Candidate Report, Evidence Inspection & Shareable Scorecard APIs
+### Day 23 — Candidate Report, Evidence Inspection, Shareable Scorecards & Secure Resume APIs
 - Implement `GET /api/v1/report` and `GET /api/v1/candidate/evidence` returning the latest `ScoreSnapshot` (with run-over-run score diffs), `FeedbackReport`, `CodeAnalysisReport`, provenance/verification labels, and missing evidence items.
 - Implement **revocable shareable candidate scorecard links** (`POST /api/v1/candidate/scorecard/share`, `DELETE /api/v1/candidate/scorecard/share`, and public read `GET /api/v1/public/scorecards/:token`).
+- Add secure, candidate-owned PDF resume upload and deletion. Validate the size and file contents server-side before storing the PDF privately. Allow the candidate to grant and revoke explicit resume-sharing consent independently of recruiter discovery and data collection. On each read, require an authenticated owner or an eligible recruiter with active resume-sharing permission. Deletion removes the stored file and ends access. Public scorecard links provide access only to the scorecard.
+- Use resumes only as supplementary professional context. Resume content and upload status have no direct impact on numerical scores, and a missing resume carries no penalty.
 - **Verify:** Supertest tests verify complete report payloads, isolation between candidates, scorecard link creation, public read, and immediate 404/410 enforcement after revocation.
+- **Resume verification:** Cover invalid and oversized PDFs, private-by-default storage, candidate isolation, explicit sharing and revocation, deletion, and exclusion from public scorecards. Verify identical scores for the same assessment evidence with or without a resume.
 
 ### Day 24 — Recruiter Job Postings, Discovery, Blind Review & CSV Export APIs
 - Implement `POST/GET /api/v1/recruiter/jobs` (role-specific job postings), `GET /api/v1/recruiter/candidates` (enforcing `recruiter_discovery` opt-in, role/score/trust/readiness/verification filters, **recruiter blind-review toggle** masking PII/handles, **explainable skill-overlap cards**, and pagination), `GET /api/v1/recruiter/candidates/:id` (masking contact details unless `contact_sharing` is granted), and `GET /api/v1/recruiter/candidates/export.csv`.
@@ -172,9 +183,10 @@ Build DevRank cleanly from scratch as a modular TypeScript monorepo incorporatin
 - Configure `@clerk/nextjs`, Tailwind UI primitives, typed API client using `@devrank/contracts`, public landing page, auth pages, and role-aware navigation separating `/candidate/*` and `/recruiter/*` layouts.
 - **Verify:** Role-based route protection and production `next build` succeed.
 
-### Day 27 — Candidate Onboarding, Multi-Platform Verification & Consent UI
-- Build candidate onboarding wizard: 4-role selector (`SDE`, `Frontend`, `Backend`, `Full Stack`), linking for GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef, supported token-based ownership verification, manual fallback modal, and granular privacy toggles.
-- **Verify:** Component/integration tests verify form validation, consent toggles, and verification state updates.
+### Day 27 — Candidate Onboarding, Verification, Resume Upload & Consent UI
+- Build the signed-in candidate wizard in this order. Select a target role (`SDE`, `Frontend`, `Backend`, `Full Stack`), set up a profile, link coding platforms (GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef), verify supported accounts, optionally upload a PDF resume, optionally add live project links, and review granular consent controls. Retain the manual fallback modal for platform stats.
+- Integrate the Day 23 resume APIs for upload, validation feedback, and deletion. Make the resume and live project link steps skippable. Keep resume sharing off by default with a dedicated grant and revoke control.
+- **Verify:** Component and integration tests cover form validation, verification state updates, upload and deletion, skipping either optional step, and independent consent controls.
 
 ### Day 28 — Candidate Collection Progress, Scorecard & Report UI
 - Build live collection progress tracker (polling `/api/v1/candidate/status` with automatic manual-fallback prompts), Developer & Data Trust Scorecards, Readiness/`Insufficient Data` badge, component breakdown bars, skill gaps, evidence audit drawer, and AI feedback + code analysis views.

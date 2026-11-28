@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 11
+**Current Day:** Day 15
 
 **Overall Status:** In Progress
 
@@ -18,11 +18,11 @@
 | 8 | Developer Platform Linking & Manual Fallback APIs | COMPLETED |
 | 9 | Platform Ownership Verification & GitHub Cross-Link Auto-Verification | COMPLETED |
 | 10 | Granular Consent, Privacy Controls & Immediate Revocation Enforcement | COMPLETED |
-| 11 | GitHub Evidence Fetcher, Repository Analyzer & Engineering Depth Signals | COMPLETED |
-| 12 | Schema-Guarded Codeforces & LeetCode Fetchers | NOT STARTED | 
-| 13 | 4-Role Repository Technical Signal Scanner (Part 1: Signals) | NOT STARTED | 
-| 14 | Repository Scanner (Part 2: Quality Filters & Deduplication) | NOT STARTED | 
-| 15 | SSRF-Safe Deployment URL Verifier | NOT STARTED | 
+| 11 | Authenticated GitHub REST Evidence Fetcher | COMPLETED |
+| 12 | Schema-Guarded Codeforces & LeetCode Fetchers | COMPLETED |
+| 13 | 4-Role Repository Technical Signal Scanner (Part 1: Signals) | COMPLETED |
+| 14 | Repository Scanner (Part 2: Quality Filters & Deduplication) | COMPLETED |
+| 15 | SSRF-Safe Deployment URL Verifier | COMPLETED |
 | 16 | Deterministic Scoring Engine (Part 1: Component Evaluators) | NOT STARTED | 
 | 17 | Deterministic Scoring Engine (Part 2: DB Rules, `Insufficient Data` & Snapshots) | NOT STARTED | 
 | 18 | Redis & BullMQ Background Pipeline | NOT STARTED | 
@@ -30,35 +30,81 @@
 | 20 | Redis External API & Repo Analysis Caching | NOT STARTED | 
 | 21 | Grounded AI Feedback Report Service | NOT STARTED | 
 | 22 | Prompt-Injection-Safe AI Code Analysis Service | NOT STARTED | 
-| 23 | Candidate Report & Evidence Inspection APIs | NOT STARTED | 
+| 23 | Candidate Report, Evidence Inspection, Shareable Scorecards & Secure Resume APIs | NOT STARTED |
 | 24 | Recruiter Job Postings, Discovery & CSV Export APIs | NOT STARTED | 
 | 25 | Recruiter Comparison, Interview Stages & Outcome Calibration APIs | NOT STARTED | 
 | 26 | Next.js App Foundation, Clerk Auth & Role Layouts | NOT STARTED | 
-| 27 | Candidate Onboarding, Multi-Platform Verification & Consent UI | NOT STARTED | 
+| 27 | Candidate Onboarding, Verification, Resume Upload & Consent UI | NOT STARTED |
 | 28 | Candidate Collection Progress, Scorecard & Report UI | NOT STARTED | 
 | 29 | Recruiter Job Postings, Discovery, Comparison & Pipeline UI | NOT STARTED | 
 | 30 | End-to-End Integration, Security & Final Release Audit | NOT STARTED | 
 
-### Agreed Roadmap Upgrades (Days 6–25)
-- **Auth, Verification & Privacy (Days 6, 9, 10):** Clerk GitHub OAuth auto-verification, Clerk user-sync webhook, verified GitHub profile/README cross-link auto-verification, and immediate discovery hide/purge upon consent revocation.
+### Agreed Roadmap Upgrades (Days 6–27)
+- **Auth, Verification & Privacy (Days 6, 9, 10):** Clerk GitHub OAuth auto-verification, Clerk user-sync webhook, verified GitHub profile/README cross-link auto-verification, and immediate exclusion from discovery queries upon consent revocation. Cache purging is planned with discovery caching.
 - **Scanning & Security (Days 13–15):** Tests/CI/Docker depth weighting, fork/toy-repo filtering and scan caps, and DNS-level private/metadata IP SSRF blocking across redirects.
 - **Scoring, Queue & AI Safety (Days 16–18, 21–22):** Run-over-run score diffs, raw README stripping before LLM prompts, evidence-hash feedback caching with deterministic fallback, per-candidate BullMQ locks, rate-limit backoff, and collection cooldowns.
 - **Operations, Recruiter & Sharing Workflows (Days 19, 23–25):** Admin DLQ retry view, revocable shareable candidate scorecard links, recruiter blind-review toggle, explainable skill-overlap cards, and CSV pipeline export.
+- **Secure Resume APIs (Day 23, planned):** Add candidate-owned PDF upload, server-side validation, private storage, and deletion. Recruiter access requires explicit, revocable resume-sharing permission. Resumes provide supplementary professional context only and have no direct impact on numerical scores. Candidates can skip the upload without penalty.
+- **Candidate Onboarding (Day 27, planned):** Add skippable PDF resume upload and live project link steps after ownership verification and before consent. Integrate Day 23 validation and deletion, with resume sharing off by default. The journey continues through evaluation, scorecard, AI feedback, and opt-in recruiter discovery. [Planned candidate journey](PLAN.md#planned-candidate-journey)
 
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
 
-## Day 11 — GitHub Evidence Fetcher, Repository Analyzer & Engineering Depth Signals
+## Day 15 — DNS-Level SSRF-Safe Deployment URL Verifier
 - **Status:** COMPLETED
-- **Built:** Added an injectable worker collector for GitHub public profiles, owned repositories, repository languages, authored commit counts and dates, and a 90-day GraphQL contribution window. The HTTP client supports user OAuth credentials, `GITHUB_TOKEN` fallback, request timeouts, bounded retries, and GitHub rate-limit headers. The scanner skips forks, empty and trivial repositories, marks identical repository trees as duplicates, and checks source and config samples for tests, CI/CD, containers, linting, type checking, and documentation. The collector validates snapshots and repository evidence against the shared contracts.
+- **Built:** Added a worker verifier for HTTP and HTTPS on their default ports. It rejects URL credentials, checks every A and AAAA answer for non-public and cloud metadata addresses, and connects directly to a validated IP while preserving HTTP authority and TLS identity. It revalidates each redirect and follows at most three. One five-second deadline covers DNS and the entire request chain. Response headers and bodies are capped at 8 KiB and 256 KiB, respectively. The verifier returns evidence validated by `DeploymentVerificationSchema` and a structured failure reason. Recorded URLs omit queries and fragments.
 - **Verification:**
   - `npm run typecheck`: PASS
   - `npm run lint`: PASS
   - `npm run format:check`: PASS
-  - `npm test`: PASS (155 passed, including 15 worker tests with offline GitHub REST and GraphQL fixtures)
+  - `npm test`: PASS (292 passed, including 83 new offline security cases)
   - `npm run build`: PASS
-- **Notes / Blockers:** The collector defaults to 10 repository scans with credentials and three without credentials. Each collection inspects at most three repository listing pages. Queue execution and database persistence are later milestones.
+- **Notes / Blockers:** None. A successful probe records that the deployment served a bounded 2xx response. Ownership and project quality require separate evidence.
+
+## Day 14 — Repository Quality Filters & Deduplication
+- **Status:** COMPLETED
+- **Built:** Added deterministic GitHub repository selection and a configurable per-candidate inspection cap (default 10, newest push first and GitHub ID as the tie-breaker). Excluded forks, confirmed empty trees, and trees containing only recognized starter content. Hardened detection against dummy tests, inactive and no-op workflows, placeholder container and tooling configuration, and empty documentation. Exact Git tree keys deduplicate repository evidence, and file evidence keys deduplicate repeated citations. Validated snapshots and evidence with the existing contracts and recorded exclusion reasons and Git provenance.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (209 passed, including 69 worker tests and 8 new offline cases)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. The cap applies to inspection attempts, and capped GitHub activity aggregates are marked incomplete. Starter exclusions require a complete inventory with recognized contents, so uncertain cases remain eligible.
+
+## Day 13 — 4-Role Repository Technical Signal Scanner
+- **Status:** COMPLETED
+- **Built:** Integrated a static repository scanner into the GitHub collector. It detects frontend and backend frameworks, API routes, database schemas and migrations, unit and integration tests, CI/CD, Dockerfiles, Compose, linting, typechecking, documentation, and architecture across root projects and monorepos. It records deterministic engineering-depth weights and cites the default-branch commit, Git tree, and files behind each signal. Outputs validate against `RepositoryDetectedSignalsSchema` and `RepositoryEvidenceSchema`.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (201 passed, including 61 worker tests)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. Truncated trees and incomplete file reads preserve confirmed signals and identify unavailable evidence. If the commit count is unavailable, the scan remains available without a `RepositoryEvidence` record. Toy-repo filtering, deduplication, and candidate-level scan caps stay scheduled for Day 14.
+
+## Day 12 — Schema-Guarded Codeforces & LeetCode Fetchers
+- **Status:** COMPLETED
+- **Built:** Added a paced collector for the official Codeforces API covering profile ratings, rated contest history, and distinct accepted problems from paginated public submissions. Added a Zod-validated LeetCode GraphQL collector covering solved difficulty counts, activity, ratings, and attended contests. Both collectors produce validated platform snapshots with provenance, preserve validated evidence through partial failures, and distinguish unavailable metrics from observed zeros. LeetCode returns `manualFallbackRequired` on request failures or schema changes. The collectors reuse the GitHub client's response size limit and `Retry-After` parsing.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (190 passed, including 29 new offline collector tests)
+  - `npm run build`: PASS
+- **Notes / Blockers:** No verification blockers. Live LeetCode collection requires an authorized GraphQL transport. Until one is configured, the collector returns manual fallback. Codeforces scans up to 10,000 public submissions per collection and exposes when submission aggregates are lower bounds. [LeetCode terms](https://leetcode.com/terms/) · [LeetCode robots.txt](https://leetcode.com/robots.txt)
+
+## Day 11 — Authenticated GitHub REST Evidence Fetcher
+- **Status:** COMPLETED
+- **Built:** Implemented injectable REST collection for public GitHub profiles, paginated public non-fork repositories, per-repository language bytes, push dates, and commits authored by the candidate on each default branch. The client supports user OAuth with `GITHUB_TOKEN` fallback, timeouts, bounded exponential retries, and primary and secondary rate-limit cooldowns. The collector validates normalized evidence and shared platform snapshots, records source and scope, and preserves successful data with structured issues for partial failures.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (161 passed, including 18 offline GitHub REST tests and 3 existing analyzer tests)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. Commit totals are marked as lower bounds when GitHub supplies a next page without a last-page count or when some repositories could not be counted. Repository analysis and depth signals are deferred to Day 13. Toy-repo filtering and scan caps are deferred to Day 14.
 
 ## Day 10 — Granular Consent, Privacy Controls & Immediate Revocation Enforcement
 - **Status:** COMPLETED

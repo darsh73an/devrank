@@ -1,84 +1,121 @@
 import { RepositoryDetectedSignalsSchema } from "@devrank/contracts";
 import { z } from "zod";
+import { GithubRequestError, type GithubFailureReason } from "./client";
+import {
+  placeholderText,
+  repositoryQualityExclusion,
+  starterSource,
+} from "./repositoryQuality";
+import {
+  fileRules,
+  hasProjectManifest,
+  InvalidManifestError,
+  signalWeights,
+  type Finding,
+  type Signal,
+} from "./repositorySignals";
 
-const treeObject = z.object({
-  path: z.string().min(1),
+export const maxBlobBytes = 64 * 1024;
+export const gitShaSchema = z.string().regex(/^[a-f0-9]{40}$/i);
+
+const treeEntrySchema = z.object({
+  path: z
+    .string()
+    .min(1)
+    .refine(
+      (path) =>
+        Buffer.from(path).toString("utf8") === path &&
+        !path.includes("\0") &&
+        path
+          .split("/")
+          .every((segment) => segment && segment !== "." && segment !== ".."),
+    ),
   mode: z.string(),
   type: z.enum(["blob", "tree", "commit"]),
   size: z.number().int().nonnegative().optional(),
-  sha: z.string().regex(/^[a-f0-9]{40}$/i),
+  sha: gitShaSchema,
 });
-export const githubTreeSchema = z.object({
-  sha: z.string().regex(/^[a-f0-9]{40}$/i),
-  truncated: z.boolean(),
-  tree: z.array(treeObject),
-});
-type Tree = z.infer<typeof githubTreeSchema>;
-type Entry = z.infer<typeof treeObject>;
 
-function basename(path: string) {
-  return path.slice(path.lastIndexOf("/") + 1);
+export const githubTreeSchema = z
+  .object({
+    sha: gitShaSchema,
+    truncated: z.boolean(),
+    tree: z.array(treeEntrySchema),
+  })
+  .refine(
+    ({ tree }) => new Set(tree.map(({ path }) => path)).size === tree.length,
+  );
+
+type TreeEntry = z.infer<typeof treeEntrySchema>;
+type Inventory = Pick<z.infer<typeof githubTreeSchema>, "tree" | "truncated">;
+
+type Source = {
+  defaultBranch: string;
+  repoUrl: string;
+  commitSha: string | null;
+  treeSha: string | null;
+};
+
+export type ScanIssue = {
+  stage: "head" | "tree" | "blob" | "metadata";
+  reason:
+    | GithubFailureReason
+    | "truncated_tree"
+    | "file_limit"
+    | "file_too_large"
+    | "commit_count_unavailable";
+  path?: string;
+  httpStatus?: number;
+  retryAt?: string;
+  affectedSignals?: readonly Signal[];
+  skippedFiles?: number;
+};
+
+export function requestIssue(
+  stage: ScanIssue["stage"],
+  error: unknown,
+  path?: string,
+): ScanIssue {
+  if (!(error instanceof GithubRequestError)) throw error;
+  return {
+    stage,
+    reason: error.reason,
+    httpStatus: error.status,
+    ...(path === undefined ? {} : { path }),
+    ...(error.retryAt ? { retryAt: error.retryAt.toISOString() } : {}),
+  };
 }
 
+type Citation = Finding & {
+  path: string;
+  blobSha: string;
+  url: string | null;
+  basis: "file_contents" | "tree_path";
+  evidenceKey: string;
+};
+
+const signals = Object.keys(signalWeights) as Signal[];
 const ignoredPath =
   /(?:^|\/)(?:node_modules|vendor|dist|build|coverage|\.next|\.venv|__pycache__|fixtures|snapshots)(?:\/|$)/i;
-const sourceExtension =
-  /\.(?:[cm]?[jt]sx?|vue|svelte|py|go|rs|java|kt|cs|rb|php|swift|cpp|tsx|scala|sql)$/i;
-const testPath =
-  /(?:^|\/)(?:tests?|__tests__|specs?|e2e|integration[-_]?tests)(?:\/|$)|\.(?:test|spec)\.[^.]+$|(?:^|\/)test_[^/]+\.py$|_test\.(?:go|py)$|(?:Test|Tests)\.java$/i;
-const ciPath =
-  /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$|(?:^|\/)(?:\.gitlab-ci\.ya?ml|\.circleci\/config\.ya?ml|jenkinsfile|azure-pipelines\.ya?ml)$/i;
-const dockerPath =
-  /^(?:dockerfile(?:[.-].*)?|containerfile(?:[.-].*)?|(?:docker-)?compose(?:[.-][^.]+)?\.ya?ml)$/i;
-const toolingPath =
-  /^(?:\.eslintrc(?:\..+)?|eslint\.config\..+|tsconfig(?:\..+)?\.json|biome\.jsonc?|ruff\.toml|\.pylintrc|mypy\.ini|pyrightconfig\.json)$/i;
-const manifestPath =
-  /^(?:package\.json|pyproject\.toml|requirements\.txt|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|gemfile|cargo\.toml|composer\.json)$/i;
-const readmePath = /^readme(?:\.[^.]+)?$/i;
-const docPath =
-  /(?:^|\/)(?:docs?|architecture|adr)(?:\/|$)|^(?:architecture|design|contributing|adr[-_].*)\.(?:md|rst|adoc)$/i;
-const scaffoldName =
-  /^(?:hello[-_ ]?world|(?:react|next|vue|angular|express|vite)[-_ ]?(?:starter|template)|(?:starter|demo|test|playground|sandbox))$/i;
 
-const testBody =
-  /\b(?:assert(?:[A-Z_][\w]*)?|expect|require\.\w+|t\.(?:Errorf?|Fatalf?|Fail)|Assert\.\w+)\s*\(|\bassert\s+\S/i;
-const integrationPath =
-  /(?:^|[\/._-])(?:integration|e2e|end[-_]?to[-_]?end)(?=[\/._-]|$)/i;
-
-const frontend = {
-  React: /\breact\b/i,
-  "Next.js": /"next"\s*:|\bnextjs\b/i,
-  Vue: /\bvue\b/i,
-  Angular: /@angular\/core/i,
-};
-const backend = {
-  Express: /\bexpress\b/i,
-  NestJS: /@nestjs\/core/i,
-  FastAPI: /\bfastapi\b/i,
-  Django: /\bdjango\b/i,
-  Spring: /spring-boot/i,
-};
-const databases = {
-  PostgreSQL: /\b(?:postgresql|postgres|pg|psycopg)\b/i,
-  MySQL: /\bmysql2?\b/i,
-  SQLite: /\b(?:sqlite3?|better-sqlite3)\b/i,
-  MongoDB: /\b(?:mongodb|mongoose)\b/i,
-  Prisma: /\bprisma\b/i,
-};
-
-function detect(text: string, signatures: Record<string, RegExp>) {
-  return Object.entries(signatures)
-    .filter(([, expression]) => expression.test(text))
-    .map(([name]) => name);
+function stripComments(text: string) {
+  return text
+    .replace(
+      /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+      (token) => (token.startsWith("/") ? token.replace(/[^\n]/g, " ") : token),
+    )
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*(?:#|--)/.test(line))
+    .join("\n");
 }
 
-function relevantBlobs(tree: Tree) {
-  return tree.tree
+function regularFiles(inventory: Inventory | null) {
+  return (inventory?.tree ?? [])
     .filter(
       (entry) =>
         entry.type === "blob" &&
         /^100(?:644|755)$/.test(entry.mode) &&
-        (entry.size ?? 0) > 0 &&
+        entry.size !== 0 &&
         !ignoredPath.test(entry.path),
     )
     .sort(
@@ -88,195 +125,277 @@ function relevantBlobs(tree: Tree) {
     );
 }
 
-type ReadBlob = (sha: string) => Promise<string | null>;
-
-async function sample(
-  entries: Entry[],
-  predicate: (path: string) => boolean,
-  count: number,
-  read: ReadBlob,
-) {
-  const result: { path: string; text: string }[] = [];
-  for (const entry of entries
-    .filter(({ path, size }) => size! <= 64 * 1024 && predicate(path))
-    .slice(0, count)) {
-    const raw = await read(entry.sha);
-    if (!raw || raw.includes("\0")) continue;
-    // Ignore standalone comment lines when looking for executable configuration or assertions.
-    const text = raw
-      .split(/\r?\n/)
-      .filter((line) => !/^\s*(?:#|\/\/|\/\*|\*)/.test(line))
-      .join("\n")
-      .trim();
-    if (text) result.push({ path: entry.path, text });
+function layoutEvidence(files: TreeEntry[]) {
+  const layers = new Map<string, Map<string, TreeEntry>>();
+  for (const file of files) {
+    const match =
+      /^((?:[^/]+\/)*?)(routes|controllers|services|repositories|models|domain|infrastructure|components|views)\/.+\.(?:[cm]?[jt]sx?|py|java|kt|go|rb|cs|vue)$/i.exec(
+        file.path,
+      );
+    if (!match) continue;
+    const [, root, layer] = match;
+    const project = layers.get(root) ?? new Map<string, TreeEntry>();
+    if (!project.has(layer.toLowerCase()))
+      project.set(layer.toLowerCase(), file);
+    layers.set(root, project);
   }
-  return result;
+  return (
+    [...layers.values()].find((project) => project.size > 1)?.values() ?? []
+  );
+}
+
+function workspaceEvidence(
+  files: TreeEntry[],
+  textFor: (file: TreeEntry) => string | undefined,
+) {
+  const workspaces = new Map<string, TreeEntry>();
+  for (const file of files) {
+    const match =
+      /^((?:apps|packages|services|libs)\/[^/]+|frontend|backend)\/(?:package\.json|pyproject\.toml|requirements\.txt|pom\.xml|build\.gradle(?:\.kts)?)$/i.exec(
+        file.path,
+      );
+    if (!match) continue;
+    const text = textFor(file);
+    if (!text || !hasProjectManifest(file.path, stripComments(text))) continue;
+    const root = match[1];
+    if (!workspaces.has(root)) workspaces.set(root, file);
+    if (workspaces.size === 2) return [...workspaces.values()];
+  }
+  return [];
 }
 
 export async function analyzeRepository(
-  repoName: string,
-  tree: Tree,
-  read: ReadBlob,
+  inventory: Inventory | null,
+  read: (file: TreeEntry) => Promise<string>,
+  source: Source,
+  requestIssues: readonly ScanIssue[] = [],
 ) {
-  if (tree.truncated || scaffoldName.test(repoName)) return null;
-  const entries = relevantBlobs(tree);
-  const sources = entries.filter(
-    ({ path, size }) =>
-      size! >= 32 &&
-      sourceExtension.test(path) &&
-      !testPath.test(path) &&
-      !/(?:^|\/)(?:\.github|docs?|examples?|scripts)(?:\/|$)|(?:config|min|generated)\.[^.]+$/i.test(
-        path,
-      ),
-  );
-  if (!sources.length) return null;
-  const code = await sample(sources, () => true, 3, read);
-  const meaningful = code.filter(
-    ({ text }) =>
-      text.length >= 80 &&
-      text.split("\n").filter((line) => line.trim()).length >= 3 &&
-      !/^\s*(?:print|console\.log|fmt\.Println)\s*\([^)]*hello[ ,_-]*world[^)]*\)\s*;?\s*$/i.test(
-        text,
-      ),
-  );
-  if (!meaningful.length) return null;
+  const files = regularFiles(inventory);
+  const citations = new Map<string, Citation>();
+  const rejectedFiles = new Map<
+    string,
+    {
+      path: string;
+      blobSha: string;
+      reason: "placeholder_content" | "unsupported_signal";
+    }
+  >();
+  const issues = [...requestIssues];
+  const incomplete = new Set<Signal>();
+  const texts = new Map<string, string | GithubRequestError>();
 
-  const unitTests = (
-    await sample(
-      entries,
-      (path) =>
-        testPath.test(path) &&
-        !integrationPath.test(path) &&
-        sourceExtension.test(path),
-      2,
-      read,
-    )
-  ).filter(({ text }) => testBody.test(text));
-  const integrationTests = (
-    await sample(
-      entries,
-      (path) =>
-        testPath.test(path) &&
-        integrationPath.test(path) &&
-        sourceExtension.test(path),
-      2,
-      read,
-    )
-  ).filter(({ text }) => testBody.test(text));
-  const ci = (
-    await sample(entries, (path) => ciPath.test(path), 2, read)
-  ).filter(({ text }) =>
-    /(?:^|\n)\s*(?:-\s*)?(?:run|uses|script):[ \t]*\S|\b(?:stage|sh)\s*\(/i.test(
-      text,
-    ),
-  );
-  const docker = (
-    await sample(entries, (path) => dockerPath.test(basename(path)), 2, read)
-  ).filter(
-    ({ text }) =>
-      (/^\s*FROM\s+\S+/im.test(text) &&
-        /^\s*(?:RUN|COPY|ADD|CMD|ENTRYPOINT)\s+\S+/im.test(text)) ||
-      (/^\s*services\s*:/im.test(text) &&
-        /^\s+(?:image|build)\s*:\s*\S+/im.test(text)),
-  );
-  const tooling = await sample(
-    entries,
-    (path) => toolingPath.test(basename(path)),
-    2,
-    read,
-  );
-  const manifests = await sample(
-    entries,
-    (path) => manifestPath.test(basename(path)),
-    2,
-    read,
-  );
-  const configuration = manifests.map(({ text }) => text).join("\n");
-  const commands = [configuration, ...ci.map(({ text }) => text)].join("\n");
-  const hasLinting =
-    tooling.some(
-      ({ path, text }) =>
-        /eslint|biome|ruff|pylint/i.test(path) && /[\w@]{3}/.test(text),
-    ) ||
-    /\b(?:eslint|biome\s+(?:ci|check|lint)|ruff\s+check|pylint|npm\s+run\s+lint)\b/i.test(
-      commands,
+  function cite(
+    file: TreeEntry,
+    finding: Finding,
+    basis: Citation["basis"] = "file_contents",
+  ) {
+    const evidenceKey = JSON.stringify([
+      finding.signal,
+      finding.value ?? null,
+      file.sha,
+      basis === "tree_path" ? file.path : null,
+    ]);
+    if (citations.has(evidenceKey)) return;
+    citations.set(evidenceKey, {
+      ...finding,
+      evidenceKey,
+      path: file.path,
+      blobSha: file.sha,
+      basis,
+      url: source.commitSha
+        ? `${source.repoUrl}/blob/${source.commitSha}/${file.path.split("/").map(encodeURIComponent).join("/")}`
+        : null,
+    });
+  }
+
+  function textFor(file: Pick<TreeEntry, "sha" | "size">) {
+    const value = texts.get(`${file.sha}:${file.size}`);
+    return typeof value === "string" ? value : undefined;
+  }
+
+  function reject(
+    file: TreeEntry,
+    reason: "placeholder_content" | "unsupported_signal",
+  ) {
+    rejectedFiles.set(file.path, {
+      path: file.path,
+      blobSha: file.sha,
+      reason,
+    });
+  }
+
+  if (!inventory || inventory.truncated) {
+    for (const signal of signals) incomplete.add(signal);
+    if (inventory?.truncated)
+      issues.push({ stage: "tree", reason: "truncated_tree" });
+  }
+
+  for (const rule of fileRules) {
+    const matching = files.filter(({ path }) =>
+      rule.matches(path, path.split("/").at(-1)!),
     );
-  const hasTypeChecking =
-    tooling.some(
-      ({ path, text }) =>
-        /(?:tsconfig|mypy|pyright)/i.test(path) &&
-        /compilerOptions|extends|mypy|typeCheckingMode/i.test(text),
-    ) || /\b(?:tsc|mypy|pyright|npm\s+run\s+typecheck)\b/i.test(commands);
-  const hasReadme = entries.some(
-    ({ path, size }) => readmePath.test(basename(path)) && size! >= 24,
-  );
-  const hasArchitectureDocs = entries.some(
-    ({ path, size }) =>
-      docPath.test(path) && /\.(?:md|rst|adoc)$/i.test(path) && size! >= 64,
-  );
-  const isMonorepo =
-    /"workspaces"\s*:/i.test(configuration) ||
-    entries.some(({ path }) =>
-      /^(?:pnpm-workspace\.yaml|lerna\.json|nx\.json|turbo\.json)$/i.test(path),
-    );
-  const databaseNames = new Set(
-    detect(
-      configuration + "\n" + docker.map(({ text }) => text).join("\n"),
-      databases,
-    ),
-  );
-  if (entries.some(({ path }) => /(?:^|\/)schema\.prisma$/i.test(path)))
-    databaseNames.add("Prisma");
-  const hasDatabaseEvidence =
-    databaseNames.size > 0 ||
-    entries.some(({ path }) => /(?:^|\/)migrations\/.*\.sql$/i.test(path));
-  const hasApiRoutes =
-    meaningful.some(({ text }) =>
-      /\b(?:app|router)\.(?:get|post|put|delete|patch)\(|@(?:GetMapping|PostMapping|app\.get)\b/i.test(
-        text,
+    if (matching.length > rule.limit) {
+      for (const signal of rule.signals) incomplete.add(signal);
+      issues.push({
+        stage: "blob",
+        reason: "file_limit",
+        affectedSignals: rule.signals,
+        skippedFiles: matching.length - rule.limit,
+      });
+    }
+    for (const file of matching.slice(0, rule.limit)) {
+      try {
+        if (file.size === undefined)
+          throw new GithubRequestError(200, "invalid_response");
+        if (file.size > maxBlobBytes) {
+          for (const signal of rule.signals) incomplete.add(signal);
+          issues.push({
+            stage: "blob",
+            reason: "file_too_large",
+            path: file.path,
+            affectedSignals: rule.signals,
+          });
+          continue;
+        }
+        const key = `${file.sha}:${file.size}`;
+        let raw = texts.get(key);
+        if (raw === undefined) {
+          raw = await read(file).catch((error: unknown) => {
+            if (!(error instanceof GithubRequestError)) throw error;
+            return error;
+          });
+          texts.set(key, raw);
+        }
+        if (raw instanceof GithubRequestError) throw raw;
+        const text =
+          rule.signals.includes("readme") ||
+          /(?:^|\/)package\.json$/i.test(file.path)
+            ? raw.trim()
+            : stripComments(raw).trim();
+        const placeholder =
+          !text || placeholderText(text) || starterSource(text);
+        const findings = placeholder ? [] : rule.inspect(file.path, text);
+        if (placeholder) reject(file, "placeholder_content");
+        else if (
+          !findings.length &&
+          !rule.signals.includes("api_routes") &&
+          !rule.signals.includes("frontend_framework")
+        )
+          reject(file, "unsupported_signal");
+        for (const finding of findings) cite(file, finding);
+      } catch (error) {
+        for (const signal of rule.signals) incomplete.add(signal);
+        const failure =
+          error instanceof InvalidManifestError
+            ? new GithubRequestError(200, "invalid_response")
+            : error;
+        issues.push({
+          ...requestIssue("blob", failure, file.path),
+          affectedSignals: rule.signals,
+        });
+      }
+    }
+  }
+
+  const projectFiles = files.filter((file) => {
+    const raw = textFor(file);
+    if (!raw) return false;
+    const text = stripComments(raw).trim();
+    return text && !placeholderText(text) && !starterSource(text);
+  });
+  for (const file of layoutEvidence(projectFiles))
+    cite(file, { signal: "architecture_layout" }, "tree_path");
+  if (incomplete.has("api_routes")) incomplete.add("architecture_layout");
+  for (const file of workspaceEvidence(projectFiles, textFor))
+    cite(file, { signal: "monorepo" }, "tree_path");
+
+  const evidenceFiles = [...citations.values()];
+  for (const { path } of evidenceFiles) rejectedFiles.delete(path);
+  const observed = new Set(evidenceFiles.map(({ signal }) => signal));
+  const has = (signal: Signal) => observed.has(signal);
+  function values(...lookups: Signal[]) {
+    return [
+      ...new Set(
+        evidenceFiles.flatMap(({ signal, value }) =>
+          lookups.includes(signal) && value ? [value] : [],
+        ),
       ),
-    ) ||
-    sources.some(({ path }) =>
-      /(?:^|\/)(?:app|pages)\/api\/.*\.(?:ts|js)$/i.test(path),
-    );
-  const engineering = {
-    unit_tests: unitTests.length > 0,
-    integration_tests: integrationTests.length > 0,
-    ci_cd: ci.length > 0,
-    containers: docker.length > 0,
-    linting: hasLinting,
-    type_checking: hasTypeChecking,
-    readme: hasReadme,
-    architecture_docs: hasArchitectureDocs,
-  };
-  const signals = Object.entries(engineering)
-    .filter(([, found]) => found)
-    .map(([name]) => name);
+    ].sort();
+  }
+
+  const scanStatus = !inventory
+    ? "unavailable"
+    : incomplete.size
+      ? "partial"
+      : inventory.tree.length
+        ? "complete"
+        : "empty";
+
+  const detectedSignals = RepositoryDetectedSignalsSchema.parse({
+    frontendFrameworks: values("frontend_framework"),
+    backendFrameworks: values("backend_framework"),
+    databases: values("database_dependency", "database_schema"),
+    hasApiRoutes: has("api_routes"),
+    hasDatabaseEvidence:
+      has("database_dependency") ||
+      has("database_schema") ||
+      has("database_migrations"),
+    hasDatabaseSchema: has("database_schema"),
+    hasMigrations: has("database_migrations"),
+    hasTests: has("unit_tests") || has("integration_tests"),
+    hasUnitTests: has("unit_tests"),
+    hasIntegrationTests: has("integration_tests"),
+    hasCi: has("ci_cd"),
+    hasDocker: has("dockerfile") || has("compose"),
+    hasDockerfile: has("dockerfile"),
+    hasCompose: has("compose"),
+    hasReadme: has("readme"),
+    hasLinting: has("linting"),
+    hasTypeChecking: has("type_checking"),
+    hasArchitectureDocs: has("architecture_docs"),
+    hasArchitectureLayout: has("architecture_layout"),
+    isMonorepo: has("monorepo"),
+    signals: signals.filter(has),
+    scanStatus,
+    signalAvailability: Object.fromEntries(
+      signals.map((signal) => [
+        signal,
+        has(signal)
+          ? "present"
+          : incomplete.has(signal)
+            ? "unavailable"
+            : "missing",
+      ]),
+    ),
+    incompleteSignals: signals.filter((signal) => incomplete.has(signal)),
+    qualityScoreIsLowerBound:
+      scanStatus === "partial" &&
+      [...incomplete].some((signal) => signalWeights[signal] > 0),
+    provenance: {
+      source: "github_rest",
+      defaultBranch: source.defaultBranch,
+      commitSha: source.commitSha,
+      treeSha: source.treeSha,
+      files: evidenceFiles,
+    },
+    rejectedFiles: [...rejectedFiles.values()],
+    issues,
+  });
+
   return {
-    detectedSignals: RepositoryDetectedSignalsSchema.parse({
-      frontendFrameworks: detect(configuration, frontend),
-      backendFrameworks: detect(configuration, backend),
-      databases: [...databaseNames].sort(),
-      hasApiRoutes,
-      hasDatabaseEvidence,
-      hasTests: engineering.unit_tests || engineering.integration_tests,
-      hasCi: engineering.ci_cd,
-      hasDocker: engineering.containers,
-      hasReadme,
-      isMonorepo,
-      signals,
-      hasUnitTests: engineering.unit_tests,
-      hasIntegrationTests: engineering.integration_tests,
-      hasLinting,
-      hasTypeChecking,
-      hasArchitectureDocs,
-      evidencePaths: [...unitTests, ...integrationTests, ...ci, ...docker].map(
-        ({ path }) => path,
-      ),
+    detectedSignals,
+    qualityExclusion: repositoryQualityExclusion(inventory, (file) => {
+      const raw = textFor(file);
+      if (raw === undefined) return;
+      if (/^(?:package\.json|readme(?:\.[^.]+)?)$/i.test(file.path))
+        return raw.trim();
+      return stripComments(raw).trim();
     }),
-    qualityScore: Math.min(
-      100,
-      20 + Math.min(sources.length, 8) * 2 + signals.length * 8,
-    ),
+    qualityScore: inventory
+      ? signals.reduce(
+          (total, signal) => total + (has(signal) ? signalWeights[signal] : 0),
+          0,
+        )
+      : null,
   };
 }

@@ -1,18 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import {
   PlatformSnapshotSchema,
-  RepositoryDetectedSignalsSchema,
   RepositoryEvidenceSchema,
 } from "@devrank/contracts";
+import { describe, expect, it, vi } from "vitest";
 import {
   createGithubCollector,
   GithubRequestError,
 } from "../src/collectors/github";
 import { createGithubClient } from "../src/collectors/github/client";
 import {
-  analyzeRepository,
-  githubTreeSchema,
-} from "../src/collectors/github/repositoryAnalyzer";
+  githubMetricsSchema,
+  githubRepositoryEvidenceSchema,
+} from "../src/collectors/github/schemas";
 
 const date = "2026-11-28T00:00:00.000Z";
 const input = {
@@ -20,21 +20,20 @@ const input = {
   candidateProfileId: "candidate_1",
   collectionRunId: "run_1",
 };
-const sha = (n: number) => n.toString(16).padStart(40, "0");
 const profile = {
   login: "Dev",
   name: "Developer",
-  bio: null,
-  public_repos: 7,
+  public_repos: 6,
   followers: 4,
   following: 1,
   created_at: date,
 };
-const baseRepo = {
+const repo = {
   id: 1,
   name: "service",
   owner: { login: "Dev" },
   private: false,
+  visibility: "public",
   fork: false,
   size: 64,
   description: "A service",
@@ -42,434 +41,772 @@ const baseRepo = {
   stargazers_count: 3,
   forks_count: 1,
   pushed_at: date,
-  default_branch: "main",
+  default_branch: "feature/default",
 };
+const commit = {
+  sha: "a".repeat(40),
+  commit: {
+    author: { date, email: "private@example.test" },
+    message: "unused",
+  },
+};
+const treeSha = "b".repeat(40);
+const head = { sha: "c".repeat(40), commit: { tree: { sha: treeSha } } };
 
-function treeFixture(files: Record<string, string>, treeId = 20) {
-  const content = new Map<string, string>();
-  const entries = Object.entries(files).map(([path, text], index) => {
-    const key = sha(index + 1);
-    content.set(key, text);
-    return {
-      path,
-      sha: key,
-      mode: "100644",
-      type: "blob",
-      size: Buffer.byteLength(text),
-    };
-  });
+function fileFixture(path: string, text: string) {
+  const body = Buffer.from(text);
+  const sha = createHash("sha1")
+    .update(`blob ${body.length}\0`)
+    .update(body)
+    .digest("hex");
   return {
-    tree: githubTreeSchema.parse({
-      sha: sha(treeId),
-      truncated: false,
-      tree: entries,
-    }),
-    content,
+    entry: { path, mode: "100644", type: "blob", sha, size: body.length },
+    blob: {
+      sha,
+      size: body.length,
+      encoding: "base64",
+      content: body.toString("base64"),
+    },
   };
 }
 
-const source = [
-  "export function listProjects(database: Database) {",
-  "  const active = database.projects.filter((project) => project.active);",
-  "  return active.sort((first, second) => first.name.localeCompare(second.name));",
-  "}",
-  "router.get('/projects', async (req, res) => res.json(listProjects(database)));",
-].join("\n");
-const files = {
-  "apps/server/src/project.ts": source,
-  "apps/server/test/project.test.ts":
-    "it('returns records', () => expect(listProjects(db)).toEqual(projects));",
-  "apps/server/test/integration/server.test.ts":
-    "it('loads projects', async () => expect(await getProjects()).toHaveLength(1));",
-  ".github/workflows/ci.yml":
-    "name: ci\njobs:\n  build:\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm run lint && npm run typecheck",
-  "apps/server/Dockerfile":
-    'FROM node:22\nCOPY . /app\nCMD ["node", "server.js"]',
-  "README.md": "# DevRank Service\nThis is a sample repository for the test.",
-  "docs/architecture.md":
-    "# Architecture\nThis section describes the database and service boundaries.",
-  "package.json": JSON.stringify({
-    workspaces: ["apps/*"],
-    dependencies: { express: "1", react: "1", pg: "1" },
-  }),
-  "apps/server/prisma/schema.prisma": "model Widget { id String @id }",
+function collector(fetchHttp: typeof fetch) {
+  return createGithubCollector({
+    fetch: fetchHttp,
+    serverToken: "",
+    now: () => new Date(date),
+    createId: () => "snapshot_1",
+    sleep: async () => {},
+  });
+}
+
+function listLink(page: number) {
+  return {
+    link: `<https://api.github.com/user/42/repos?page=${page}>; rel="next"`,
+  };
+}
+
+type ProjectFixture = Pick<typeof repo, "id" | "name"> & {
+  files: Record<string, string>;
+  size?: number;
+  pushedAt?: string | null;
+  treeSha?: string;
+  commitUnavailable?: boolean;
 };
 
-describe("repository analyzer", () => {
-  it("extracts engineering signals from real nested source and config", async () => {
-    const fixture = treeFixture(files);
-    const result = await analyzeRepository(
-      "service",
-      fixture.tree,
-      async (key) => fixture.content.get(key) ?? null,
-    );
-    expect(result?.qualityScore).toBeGreaterThan(70);
-    const signals = RepositoryDetectedSignalsSchema.parse(
-      result?.detectedSignals,
-    );
-    expect(signals).toMatchObject({
-      hasTests: true,
-      hasUnitTests: true,
-      hasIntegrationTests: true,
-      hasCi: true,
-      hasDocker: true,
-      hasLinting: true,
-      hasTypeChecking: true,
-      hasReadme: true,
-      hasArchitectureDocs: true,
-      isMonorepo: true,
-      hasApiRoutes: true,
-      hasDatabaseEvidence: true,
-      frontendFrameworks: ["React"],
-      backendFrameworks: ["Express"],
-      databases: ["PostgreSQL", "Prisma"],
-    });
-  });
-
-  it("ignores placeholder tests, empty workflow steps, and comment-only Docker files", async () => {
-    const fixture = treeFixture({
-      "src/service.ts": source,
-      "test/fake.test.ts":
-        "// it('passes', () => expect(false).toBe(false));\nexport const example = true;",
-      ".github/workflows/ci.yml": "name: CI\njobs:\n  test:\n    steps:",
-      Dockerfile: "# FROM node:22\n# RUN npm test",
-      "vendor/project.test.ts": "it('passes', () => expect(true).toBe(true));",
-    });
-    const result = await analyzeRepository(
-      "service",
-      fixture.tree,
-      async (key) => fixture.content.get(key) ?? null,
-    );
-    expect(result?.detectedSignals).toMatchObject({
-      hasTests: false,
-      hasCi: false,
-      hasDocker: false,
-    });
-  });
-
-  it("skips empty, trivial, known scaffold, or truncated repositories", async () => {
-    const fixture = treeFixture({
-      "src/main.js": 'console.log("Hello world");',
-      "README.md": "# Example",
-    });
-    const read = vi.fn(async (key: string) => fixture.content.get(key) ?? null);
-    expect(
-      await analyzeRepository("hello-world", fixture.tree, read),
-    ).toBeNull();
-    expect(
-      await analyzeRepository(
-        "truncated",
-        { ...fixture.tree, truncated: true },
-        read,
-      ),
-    ).toBeNull();
-    expect(
-      await analyzeRepository("empty", { ...fixture.tree, tree: [] }, read),
-    ).toBeNull();
-    expect(await analyzeRepository("test-repo", fixture.tree, read)).toBeNull();
-    expect(read).not.toHaveBeenCalled();
-  });
-});
-
-function collectorFixture() {
-  const fixture = treeFixture(files);
-  const toy = treeFixture(
-    { "README.md": "A toy project with no source files." },
-    21,
-  );
-  const fetchHttp = vi.fn<typeof fetch>(async (url, init) => {
-    const requestUrl = new URL(String(url));
-    expect(requestUrl.origin).toBe("https://api.github.com");
-    const { pathname, searchParams } = requestUrl;
-    if (pathname === "/users/dev") return Response.json(profile);
-    if (pathname === "/users/Dev/repos") {
-      expect(searchParams.get("sort")).toBe("pushed");
-      return searchParams.get("page") === "1"
-        ? Response.json(
-            [
-              { ...baseRepo, id: 2, name: "fork", fork: true },
-              { ...baseRepo, id: 3, name: "private", private: true },
-              { ...baseRepo, id: 4, name: "empty", size: 0 },
-              { ...baseRepo, id: 5, name: "toy" },
-            ],
-            {
-              headers: {
-                link: '<https://api.github.com/users/Dev/repos?page=2>; rel="next"',
-              },
-            },
-          )
-        : Response.json([
-            baseRepo,
-            baseRepo,
-            { ...baseRepo, id: 6, name: "duplicate" },
-            { ...baseRepo, id: 7, name: "over-cap" },
-          ]);
-    }
-    if (pathname.endsWith("/git/trees/main")) {
+function projectFetch(projects: ProjectFixture[]) {
+  return vi.fn<typeof fetch>(async (url) => {
+    const { pathname } = new URL(String(url));
+    if (pathname === "/users/dev")
+      return Response.json({ ...profile, public_repos: projects.length });
+    if (pathname === "/users/Dev/repos")
       return Response.json(
-        pathname.includes("/toy/") ? toy.tree : fixture.tree,
+        projects.map((project) => ({
+          ...repo,
+          id: project.id,
+          name: project.name,
+          size: project.size ?? repo.size,
+          pushed_at: project.pushedAt === undefined ? date : project.pushedAt,
+        })),
       );
-    }
-    if (pathname.includes("/git/blobs/")) {
-      const content = fixture.content.get(pathname.split("/").at(-1)!);
-      if (content === undefined) throw new Error("Unknown blob");
+    const match = /^\/repos\/Dev\/([^/]+)\/(.+)$/.exec(pathname);
+    const project = projects.find(({ name }) => name === match?.[1]);
+    if (!project || !match) throw new Error("Unexpected fixture endpoint");
+    const path = match[2];
+    const hash = project.treeSha ?? project.id.toString(16).padStart(40, "0");
+    const files = Object.entries(project.files).map(([path, body]) =>
+      fileFixture(path, body),
+    );
+    if (path === "languages") return Response.json({ TypeScript: 20 });
+    if (path === "commits")
+      return project.commitUnavailable
+        ? new Response(null, { status: 404 })
+        : Response.json([commit]);
+    if (path.startsWith("commits/"))
       return Response.json({
-        encoding: "base64",
-        content: Buffer.from(content).toString("base64"),
+        sha: (project.id + 100).toString(16).padStart(40, "0"),
+        commit: { tree: { sha: hash } },
       });
-    }
-    if (pathname.endsWith("/languages"))
-      return Response.json({ TypeScript: 1024, Dockerfile: 73 });
-    if (pathname.endsWith("/commits")) {
-      expect(searchParams.get("author")).toBe("Dev");
-      expect(searchParams.get("sha")).toBe("main");
-      expect(searchParams.get("per_page")).toBe("1");
-      return Response.json([{ sha: sha(100), commit: { author: { date } } }], {
-        headers: {
-          link: '<https://api.github.com/repos/Dev/service/commits?page=8>; rel="last"',
-        },
-      });
-    }
-    if (pathname === "/graphql") {
-      const payload = JSON.parse(String(init?.body));
-      expect(payload.variables).toEqual({
-        login: "Dev",
-        from: "2026-08-30T00:00:00.000Z",
-        to: date,
-      });
-      const rows = [
-        {
-          repository: {
-            nameWithOwner: "Dev/service",
-            visibility: "PUBLIC",
-            isFork: false,
-          },
-          contributions: { totalCount: 5 },
-        },
-        {
-          repository: {
-            nameWithOwner: "Dev/private",
-            visibility: "PRIVATE",
-            isFork: false,
-          },
-          contributions: { totalCount: 90 },
-        },
-        {
-          repository: {
-            nameWithOwner: "Dev/fork",
-            visibility: "PUBLIC",
-            isFork: true,
-          },
-          contributions: { totalCount: 12 },
-        },
-        {
-          repository: {
-            nameWithOwner: "Dev/over-cap",
-            visibility: "PUBLIC",
-            isFork: false,
-          },
-          contributions: { totalCount: 1 },
-        },
-      ];
+    if (path === `git/trees/${hash}`)
       return Response.json({
-        data: {
-          user: {
-            login: "Dev",
-            contributionsCollection: { commitContributionsByRepository: rows },
-          },
-        },
+        sha: hash,
+        truncated: false,
+        tree: files.map(({ entry }) => entry),
       });
-    }
-    throw new Error("Unexpected fixture URL");
+    const file = files.find(({ entry }) => path === `git/blobs/${entry.sha}`);
+    if (file) return Response.json(file.blob);
+    throw new Error("Unexpected fixture endpoint");
   });
-  return fetchHttp;
 }
 
 describe("GitHub collector", () => {
-  it("builds contract-shaped evidence and restricts aggregation to eligible unique public repositories", async () => {
-    const fetchHttp = collectorFixture();
-    let id = 0;
+  it("excludes confirmed empty and starter-only trees while preserving a tiny repository and a monorepo", async () => {
+    const projects = [
+      { id: 1, name: "old-branch", files: {} },
+      {
+        id: 2,
+        name: "candidate-project",
+        files: {
+          "package.json":
+            '{"dependencies":{"react":"^19"},"scripts":{"dev":"vite"}}',
+          "src/App.jsx":
+            "export default function App() { return <h1>Hello World!</h1>; }",
+          "README.md": "# Starter Template",
+        },
+      },
+      {
+        id: 3,
+        name: "starter-kit",
+        size: 0,
+        files: { "multiply.ts": "export const twice = (n: number) => n * 2;" },
+      },
+      {
+        id: 4,
+        name: "workspaces",
+        files: {
+          "package.json": '{"workspaces":["apps/*"]}',
+          "apps/ui/src/index.ts": 'console.log("Hello World!");',
+          "apps/api/src/index.ts": 'router.get("/projects", projects);',
+        },
+      },
+    ];
+    const result = await collector(projectFetch(projects))(input);
+    expect(
+      result.repositoryScans.map(({ evidence }) => evidence?.repoFullName),
+    ).toEqual(["Dev/starter-kit", "Dev/workspaces"]);
+    expect(result.repositoryScans[1].detectedSignals).toMatchObject({
+      isMonorepo: true,
+      hasApiRoutes: true,
+    });
+    expect(result.repositoryScan).toMatchObject({
+      attemptedCount: 4,
+      evidenceCount: 2,
+      exclusions: [
+        {
+          repoFullName: "Dev/old-branch",
+          reason: "empty_repository",
+          provenance: { treeSha: expect.any(String) },
+        },
+        {
+          repoFullName: "Dev/candidate-project",
+          reason: "starter_template",
+          provenance: {
+            files: [{ path: "README.md" }, { path: "src/App.jsx" }],
+          },
+        },
+      ],
+    });
+    for (const { evidence } of result.repositoryScans)
+      expect(RepositoryEvidenceSchema.parse(evidence)).toEqual(evidence);
+  });
+
+  it("caps per-candidate inspections by push time and GitHub ID regardless of listing order", async () => {
+    const projects = [
+      {
+        id: 1,
+        name: "oldest",
+        pushedAt: null,
+        files: { "old.ts": "export const old = 0;" },
+      },
+      {
+        id: 3,
+        name: "higher-id",
+        files: { "other.ts": "export const other = 1;" },
+      },
+      { id: 2, name: "lower-id", files: { "tie.ts": "export const tie = 2;" } },
+      {
+        id: 4,
+        name: "newest",
+        pushedAt: "2026-11-29T00:00:00.000Z",
+        files: { "new.ts": "export const newest = 3;" },
+      },
+    ];
+    const fetchHttp = projectFetch(projects);
     const collect = createGithubCollector({
       fetch: fetchHttp,
-      serverToken: "server",
-      maxRepositories: 3,
+      repositoryScanLimit: 2,
+      serverToken: "",
       now: () => new Date(date),
-      createId: () => `fixture_${++id}`,
+      createId: () => "snapshot_1",
     });
-    const { snapshot, repositories } = await collect({
+    const first = await collect(input);
+    expect(first.repositories.map(({ repoFullName }) => repoFullName)).toEqual([
+      "Dev/newest",
+      "Dev/lower-id",
+    ]);
+    expect(first.snapshot.normalizedMetrics).toMatchObject({
+      eligibleRepositoryCount: 4,
+      repositoryListingComplete: true,
+      languagesComplete: false,
+      commitCountIsLowerBound: true,
+      repositoryScan: {
+        limit: 2,
+        attemptedCount: 2,
+        exclusions: [
+          { repoFullName: "Dev/higher-id", reason: "scan_cap" },
+          { repoFullName: "Dev/oldest", reason: "scan_cap" },
+        ],
+      },
+    });
+    expect(
+      fetchHttp.mock.calls.map(([url]) => String(url)).join("\n"),
+    ).not.toMatch(/\/repos\/Dev\/(?:higher-id|oldest)\//);
+    projects.reverse();
+    expect(await collect(input)).toEqual(first);
+    const second = await collect({
       ...input,
-      userToken: "oauth",
+      candidateProfileId: "candidate_2",
+      repositoryScanLimit: 0,
     });
-    expect(PlatformSnapshotSchema.parse(snapshot)).toEqual(snapshot);
-    expect(RepositoryEvidenceSchema.array().parse(repositories)).toEqual(
-      repositories,
+    expect(second.repositoryScans).toEqual([]);
+    expect(second.snapshot.normalizedMetrics).toMatchObject({
+      languages: null,
+      commitCount: null,
+      repositoryScan: { limit: 0, attemptedCount: 0 },
+    });
+  });
+
+  it("keeps one evidence record per exact tree with a stable scoped ID and excludes duplicate blob requests", async () => {
+    const files = { "src/project.ts": 'router.get("/projects", handler);' };
+    const projects = [
+      { id: 3, name: "copy", treeSha, files },
+      { id: 2, name: "original", treeSha, files },
+      {
+        id: 4,
+        name: "with-changes",
+        files: {
+          ...files,
+          "README.md": "# Project\nAdds an independent change.",
+        },
+      },
+    ];
+    const fetchHttp = projectFetch(projects);
+    const collect = collector(fetchHttp);
+    const first = await collect(input);
+    const original = RepositoryEvidenceSchema.parse(
+      first.repositoryScans[0].evidence,
+    );
+    expect(original.detectedSignals).toMatchObject({
+      deduplicationKey: `github-tree:${treeSha}`,
+    });
+    expect(
+      first.repositoryScans.map(({ repoFullName }) => repoFullName),
+    ).toEqual(["Dev/original", "Dev/with-changes"]);
+    expect(first.repositoryScan).toMatchObject({
+      evidenceCount: 2,
+      exclusions: [
+        {
+          repoFullName: "Dev/copy",
+          reason: "duplicate_tree",
+          duplicateOf: "Dev/original",
+          deduplicationKey: `github-tree:${treeSha}`,
+          provenance: { treeSha, commitSha: expect.any(String) },
+        },
+      ],
+    });
+    expect(
+      fetchHttp.mock.calls.map(([url]) => String(url)).join("\n"),
+    ).not.toContain("/repos/Dev/copy/git/");
+    expect((await collect(input)).repositoryScans[0].evidence?.id).toBe(
+      original.id,
     );
     expect(
-      repositories.map(({ repoFullName, isDuplicate }) => [
-        repoFullName,
-        isDuplicate,
+      (await collect({ ...input, collectionRunId: "run_2" })).repositoryScans[0]
+        .evidence?.id,
+    ).not.toBe(original.id);
+  });
+
+  it("lets a later matching tree supply evidence when the earlier repository could not", async () => {
+    const files = { "src/project.ts": 'router.get("/projects", handler);' };
+    const result = await collector(
+      projectFetch([
+        {
+          id: 2,
+          name: "missing-metadata",
+          treeSha,
+          files,
+          commitUnavailable: true,
+        },
+        { id: 3, name: "usable-copy", treeSha, files },
       ]),
-    ).toEqual([
-      ["Dev/service", false],
-      ["Dev/duplicate", true],
+    )(input);
+    expect(result.repositoryScans).toMatchObject([
+      { repoFullName: "Dev/missing-metadata", evidence: null },
+      {
+        repoFullName: "Dev/usable-copy",
+        evidence: { repoFullName: "Dev/usable-copy" },
+      },
     ]);
-    expect(repositories[0]).toMatchObject({
-      commitCount: 8,
-      lastPushedAt: date,
-      repoUrl: "https://github.com/Dev/service",
+    expect(result.repositoryScan).toMatchObject({
+      evidenceCount: 1,
+      exclusions: [],
     });
+  });
+
+  it("normalizes REST evidence, follows every repository page and excludes forks and non-public or unowned repos", async () => {
+    const manifest = fileFixture(
+      "package.json",
+      '{"dependencies":{"express":"^5"}}',
+    );
+    const fetchHttp = vi.fn<typeof fetch>(async (url, init) => {
+      const { origin, pathname, searchParams } = new URL(String(url));
+      expect(origin).toBe("https://api.github.com");
+      expect(init?.redirect).toBe("error");
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        "Bearer fixture-oauth",
+      );
+      if (pathname === "/users/dev")
+        return Response.json({ ...profile, credentials: "fixture-oauth" });
+      if (pathname === "/users/Dev/repos") {
+        expect(searchParams.get("type")).toBe("owner");
+        const page = Number(searchParams.get("page"));
+        if (page === 1)
+          return Response.json(
+            [
+              { ...repo, id: 2, name: "fork", fork: true },
+              { ...repo, id: 3, name: "private", private: true },
+              { ...repo, id: 4, name: "internal", visibility: "internal" },
+              { ...repo, id: 5, name: "unowned", owner: { login: "Other" } },
+            ],
+            { headers: listLink(2) },
+          );
+        if (page <= 3)
+          return Response.json([], { headers: listLink(page + 1) });
+        return Response.json([
+          repo,
+          repo,
+          { ...repo, id: 6, name: "hello-world", size: 0 },
+        ]);
+      }
+      if (pathname === "/repos/Dev/service/languages")
+        return Response.json({ TypeScript: 1024 });
+      if (pathname === "/repos/Dev/service/commits") {
+        expect(Object.fromEntries(searchParams)).toEqual({
+          sha: "feature/default",
+          author: "Dev",
+          per_page: "1",
+        });
+        return Response.json([commit], {
+          headers: {
+            link: '<https://api.github.com/repositories/1/commits?page=8>; rel="last"',
+          },
+        });
+      }
+      if (pathname === "/repos/Dev/hello-world/languages")
+        return Response.json({});
+      if (pathname === "/repos/Dev/hello-world/commits")
+        return new Response(null, { status: 409 });
+      if (pathname === "/repos/Dev/service/commits/heads%2Ffeature%2Fdefault") {
+        expect(searchParams.get("per_page")).toBe("1");
+        return Response.json(head);
+      }
+      if (pathname === `/repos/Dev/service/git/trees/${treeSha}`) {
+        expect(searchParams.get("recursive")).toBe("1");
+        return Response.json({
+          sha: treeSha,
+          truncated: false,
+          tree: [manifest.entry],
+        });
+      }
+      if (pathname === `/repos/Dev/service/git/blobs/${manifest.entry.sha}`)
+        return Response.json(manifest.blob);
+      if (
+        pathname === "/repos/Dev/hello-world/commits/heads%2Ffeature%2Fdefault"
+      )
+        return new Response(null, { status: 409 });
+      throw new Error("Unexpected fixture endpoint");
+    });
+    const { snapshot, repositories, repositoryScans, repositoryScan } =
+      await collector(fetchHttp)({
+        ...input,
+        userToken: "fixture-oauth",
+      });
+    expect(PlatformSnapshotSchema.parse(snapshot)).toEqual(snapshot);
+    expect(githubMetricsSchema.parse(snapshot.normalizedMetrics)).toEqual(
+      snapshot.normalizedMetrics,
+    );
+    expect(githubRepositoryEvidenceSchema.array().parse(repositories)).toEqual(
+      repositories,
+    );
     expect(snapshot).toMatchObject({
-      ...inputWithoutHandle(),
+      candidateProfileId: "candidate_1",
+      collectionRunId: "run_1",
       platform: "github",
       collectionMethod: "auto_fetched",
-      trustWeight: 1,
       fetchedAt: date,
       normalizedMetrics: {
         handle: "Dev",
-        repositoryListingCapped: true,
-        attemptedRepositoryCount: 3,
-        analyzedRepositoryCount: 2,
-        uniqueRepositoryCount: 1,
+        eligibleRepositoryCount: 2,
+        repositoryListingComplete: true,
+        languages: { TypeScript: 1024 },
+        languagesComplete: true,
         commitCount: 8,
-        languages: { TypeScript: 1024, Dockerfile: 73 },
-        contributions: {
-          repositories: [{ repoFullName: "Dev/service", commitCount: 5 }],
+        commitCountIsLowerBound: false,
+        issues: [],
+        provenance: {
+          source: "github_rest",
+          profileEndpoint: "https://api.github.com/users/dev",
         },
       },
     });
-    const urls = fetchHttp.mock.calls.map(([url]) => String(url)).join("\n");
-    expect(urls).not.toMatch(/\/repos\/Dev\/(?:fork|private|empty|over-cap)\//);
-    expect(JSON.stringify(snapshot)).not.toContain("Dev/private");
-    expect(JSON.stringify({ snapshot, repositories })).not.toContain(
-      "database.projects.filter",
+    expect(repositories).toMatchObject([
+      {
+        repoFullName: "Dev/service",
+        repoUrl: "https://github.com/Dev/service",
+        commitCount: 8,
+        latestCommitSha: commit.sha,
+        lastCommitAt: date,
+      },
+      { repoFullName: "Dev/hello-world", commitCount: 0, lastCommitAt: null },
+    ]);
+    const evidence = RepositoryEvidenceSchema.array().parse(
+      repositoryScans.map((scan) => scan.evidence),
     );
-    for (const [, init] of fetchHttp.mock.calls) {
-      expect(new Headers(init?.headers).get("authorization")).toBe(
-        "Bearer oauth",
-      );
-      expect(init?.redirect).toBe("error");
-      expect(init?.signal).toBeInstanceOf(AbortSignal);
-    }
+    expect(evidence).toMatchObject([
+      {
+        repoFullName: "Dev/service",
+        commitCount: 8,
+        qualityScore: 4,
+        detectedSignals: {
+          backendFrameworks: ["Express"],
+          scanStatus: "complete",
+          provenance: {
+            commitSha: head.sha,
+            treeSha,
+            files: [{ path: "package.json", blobSha: manifest.entry.sha }],
+          },
+        },
+      },
+    ]);
+    expect(repositoryScan).toMatchObject({
+      attemptedCount: 2,
+      evidenceCount: 1,
+      exclusions: [
+        { repoFullName: "Dev/fork", reason: "fork" },
+        { repoFullName: "Dev/hello-world", reason: "empty_repository" },
+      ],
+    });
+    expect(fetchHttp).toHaveBeenCalledTimes(13);
+    expect(
+      JSON.stringify({ snapshot, repositories, repositoryScans }),
+    ).not.toMatch(
+      /fixture-oauth|private@example|Dev\/(?:private|internal|unowned)/,
+    );
   });
 
-  it("uses REST activity without credentials", async () => {
-    const fetchHttp = collectorFixture();
-    const collect = createGithubCollector({
-      fetch: fetchHttp,
-      serverToken: "",
-      maxRepositories: 2,
+  it("returns a complete zero snapshot for an empty account without credentials", async () => {
+    const fetchHttp = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...profile, public_repos: 0 }))
+      .mockResolvedValueOnce(Response.json([]));
+    const { snapshot, repositories } = await collector(fetchHttp)(input);
+    expect(repositories).toEqual([]);
+    expect(snapshot.normalizedMetrics).toMatchObject({
+      eligibleRepositoryCount: 0,
+      repositoryListingComplete: true,
+      commitCount: 0,
+      languages: {},
+      issues: [],
     });
-    const output = await collect(input);
-    expect(output.snapshot.normalizedMetrics).toMatchObject({
-      commitCount: 8,
-      contributions: null,
-    });
-    expect(
-      fetchHttp.mock.calls.some(([url]) => String(url).endsWith("/graphql")),
-    ).toBe(false);
     expect(
       new Headers(fetchHttp.mock.calls[0][1]?.headers).has("authorization"),
     ).toBe(false);
   });
 
-  it("returns a valid empty snapshot and rejects malformed upstream data", async () => {
+  it("returns a sanitized 404 for a missing user", async () => {
+    const fetchHttp = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ message: "secret" }, { status: 404 }));
+    await expect(collector(fetchHttp)(input)).rejects.toMatchObject({
+      name: "GithubRequestError",
+      status: 404,
+      message: "GitHub request failed (http_error, HTTP 404)",
+    });
+    expect(fetchHttp).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    () => new Response("<html>upstream failure</html>"),
+    () => Response.json({ ...profile, public_repos: "broken" }),
+    () => Response.json({ ...profile, login: "other" }),
+  ])(
+    "rejects invalid profile payloads before listing repositories",
+    async (response) => {
+      const fetchHttp = vi.fn<typeof fetch>().mockResolvedValueOnce(response());
+      await expect(collector(fetchHttp)(input)).rejects.toMatchObject({
+        reason: "invalid_response",
+      });
+      expect(fetchHttp).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("preserves earlier pages and successful endpoint data on remote and validation failures", async () => {
+    const manifest = fileFixture(
+      "package.json",
+      '{"dependencies":{"react":"^19"}}',
+    );
+    const secondTree = "e".repeat(40);
     const fetchHttp = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(profile))
-      .mockResolvedValueOnce(Response.json([]));
-    const collect = createGithubCollector({
-      fetch: fetchHttp,
-      serverToken: "",
+      .mockResolvedValueOnce(
+        Response.json(
+          [repo, { ...repo, name: ".." }, { ...repo, id: 2, name: "second" }],
+          { headers: listLink(2) },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ broken: true }))
+      .mockResolvedValueOnce(Response.json({ TypeScript: "broken" }))
+      .mockResolvedValueOnce(
+        Response.json([commit], {
+          headers: {
+            link: '<https://api.github.com/repos/Dev/service/commits?page=2>; rel="next"',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ Go: 100 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(Response.json(head))
+      .mockResolvedValueOnce(
+        Response.json({
+          sha: treeSha,
+          truncated: false,
+          tree: [fileFixture("LICENSE", "Project license").entry],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ ...head, commit: { tree: { sha: secondTree } } }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          sha: secondTree,
+          truncated: false,
+          tree: [manifest.entry],
+        }),
+      )
+      .mockResolvedValueOnce(Response.json(manifest.blob));
+    const { snapshot, repositories, repositoryScans } =
+      await collector(fetchHttp)(input);
+    expect(repositories).toMatchObject([
+      {
+        repoFullName: "Dev/service",
+        languages: null,
+        commitCount: 1,
+        commitCountIsLowerBound: true,
+      },
+      { repoFullName: "Dev/second", languages: { Go: 100 }, commitCount: null },
+    ]);
+    expect(snapshot.normalizedMetrics).toMatchObject({
+      repositoryListingComplete: false,
+      languages: { Go: 100 },
+      languagesComplete: false,
+      commitCount: 1,
+      commitCountIsLowerBound: true,
+      issues: [
+        { stage: "repositories", page: 1, reason: "invalid_response" },
+        { stage: "repositories", page: 2, reason: "invalid_response" },
+        {
+          stage: "languages",
+          repoFullName: "Dev/service",
+          reason: "invalid_response",
+        },
+        { stage: "commits", repoFullName: "Dev/second", status: 404 },
+      ],
     });
-    const output = await collect(input);
-    expect(output.repositories).toEqual([]);
-    expect(output.snapshot.normalizedMetrics).toMatchObject({
-      commitCount: 0,
-      languages: {},
-    });
-    fetchHttp.mockResolvedValueOnce(
-      Response.json({ login: "Dev", public_repos: "broken" }),
-    );
-    await expect(collect(input)).rejects.toMatchObject({ name: "ZodError" });
+    expect(repositoryScans).toMatchObject([
+      {
+        evidence: {
+          commitCount: 1,
+          detectedSignals: { commitCountIsLowerBound: true },
+        },
+      },
+      {
+        evidence: null,
+        detectedSignals: {
+          scanStatus: "complete",
+          frontendFrameworks: ["React"],
+          issues: [{ stage: "metadata", reason: "commit_count_unavailable" }],
+        },
+      },
+    ]);
   });
 
-  it("bounds repository pagination even when every page contains excluded repos", async () => {
-    const fetchHttp = vi.fn<typeof fetch>(async (url) =>
-      String(url).endsWith("/users/dev")
-        ? Response.json(profile)
-        : Response.json([{ ...baseRepo, fork: true }], {
-            headers: {
-              link: '<https://api.github.com/users/Dev/repos?page=99>; rel="next"',
+  it.each([
+    { sha: treeSha, truncated: "false", tree: [] },
+    { sha: "d".repeat(40), truncated: false, tree: [] },
+    {
+      sha: treeSha,
+      truncated: false,
+      tree: [fileFixture("../package.json", "{}").entry],
+    },
+  ])(
+    "reports an invalid inventory as unavailable without producing a zero evidence record",
+    async (tree) => {
+      const fetchHttp = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json(profile))
+        .mockResolvedValueOnce(Response.json([repo]))
+        .mockResolvedValueOnce(Response.json({}))
+        .mockResolvedValueOnce(Response.json([commit]))
+        .mockResolvedValueOnce(Response.json(head))
+        .mockResolvedValueOnce(Response.json(tree));
+      const { repositoryScans } = await collector(fetchHttp)(input);
+      expect(repositoryScans).toMatchObject([
+        {
+          evidence: null,
+          qualityScore: null,
+          detectedSignals: {
+            scanStatus: "unavailable",
+            signalAvailability: {
+              readme: "unavailable",
+              unit_tests: "unavailable",
             },
-          }),
+            issues: [{ stage: "tree", reason: "invalid_response" }],
+          },
+        },
+      ]);
+      expect(fetchHttp).toHaveBeenCalledTimes(6);
+    },
+  );
+
+  it("reports malformed blobs without losing other evidence and skips symlinks", async () => {
+    const test = fileFixture(
+      "test/project.test.ts",
+      "expect(project()).toBeDefined();",
     );
-    const output = await createGithubCollector({
-      fetch: fetchHttp,
-      serverToken: "",
-    })(input);
-    expect(fetchHttp).toHaveBeenCalledTimes(4);
-    expect(output.snapshot.normalizedMetrics).toMatchObject({
-      repositoryListingCapped: true,
-      attemptedRepositoryCount: 0,
+    const manifest = fileFixture(
+      "package.json",
+      '{"dependencies":{"next":"^15"}}',
+    );
+    const symlink = {
+      ...fileFixture("Dockerfile", "./elsewhere").entry,
+      mode: "120000",
+    };
+    const fetchHttp = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(profile))
+      .mockResolvedValueOnce(Response.json([repo]))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json([commit]))
+      .mockResolvedValueOnce(Response.json(head))
+      .mockResolvedValueOnce(
+        Response.json({
+          sha: treeSha,
+          truncated: false,
+          tree: [test.entry, manifest.entry, symlink],
+        }),
+      )
+      .mockResolvedValueOnce(Response.json(manifest.blob))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...test.blob,
+          content: Buffer.alloc(test.blob.size, 97).toString("base64"),
+        }),
+      );
+    const { repositoryScans } = await collector(fetchHttp)(input);
+    const [scan] = repositoryScans;
+    expect(RepositoryEvidenceSchema.parse(scan.evidence)).toEqual(
+      scan.evidence,
+    );
+    expect(scan).toMatchObject({
+      qualityScore: 4,
+      detectedSignals: {
+        frontendFrameworks: ["Next.js"],
+        scanStatus: "partial",
+        qualityScoreIsLowerBound: true,
+        signalAvailability: {
+          dockerfile: "missing",
+          unit_tests: "unavailable",
+        },
+        issues: [
+          { stage: "blob", reason: "invalid_response", path: test.entry.path },
+        ],
+      },
     });
+    expect(fetchHttp).toHaveBeenCalledTimes(8);
+  });
+
+  it.each([
+    '<https://elsewhere.example/repos?page=2>; rel="next"',
+    '<https://api.github.com/users/Dev/repos?page=1>; rel="next"',
+  ])("stops on an unsafe or looping pagination link", async (link) => {
+    const fetchHttp = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(profile))
+      .mockResolvedValueOnce(Response.json([], { headers: { link } }));
+    const { snapshot } = await collector(fetchHttp)(input);
+    expect(snapshot.normalizedMetrics).toMatchObject({
+      repositoryListingComplete: false,
+      commitCount: null,
+      languages: null,
+      issues: [{ stage: "repositories", page: 1, reason: "invalid_response" }],
+    });
+    expect(fetchHttp).toHaveBeenCalledTimes(2);
   });
 });
 
-function inputWithoutHandle() {
-  return {
-    candidateProfileId: input.candidateProfileId,
-    collectionRunId: input.collectionRunId,
-  };
-}
-
 describe("GitHub request retry policy", () => {
-  it.each([401, 429])(
-    "falls back from the OAuth token on HTTP %s",
+  it.each([401, 403])(
+    "uses the environment token after OAuth rejection or primary exhaustion (%s)",
     async (status) => {
-      const fetchHttp = vi
-        .fn<typeof fetch>()
-        .mockResolvedValueOnce(
-          Response.json({}, { status, headers: { "retry-after": "30" } }),
-        )
-        .mockResolvedValueOnce(Response.json({ ok: true }));
-      const sleep = vi.fn(async () => {});
-      const client = createGithubClient({
-        userToken: "oauth",
-        serverToken: "server",
-        fetch: fetchHttp,
-        sleep,
-      });
-      expect((await client.request("/users/dev")).data).toEqual({ ok: true });
-      expect(
-        fetchHttp.mock.calls.map(([, init]) =>
-          new Headers(init?.headers).get("authorization"),
-        ),
-      ).toEqual(["Bearer oauth", "Bearer server"]);
-      expect(sleep).not.toHaveBeenCalled();
+      vi.stubEnv("GITHUB_TOKEN", "fixture-server");
+      try {
+        const fetchHttp = vi
+          .fn<typeof fetch>()
+          .mockResolvedValueOnce(
+            Response.json(
+              {},
+              {
+                status,
+                headers: {
+                  "x-ratelimit-remaining": "0",
+                  "x-ratelimit-reset": "1800000000",
+                },
+              },
+            ),
+          )
+          .mockResolvedValueOnce(Response.json({ ok: true }));
+        const client = createGithubClient({
+          userToken: "fixture-oauth",
+          fetch: fetchHttp,
+          now: () => new Date(date),
+        });
+        await expect(client.request("/users/dev")).resolves.toMatchObject({
+          data: { ok: true },
+        });
+        expect(
+          fetchHttp.mock.calls.map(([, init]) =>
+            new Headers(init?.headers).get("authorization"),
+          ),
+        ).toEqual(["Bearer fixture-oauth", "Bearer fixture-server"]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
     },
   );
 
   it.each([
-    [403, { message: "You have exceeded a secondary rate limit" }, {}],
-    [429, { message: "Too many requests" }, { "retry-after": "4" }],
+    [403, { message: "You have exceeded a secondary rate limit" }, {}, 60_000],
+    [429, {}, { "retry-after": "4" }, 4_000],
     [
       403,
       {},
       { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1760000002" },
+      3_000,
     ],
-  ] as const)(
-    "honors the rate response for HTTP %s (%j)",
-    async (status, body, headers) => {
+  ])(
+    "honors primary and secondary rate-limit responses (%s, %j)",
+    async (status, body, headers, delay) => {
       let clock = 1_760_000_000_000;
-      const sleep = vi.fn(async (delay: number) => {
-        clock += delay;
+      const sleep = vi.fn(async (ms: number) => {
+        clock += ms;
       });
       const fetchHttp = vi
         .fn<typeof fetch>()
         .mockResolvedValueOnce(Response.json(body, { status, headers }))
         .mockResolvedValueOnce(Response.json({ ok: true }));
       const client = createGithubClient({
-        serverToken: "server",
+        serverToken: "fixture-server",
         fetch: fetchHttp,
         sleep,
         now: () => new Date(clock),
@@ -477,77 +814,117 @@ describe("GitHub request retry policy", () => {
       await expect(client.request("/users/dev")).resolves.toMatchObject({
         data: { ok: true },
       });
-      const wait = headers["retry-after" as keyof typeof headers]
-        ? 4_000
-        : headers["x-ratelimit-reset" as keyof typeof headers]
-          ? 3_000
-          : 60_000;
-      expect(sleep).toHaveBeenCalledExactlyOnceWith(wait);
+      expect(sleep).toHaveBeenCalledExactlyOnceWith(delay);
     },
   );
 
-  it("applies bounded backoff to a GraphQL rate error and returns the retry time", async () => {
-    let clock = new Date(date).getTime();
-    const sleep = vi.fn(async (delay: number) => {
-      clock += delay;
+  it("uses a shared, bounded secondary cooldown and returns the next retry time", async () => {
+    const start = new Date(date).getTime();
+    let clock = start;
+    const sleep = vi.fn(async (ms: number) => {
+      clock += ms;
     });
     const fetchHttp = vi.fn<typeof fetch>(async () =>
-      Response.json({ errors: [{ type: "RATE_LIMITED" }] }),
+      Response.json({ message: "secondary rate limit" }, { status: 403 }),
     );
     const client = createGithubClient({
-      serverToken: "server",
+      userToken: "fixture-oauth",
+      serverToken: "fixture-server",
       fetch: fetchHttp,
       sleep,
       now: () => new Date(clock),
     });
-    await expect(
-      client.request("/graphql", { query: "{}" }),
-    ).rejects.toMatchObject({
-      status: 429,
-      retryAt: new Date(new Date(date).getTime() + 180_000),
+    await expect(client.request("/users/dev")).rejects.toMatchObject({
+      reason: "rate_limited",
+      retryAt: new Date(start + 180_000),
     });
     expect(sleep).toHaveBeenCalledExactlyOnceWith(60_000);
     expect(fetchHttp).toHaveBeenCalledTimes(2);
+    expect(
+      fetchHttp.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get("authorization"),
+      ),
+    ).toEqual(["Bearer fixture-oauth", "Bearer fixture-oauth"]);
   });
 
-  it("does not retry when Retry-After exceeds the wait budget", async () => {
-    const fetchHttp = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        Response.json({}, { status: 429, headers: { "retry-after": "120" } }),
-      );
-    const sleep = vi.fn(async () => {});
-    const client = createGithubClient({
-      serverToken: "server",
-      fetch: fetchHttp,
-      sleep,
-    });
-    await expect(client.request("/users/dev")).rejects.toBeInstanceOf(
-      GithubRequestError,
+  it("proactively honors exhausted primary limits after successful responses", async () => {
+    const deadline = new Date(date).getTime() + 120_000;
+    const fetchHttp = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      Response.json(profile, {
+        headers: {
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": String(deadline / 1000),
+        },
+      }),
     );
+    const client = createGithubClient({
+      serverToken: "",
+      fetch: fetchHttp,
+      now: () => new Date(date),
+    });
+    await client.request("/users/dev");
+    await expect(client.request("/users/dev/repos")).rejects.toMatchObject({
+      reason: "rate_limited",
+      retryAt: new Date(deadline + 1000),
+    });
     expect(fetchHttp).toHaveBeenCalledTimes(1);
-    expect(sleep).not.toHaveBeenCalled();
   });
 
-  it("retries network and server failures exponentially without retrying ordinary forbidden responses", async () => {
+  it("bounds request timeouts and retries with exponential backoff", async () => {
+    vi.useFakeTimers();
+    try {
+      const sleep = vi.fn(async () => {});
+      const fetchHttp = vi.fn<typeof fetch>(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              "abort",
+              () => reject(new Error("transport details")),
+              { once: true },
+            );
+          }),
+      );
+      const client = createGithubClient({
+        serverToken: "",
+        fetch: fetchHttp,
+        sleep,
+        timeoutMs: 15,
+      });
+      const result = expect(client.request("/users/dev")).rejects.toMatchObject(
+        {
+          reason: "timeout",
+          message: "GitHub request failed (timeout, HTTP 503)",
+        },
+      );
+      await vi.advanceTimersByTimeAsync(45);
+      await result;
+      expect(fetchHttp).toHaveBeenCalledTimes(3);
+      expect(sleep.mock.calls).toEqual([[1000], [2000]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retries network and server errors but does not retry an ordinary forbidden response", async () => {
     const fetchHttp = vi
       .fn<typeof fetch>()
-      .mockRejectedValueOnce(new TypeError("network unavailable"))
+      .mockRejectedValueOnce(new Error("fixture-server"))
       .mockResolvedValueOnce(Response.json({}, { status: 503 }))
       .mockResolvedValueOnce(
         Response.json({ message: "Forbidden" }, { status: 403 }),
       );
     const sleep = vi.fn(async () => {});
     const client = createGithubClient({
-      serverToken: "",
+      serverToken: "fixture-server",
       fetch: fetchHttp,
       sleep,
     });
-    await expect(client.request("/users/dev")).rejects.toMatchObject({
+    const result = client.request("/users/dev");
+    await expect(result).rejects.toBeInstanceOf(GithubRequestError);
+    await expect(result).rejects.toMatchObject({
       status: 403,
-      retryAt: undefined,
+      reason: "http_error",
     });
     expect(sleep.mock.calls).toEqual([[1000], [2000]]);
-    expect(fetchHttp).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,366 +1,333 @@
 import { randomUUID } from "node:crypto";
 import {
   IdSchema,
-  IsoDateTimeSchema,
   PlatformSnapshotSchema,
-  RepositoryEvidenceSchema,
-  type RepositoryEvidence,
+  PLATFORM_METADATA,
 } from "@devrank/contracts";
 import { z } from "zod";
 import {
   createGithubClient,
   GithubRequestError,
   pageFor,
+  type GithubClient,
   type GithubClientOptions,
 } from "./client";
-import { analyzeRepository, githubTreeSchema } from "./repositoryAnalyzer";
+import { scanGithubRepository } from "./repositoryScanner";
+import {
+  githubCommitsSchema,
+  githubHandleSchema,
+  githubLanguagesSchema,
+  githubMetricsSchema,
+  githubProfileSchema,
+  githubRepositoryEvidenceSchema,
+  githubRepositoryPageSchema,
+  githubRepositorySchema,
+  repositoryIdentity,
+  type GithubCollectionIssue,
+  type GithubRepository,
+  type RepositoryExclusion,
+} from "./schemas";
 
-const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const handleSchema = z
-  .string()
-  .trim()
-  .regex(/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i);
-const githubProfileSchema = z.object({
-  login: handleSchema,
-  name: z.string().nullable(),
-  bio: z.string().nullable(),
-  public_repos: count,
-  followers: count,
-  following: count,
-  created_at: IsoDateTimeSchema,
-});
-const githubRepositorySchema = z.object({
-  id: count,
-  name: z
-    .string()
-    .regex(/^[a-z0-9_.-]+$/i)
-    .refine((name) => name !== "." && name !== ".."),
-  owner: z.object({ login: z.string() }),
-  private: z.boolean(),
-  visibility: z.string().optional(),
-  fork: z.boolean(),
-  size: count,
-  description: z.string().nullable(),
-  language: z.string().nullable(),
-  stargazers_count: count,
-  forks_count: count,
-  pushed_at: IsoDateTimeSchema.nullable(),
-  default_branch: z
-    .string()
-    .min(1)
-    .refine((branch) => branch !== "." && branch !== ".."),
-});
-const reposSchema = githubRepositorySchema.array();
-const languagesSchema = z.record(z.string(), count);
-const blobSchema = z.object({
-  encoding: z.literal("base64"),
-  content: z.string(),
-});
-const commitsSchema = z
-  .array(
-    z.object({
-      sha: z.string().regex(/^[a-f0-9]{40}$/i),
-      commit: z.object({
-        author: z.object({ date: IsoDateTimeSchema }).nullable(),
-      }),
-    }),
-  )
-  .max(1);
-
-const contributionLimit = 100;
-const contributionsQuery = `
-  query DevRankContributions($login: String!, $from: DateTime!, $to: DateTime!) {
-    user(login: $login) {
-      login
-      contributionsCollection(from: $from, to: $to) {
-        commitContributionsByRepository(maxRepositories: ${contributionLimit}) {
-          repository { nameWithOwner visibility isFork }
-          contributions { totalCount }
-        }
-      }
-    }
-  }
-`;
-const contributionsSchema = z.object({
-  data: z.object({
-    user: z
-      .object({
-        login: handleSchema,
-        contributionsCollection: z.object({
-          commitContributionsByRepository: z
-            .array(
-              z.object({
-                repository: z.object({
-                  nameWithOwner: z.string(),
-                  visibility: z.string(),
-                  isFork: z.boolean(),
-                }),
-                contributions: z.object({ totalCount: count }),
-              }),
-            )
-            .max(contributionLimit),
-        }),
-      })
-      .nullable(),
-  }),
-});
-
+const scanLimitSchema = z.number().int().nonnegative();
 const inputSchema = z.object({
-  handle: handleSchema,
+  handle: githubHandleSchema,
   candidateProfileId: IdSchema,
   collectionRunId: IdSchema,
   userToken: z.string().optional(),
+  repositoryScanLimit: scanLimitSchema.optional(),
 });
 type GithubCollectorOptions = Omit<GithubClientOptions, "userToken"> & {
-  maxRepositories?: number;
   createId?: () => string;
+  repositoryScanLimit?: number;
 };
 
+function recordIssue(
+  issues: GithubCollectionIssue[],
+  context: Pick<GithubCollectionIssue, "stage" | "page" | "repoFullName">,
+  error: unknown,
+) {
+  const failure =
+    error instanceof z.ZodError
+      ? new GithubRequestError(200, "invalid_response")
+      : error;
+  if (!(failure instanceof GithubRequestError)) throw failure;
+  issues.push({
+    ...context,
+    reason: failure.reason,
+    status: failure.status,
+    ...(failure.retryAt ? { retryAt: failure.retryAt.toISOString() } : {}),
+  });
+}
+
+async function listRepositories(
+  client: GithubClient,
+  handle: string,
+  endpoint: `/${string}`,
+  issues: GithubCollectionIssue[],
+) {
+  const repositories = new Map<number, GithubRepository>();
+  let page = 1;
+  while (true) {
+    try {
+      const result = await client.request(`${endpoint}&page=${page}`);
+      const rows = githubRepositoryPageSchema.parse(result.data);
+      let malformedRow = false;
+      for (const row of rows) {
+        const repo = githubRepositorySchema.safeParse(row).data;
+        if (!repo) {
+          malformedRow = true;
+          continue;
+        }
+        if (
+          !repo.private &&
+          (repo.visibility === undefined || repo.visibility === "public") &&
+          repo.owner.login.toLowerCase() === handle.toLowerCase()
+        ) {
+          repositories.set(repo.id, repo);
+        }
+      }
+      if (malformedRow)
+        recordIssue(
+          issues,
+          { stage: "repositories", page },
+          new GithubRequestError(200, "invalid_response"),
+        );
+      const next = pageFor(result.headers, "next");
+      if (next === undefined) break;
+      if (next !== page + 1)
+        throw new GithubRequestError(200, "invalid_response");
+      page = next;
+    } catch (error) {
+      recordIssue(issues, { stage: "repositories", page }, error);
+      break;
+    }
+  }
+  return [...repositories.values()].sort((left, right) => {
+    const pushedAt = (repo: GithubRepository) =>
+      repo.pushed_at ? Date.parse(repo.pushed_at) : -Infinity;
+    return pushedAt(right) - pushedAt(left) || left.id - right.id;
+  });
+}
+
+async function collectRepository(
+  client: GithubClient,
+  repo: GithubRepository,
+  handle: string,
+  issues: GithubCollectionIssue[],
+) {
+  const identity = repositoryIdentity(repo);
+  const { repoFullName } = identity;
+  const path = `/repos/${repoFullName}` as const;
+  let languages: z.infer<typeof githubLanguagesSchema> | null = null;
+  try {
+    languages = githubLanguagesSchema.parse(
+      (await client.request(`${path}/languages`)).data,
+    );
+  } catch (error) {
+    recordIssue(issues, { stage: "languages", repoFullName }, error);
+  }
+
+  let commitCount: number | null = null;
+  let commitCountIsLowerBound = false;
+  let latestCommit: z.infer<typeof githubCommitsSchema>[number] | undefined;
+  const commitQuery = new URLSearchParams({
+    sha: repo.default_branch,
+    author: handle,
+    per_page: "1",
+  });
+  try {
+    const result = await client.request(`${path}/commits?${commitQuery}`);
+    const [commit] = githubCommitsSchema.parse(result.data);
+    const last = pageFor(result.headers, "last");
+    const next = pageFor(result.headers, "next");
+    if (
+      (!commit && (last || next)) ||
+      (next !== undefined && next !== 2) ||
+      (last !== undefined && last < (next ?? 1))
+    )
+      throw new GithubRequestError(200, "invalid_response");
+
+    // With one result per page, the last page number is the total count.
+    commitCount = commit ? (last ?? 1) : 0;
+    commitCountIsLowerBound = last === undefined && next !== undefined;
+    latestCommit = commit;
+  } catch (error) {
+    if (
+      error instanceof GithubRequestError &&
+      error.status === 409 &&
+      repo.size === 0
+    ) {
+      commitCount = 0;
+    } else {
+      recordIssue(issues, { stage: "commits", repoFullName }, error);
+    }
+  }
+
+  return githubRepositoryEvidenceSchema.parse({
+    ...identity,
+    description: repo.description,
+    primaryLanguage: repo.language,
+    stars: repo.stargazers_count,
+    forks: repo.forks_count,
+    lastPushedAt: repo.pushed_at,
+    defaultBranch: repo.default_branch,
+    languages,
+    commitCount,
+    commitCountIsLowerBound,
+    lastCommitAt: latestCommit?.commit.author?.date ?? null,
+    latestCommitSha: latestCommit?.sha ?? null,
+  });
+}
+
 export function createGithubCollector(options: GithubCollectorOptions = {}) {
-  const repositoryLimit = z
-    .number()
-    .int()
-    .min(1)
-    .max(25)
-    .parse(options.maxRepositories ?? 10);
   const now = options.now ?? (() => new Date());
   const createId = options.createId ?? randomUUID;
+  const defaultScanLimit = scanLimitSchema.parse(
+    options.repositoryScanLimit ?? 10,
+  );
 
   return async function collectGithub(rawInput: z.input<typeof inputSchema>) {
-    const input = inputSchema.parse(rawInput);
-    const client = createGithubClient({
-      ...options,
-      userToken: input.userToken,
-    });
-    const profile = githubProfileSchema.parse(
-      (await client.request(`/users/${input.handle}`)).data,
+    const {
+      handle,
+      userToken,
+      candidateProfileId,
+      collectionRunId,
+      repositoryScanLimit = defaultScanLimit,
+    } = inputSchema.parse(rawInput);
+    const client = createGithubClient({ ...options, userToken });
+    const profilePath = `/users/${handle}` as const;
+    const response = await client.request(profilePath);
+    const profile = githubProfileSchema.safeParse(response.data).data;
+    if (profile?.login.toLowerCase() !== handle.toLowerCase())
+      throw new GithubRequestError(200, "invalid_response");
+
+    const issues: GithubCollectionIssue[] = [];
+    const repositoryPath =
+      `/users/${profile.login}/repos?type=owner&sort=pushed&direction=desc&per_page=100` as const;
+    const listed = await listRepositories(
+      client,
+      profile.login,
+      repositoryPath,
+      issues,
     );
-    if (profile.login.toLowerCase() !== input.handle.toLowerCase())
-      throw new Error("GitHub returned a different user profile");
-
-    const maxRepositories = client.authenticated
-      ? repositoryLimit
-      : Math.min(repositoryLimit, 3);
-    const repos: z.infer<typeof githubRepositorySchema>[] = [];
-    const repoIds = new Set<number>();
-    let repositoryListingCapped = false;
-    for (let page = 1; page <= 3; page++) {
-      const result = await client.request(
-        `/users/${profile.login}/repos?type=owner&sort=pushed&direction=desc&per_page=100&page=${page}`,
-      );
-      const publicRepos = reposSchema
-        .parse(result.data)
-        .filter(
-          (repo) =>
-            !repo.private &&
-            (repo.visibility === undefined || repo.visibility === "public") &&
-            !repo.fork &&
-            repo.size > 0 &&
-            repo.owner.login.toLowerCase() === profile.login.toLowerCase(),
-        );
-      for (const repo of publicRepos) {
-        if (repoIds.has(repo.id)) continue;
-        repoIds.add(repo.id);
-        repos.push(repo);
-      }
-      const hasNext = pageFor(result.headers, "next") !== undefined;
-      repositoryListingCapped =
-        repos.length > maxRepositories ||
-        (hasNext && (page === 3 || repos.length >= maxRepositories));
-      if (!hasNext || repos.length >= maxRepositories) break;
-    }
-
-    const collection = {
-      candidateProfileId: input.candidateProfileId,
-      collectionRunId: input.collectionRunId,
-    };
-    const evidence: RepositoryEvidence[] = [];
-    const repositoryMetrics: {
-      repoFullName: string;
-      languages: Record<string, number>;
-      commitCount: number;
-      commitCountIsLowerBound: boolean;
-      lastCommitAt: string | null;
-    }[] = [];
-    const treeIds = new Set<string>();
-    const attemptedRepos = repos.slice(0, maxRepositories);
-    for (const repo of attemptedRepos) {
-      const repoFullName = `${profile.login}/${repo.name}`;
-      const path =
-        `/repos/${profile.login}/${encodeURIComponent(repo.name)}` as const;
-      try {
-        const tree = githubTreeSchema.parse(
-          (
-            await client.request(
-              `${path}/git/trees/${encodeURIComponent(repo.default_branch)}?recursive=1`,
-            )
-          ).data,
-        );
-        const analysis = await analyzeRepository(
-          repo.name,
-          tree,
-          async (sha) => {
-            try {
-              const { data } = await client.request(`${path}/git/blobs/${sha}`);
-              const blob = blobSchema.parse(data);
-              return Buffer.from(blob.content, "base64").toString("utf8");
-            } catch (error) {
-              if (error instanceof GithubRequestError && error.status === 404)
-                return null;
-              throw error;
-            }
-          },
-        );
-        if (!analysis) continue;
-
-        const languages = languagesSchema.parse(
-          (await client.request(`${path}/languages`)).data,
-        );
-        const commitQuery = new URLSearchParams({
-          sha: repo.default_branch,
-          author: profile.login,
-          per_page: "1",
-        });
-        const commits = await client.request(`${path}/commits?${commitQuery}`);
-        const [latestCommit] = commitsSchema.parse(commits.data);
-        const last = pageFor(commits.headers, "last");
-        const next = pageFor(commits.headers, "next");
-        const commitCount = latestCommit ? (last ?? next ?? 1) : 0;
-        const isDuplicate = treeIds.has(tree.sha);
-        const row = RepositoryEvidenceSchema.parse({
-          ...collection,
-          id: createId(),
-          repoFullName,
-          repoUrl: `https://github.com/${repoFullName}`,
-          description: repo.description,
-          primaryLanguage: repo.language,
-          stars: repo.stargazers_count,
-          forks: repo.forks_count,
-          isFork: repo.fork,
-          commitCount,
-          lastPushedAt: repo.pushed_at,
-          ...analysis,
-          isDuplicate,
-          createdAt: now().toISOString(),
-        });
-        evidence.push(row);
-        treeIds.add(tree.sha);
-        if (!isDuplicate) {
-          repositoryMetrics.push({
-            repoFullName,
-            languages,
-            commitCount,
-            commitCountIsLowerBound: last === undefined && next !== undefined,
-            lastCommitAt: latestCommit?.commit.author?.date ?? null,
-          });
-        }
-      } catch (error) {
-        // Repositories can be removed or emptied between listing and inspection.
-        if (!(
-          error instanceof GithubRequestError &&
-          (error.status === 404 || error.status === 409)
-        ))
-          throw error;
+    const repositoryListingComplete = issues.length === 0;
+    const candidates = listed.filter((repo) => !repo.fork);
+    const repos = candidates.slice(0, repositoryScanLimit);
+    const exclusions: RepositoryExclusion[] = [];
+    for (const [reason, excluded] of [
+      ["fork", listed.filter((repo) => repo.fork)],
+      ["scan_cap", candidates.slice(repositoryScanLimit)],
+    ] as const) {
+      for (const repo of excluded) {
+        const { repoUrl, ...identity } = repositoryIdentity(repo);
+        exclusions.push({ ...identity, reason, provenance: { repoUrl } });
       }
     }
-
-    const end = now();
-    const from = new Date(end.getTime() - 90 * 86_400_000).toISOString();
-    const to = end.toISOString();
-    let contributions: { repoFullName: string; commitCount: number }[] | null =
-      null;
-    let contributionsCapped = false;
-    if (client.authenticated && repositoryMetrics.length) {
-      try {
-        const { data } = await client.request("/graphql", {
-          query: contributionsQuery,
-          variables: { login: profile.login, from, to },
-        });
-        const user = contributionsSchema.parse(data).data.user;
-        if (!user || user.login.toLowerCase() !== profile.login.toLowerCase()) {
-          throw new Error("GitHub returned a different contribution profile");
-        }
-        const allowed = new Map(
-          repositoryMetrics.map(({ repoFullName }) => [
-            repoFullName.toLowerCase(),
-            repoFullName,
-          ]),
-        );
-        const matched = new Map<string, number>();
-        const rows =
-          user.contributionsCollection.commitContributionsByRepository;
-        contributionsCapped = rows.length >= contributionLimit;
-        for (const { repository, contributions } of rows) {
-          const name = allowed.get(repository.nameWithOwner.toLowerCase());
-          if (name && repository.visibility === "PUBLIC" && !repository.isFork)
-            matched.set(name, contributions.totalCount);
-        }
-        contributions = [...matched].map(([repoFullName, commitCount]) => ({
-          repoFullName,
-          commitCount,
-        }));
-      } catch (error) {
-        // When GraphQL access is unavailable, REST commit counts and dates still describe activity.
-        if (!(
-          error instanceof GithubRequestError &&
-          [401, 403].includes(error.status) &&
-          !error.retryAt
-        ))
-          throw error;
-      }
-    }
-
+    const repositories = [];
     const languages = new Map<string, number>();
-    for (const repo of repositoryMetrics) {
-      for (const [language, bytes] of Object.entries(repo.languages)) {
-        languages.set(language, (languages.get(language) ?? 0) + bytes);
+    const activityComplete =
+      repositoryListingComplete && repos.length === candidates.length;
+    let languagesComplete = activityComplete;
+    let hasLanguageData = false;
+    let commitCount: number | null = null;
+    let commitsComplete = activityComplete;
+
+    // Keep enrichment requests sequential to reduce secondary rate limiting.
+    for (const repo of repos) {
+      const evidence = await collectRepository(
+        client,
+        repo,
+        profile.login,
+        issues,
+      );
+      repositories.push(evidence);
+      if (evidence.languages === null) {
+        languagesComplete = false;
+      } else {
+        hasLanguageData = true;
+        for (const [name, bytes] of Object.entries(evidence.languages))
+          languages.set(name, (languages.get(name) ?? 0) + bytes);
       }
+      if (evidence.commitCount !== null)
+        commitCount = (commitCount ?? 0) + evidence.commitCount;
+      if (evidence.commitCount === null || evidence.commitCountIsLowerBound)
+        commitsComplete = false;
     }
+
+    const repositoryScans = [];
+    const acceptedTrees = new Map<string, string>();
+    for (const [index, repo] of repos.entries()) {
+      const { scan, exclusion } = await scanGithubRepository(
+        client,
+        repo,
+        repositories[index],
+        {
+          candidateProfileId,
+          collectionRunId,
+          now,
+        },
+        acceptedTrees,
+      );
+      if (exclusion) {
+        exclusions.push(exclusion);
+        continue;
+      }
+      repositoryScans.push(scan);
+      if (scan.evidence && scan.deduplicationKey)
+        acceptedTrees.set(scan.deduplicationKey, scan.repoFullName);
+    }
+
+    const normalizedMetrics = githubMetricsSchema.parse({
+      handle: profile.login,
+      profileUrl: PLATFORM_METADATA.github.buildProfileUrl(profile.login),
+      profileCreatedAt: profile.created_at,
+      followers: profile.followers,
+      following: profile.following,
+      publicRepositoryCount: profile.public_repos,
+      eligibleRepositoryCount: candidates.length,
+      repositoryListingComplete,
+      languages:
+        languagesComplete || hasLanguageData
+          ? Object.fromEntries(languages)
+          : null,
+      languagesComplete,
+      commitCount: commitsComplete ? (commitCount ?? 0) : commitCount,
+      commitCountIsLowerBound: commitCount !== null && !commitsComplete,
+      repositories,
+      repositoryScan: {
+        limit: repositoryScanLimit,
+        attemptedCount: repos.length,
+        evidenceCount: acceptedTrees.size,
+        exclusions,
+      },
+      issues,
+      provenance: {
+        source: "github_rest",
+        profileEndpoint: `https://api.github.com${profilePath}`,
+        repositoriesEndpoint: `https://api.github.com${repositoryPath}`,
+        commitScope:
+          "candidate-authored commits reachable from each default branch",
+      },
+    });
+    const fetchedAt = now().toISOString();
     const snapshot = PlatformSnapshotSchema.parse({
-      ...collection,
       id: createId(),
+      candidateProfileId,
+      collectionRunId,
       platform: "github",
       collectionMethod: "auto_fetched",
-      rawPayload: {
-        profile,
-        repositories: attemptedRepos.map((repo) => ({
-          id: repo.id,
-          name: repo.name,
-          size: repo.size,
-          defaultBranch: repo.default_branch,
-        })),
-      },
-      normalizedMetrics: {
-        handle: profile.login,
-        profileCreatedAt: profile.created_at,
-        followers: profile.followers,
-        following: profile.following,
-        publicRepositoryCount: profile.public_repos,
-        attemptedRepositoryCount: attemptedRepos.length,
-        analyzedRepositoryCount: evidence.length,
-        uniqueRepositoryCount: repositoryMetrics.length,
-        repositoryListingCapped,
-        languages: Object.fromEntries(languages),
-        repositories: repositoryMetrics,
-        commitCount: repositoryMetrics.reduce(
-          (total, repo) => total + repo.commitCount,
-          0,
-        ),
-        contributions:
-          contributions === null
-            ? null
-            : {
-                from,
-                to,
-                repositories: contributions,
-                capped: contributionsCapped,
-              },
-      },
+      rawPayload: { profile, repositories: repos },
+      normalizedMetrics,
       trustWeight: 1,
-      fetchedAt: to,
-      createdAt: to,
+      fetchedAt,
+      createdAt: fetchedAt,
     });
-    return { snapshot, repositories: evidence };
+    return {
+      snapshot,
+      repositories: normalizedMetrics.repositories,
+      repositoryScans,
+      repositoryScan: normalizedMetrics.repositoryScan,
+    };
   };
 }
 

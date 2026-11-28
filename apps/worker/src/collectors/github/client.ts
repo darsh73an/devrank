@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { readJson, requestTimeoutSchema, retryAfterTime, sleep } from "../http";
 
 const api = "https://api.github.com";
-const maxResponseBytes = 8 * 1024 * 1024;
+const maxWaitMs = 60_000;
+const maxRetries = 2;
+const rateMessageSchema = z.object({ message: z.string() });
 
 export type GithubClientOptions = {
   userToken?: string;
@@ -9,76 +12,40 @@ export type GithubClientOptions = {
   fetch?: typeof fetch;
   now?: () => Date;
   sleep?: (delayMs: number) => Promise<void>;
+  timeoutMs?: number;
 };
+
+export type GithubFailureReason =
+  | "http_error"
+  | "rate_limited"
+  | "timeout"
+  | "network_error"
+  | "invalid_response";
 
 export class GithubRequestError extends Error {
   constructor(
     public readonly status: number,
+    public readonly reason: GithubFailureReason = "http_error",
     public readonly retryAt?: Date,
   ) {
-    super(
-      retryAt
-        ? "GitHub rate limit reached"
-        : `GitHub request failed (${status})`,
-    );
+    super(`GitHub request failed (${reason}, HTTP ${status})`);
+    this.name = "GithubRequestError";
   }
 }
 
-const rateMessage = z.object({ message: z.string() }).safeParse;
-const graphqlErrors = z.object({
-  errors: z.array(
-    z.object({ type: z.string().optional(), message: z.string().optional() }),
-  ),
-});
-
-async function readJson(response: Response) {
-  if (!response.body) return null;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let content = "";
-  let bytes = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > maxResponseBytes)
-        throw new Error("GitHub response exceeded size limit");
-      content += decoder.decode(value, { stream: true });
-    }
-  } finally {
-    await reader.cancel();
-  }
-  content += decoder.decode();
-  try {
-    return JSON.parse(content) as unknown;
-  } catch {
-    if (response.ok) throw new Error("GitHub returned malformed JSON");
-    return null;
-  }
-}
-
-function retryTime(headers: Headers, now: number, previousLimits: number) {
-  const retryAfter = headers.get("retry-after");
-  if (retryAfter) {
-    const date = /^\d+$/.test(retryAfter)
-      ? now + Number(retryAfter) * 1000
-      : Date.parse(retryAfter);
-    if (Number.isFinite(date) && date >= now) return Math.max(now + 1000, date);
-  }
-  if (headers.get("x-ratelimit-remaining") === "0") {
-    const reset = Number(headers.get("x-ratelimit-reset")) * 1000;
-    if (Number.isFinite(reset) && reset > now) return reset + 1000;
-  }
-  return now + 60_000 * 2 ** previousLimits;
+function primaryReset(headers: Headers): number {
+  if (headers.get("x-ratelimit-remaining") !== "0") return 0;
+  const reset = Number(headers.get("x-ratelimit-reset")) * 1000;
+  return Number.isFinite(new Date(reset + 1000).getTime()) && reset > 0
+    ? reset + 1000
+    : 0;
 }
 
 export function createGithubClient(options: GithubClientOptions = {}) {
   const fetchHttp = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());
-  const sleep =
-    options.sleep ??
-    ((delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs)));
+  const wait = options.sleep ?? sleep;
+  const timeoutMs = requestTimeoutSchema.parse(options.timeoutMs ?? 10_000);
   const tokens = [
     ...new Set(
       [
@@ -91,116 +58,141 @@ export function createGithubClient(options: GithubClientOptions = {}) {
     token,
     blockedUntil: 0,
     rejected: false,
-    consecutiveLimits: 0,
   }));
+  let secondaryBlockedUntil = 0;
+  let consecutiveSecondaryLimits = 0;
 
   async function attempt(
-    path: string,
-    token: string | undefined,
-    body: object | undefined,
-    previousLimits: number,
+    path: `/${string}`,
+    credential: (typeof credentials)[number],
   ) {
-    let response: Response;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      response = await fetchHttp(`${api}${path}`, {
-        method: body ? "POST" : "GET",
+      const response = await fetchHttp(`${api}${path}`, {
         headers: {
           accept: "application/vnd.github+json",
           "x-github-api-version": "2022-11-28",
-          ...(body ? { "content-type": "application/json" } : {}),
-          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(credential.token
+            ? { authorization: `Bearer ${credential.token}` }
+            : {}),
         },
-        body: body ? JSON.stringify(body) : undefined,
         redirect: "error",
-        signal: AbortSignal.timeout(10_000),
+        signal: controller.signal,
       });
-    } catch {
-      throw new GithubRequestError(503);
-    }
-    if (response.status >= 500) {
-      await response.body?.cancel();
-      throw new GithubRequestError(response.status);
-    }
-    let data: unknown;
-    try {
-      data = await readJson(response);
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        ["AbortError", "TimeoutError", "TypeError"].includes(error.name)
-      ) {
-        throw new GithubRequestError(503);
+      const invalidResponse = () =>
+        new GithubRequestError(response.status, "invalid_response");
+      const reset = primaryReset(response.headers);
+      const currentTime = now().getTime();
+      if (reset > currentTime) credential.blockedUntil = reset;
+
+      if (!response.ok) {
+        // A secondary limit can apply across credentials.
+        if (response.status === 403 || response.status === 429) {
+          const retryAt = retryAfterTime(response.headers, currentTime);
+          const primary = response.headers.get("x-ratelimit-remaining") === "0";
+          let secondary = response.status === 429 && !primary;
+          if (response.status === 403 && !primary && !retryAt) {
+            const payload = await readJson(response, invalidResponse).catch(
+              (error: unknown) => {
+                if (error instanceof GithubRequestError) return null;
+                throw error;
+              },
+            );
+            const message = rateMessageSchema.safeParse(payload).data?.message;
+            secondary = /rate limit|abuse detection/i.test(message ?? "");
+          }
+          if (secondary || retryAt) {
+            secondaryBlockedUntil = Math.max(
+              retryAt ||
+                currentTime +
+                  60_000 * 2 ** Math.min(consecutiveSecondaryLimits, 5),
+              reset,
+            );
+            consecutiveSecondaryLimits++;
+            throw new GithubRequestError(
+              response.status,
+              "rate_limited",
+              new Date(secondaryBlockedUntil),
+            );
+          }
+          if (primary) {
+            credential.blockedUntil =
+              reset > currentTime ? reset : currentTime + maxWaitMs;
+            throw new GithubRequestError(
+              response.status,
+              "rate_limited",
+              new Date(credential.blockedUntil),
+            );
+          }
+        }
+        throw new GithubRequestError(response.status);
       }
-      throw error;
+      const data = await readJson(response, invalidResponse);
+      consecutiveSecondaryLimits = 0;
+      return { data, headers: response.headers };
+    } catch (error) {
+      if (controller.signal.aborted)
+        throw new GithubRequestError(503, "timeout");
+      if (error instanceof GithubRequestError) throw error;
+      throw new GithubRequestError(503, "network_error");
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
     }
-    const message = rateMessage(data).data?.message;
-    const graph = body ? graphqlErrors.safeParse(data).data : undefined;
-    if (
-      response.status === 429 ||
-      (response.status === 403 &&
-        (response.headers.has("retry-after") ||
-          response.headers.get("x-ratelimit-remaining") === "0" ||
-          /rate limit|abuse detection/i.test(message ?? ""))) ||
-      graph?.errors.some(
-        ({ type, message }) =>
-          type === "RATE_LIMITED" || /rate limit/i.test(message ?? ""),
-      )
-    ) {
-      throw new GithubRequestError(
-        response.status === 403 ? 403 : 429,
-        new Date(retryTime(response.headers, now().getTime(), previousLimits)),
-      );
-    }
-    if (!response.ok) throw new GithubRequestError(response.status);
-    if (graph?.errors.length) throw new GithubRequestError(422);
-    return { data, headers: response.headers };
   }
 
   return {
-    authenticated: tokens.length > 0,
-    async request(path: `/${string}`, body?: object) {
+    async request(path: `/${string}`) {
       let retries = 0;
+      let remainingWait = maxWaitMs;
+      let limitError: GithubRequestError | undefined;
       while (true) {
         const currentTime = now().getTime();
-        const ready = credentials.find(
-          ({ token, blockedUntil, rejected }) =>
-            !rejected && blockedUntil <= currentTime && (!body || token),
+        const available = credentials.filter(({ rejected }) => !rejected);
+        if (!available.length) throw new GithubRequestError(401);
+        const ready = available.find(
+          ({ blockedUntil }) =>
+            Math.max(blockedUntil, secondaryBlockedUntil) <= currentTime,
         );
         if (!ready) {
-          const next = Math.min(
-            ...credentials
-              .filter(({ rejected, token }) => !rejected && (!body || token))
-              .map(({ blockedUntil }) => blockedUntil),
+          const next = Math.max(
+            secondaryBlockedUntil,
+            Math.min(...available.map(({ blockedUntil }) => blockedUntil)),
           );
-          if (!Number.isFinite(next)) throw new GithubRequestError(401);
-          const delayMs = Math.max(next - now().getTime(), 0);
-          if (retries >= 2 || delayMs > 60_000)
-            throw new GithubRequestError(429, new Date(next));
+          const delay = next - currentTime;
+          if (retries >= maxRetries || delay > remainingWait)
+            throw limitError?.retryAt?.getTime() === next
+              ? limitError
+              : new GithubRequestError(429, "rate_limited", new Date(next));
           retries++;
-          await sleep(delayMs);
+          remainingWait -= delay;
+          await wait(delay);
           continue;
         }
         try {
-          const result = await attempt(
-            path,
-            ready.token,
-            body,
-            ready.consecutiveLimits,
-          );
-          ready.consecutiveLimits = 0;
-          return result;
+          return await attempt(path, ready);
         } catch (error) {
           if (!(error instanceof GithubRequestError)) throw error;
-          if (error.retryAt || (error.status === 401 && ready.token)) {
-            if (error.retryAt) {
-              ready.blockedUntil = error.retryAt.getTime();
-              ready.consecutiveLimits++;
-            } else ready.rejected = true;
+          if (error.retryAt) {
+            limitError = error;
             continue;
           }
-          if (error.status < 500 || retries >= 2) throw error;
-          await sleep(1_000 * 2 ** retries);
+          if (error.status === 401 && ready.token) {
+            ready.rejected = true;
+            continue;
+          }
+          const delay = 1_000 * 2 ** retries;
+          if (
+            error.reason === "invalid_response" ||
+            error.status < 500 ||
+            retries >= maxRetries ||
+            delay > remainingWait
+          )
+            throw error;
           retries++;
+          remainingWait -= delay;
+          await wait(delay);
         }
       }
     },
@@ -209,15 +201,26 @@ export function createGithubClient(options: GithubClientOptions = {}) {
 
 export type GithubClient = ReturnType<typeof createGithubClient>;
 
+// Read only the page number. Requests always use the original endpoint and filters.
 export function pageFor(headers: Headers, relation: "next" | "last") {
   for (const part of headers.get("link")?.split(",") ?? []) {
     const match = part.match(/^\s*<([^>]+)>;\s*rel="([^"]+)"/);
     if (match?.[2] !== relation) continue;
+    let url: URL;
     try {
-      const page = Number(new URL(match[1]).searchParams.get("page"));
-      if (Number.isSafeInteger(page) && page > 0) return page;
+      url = new URL(match[1]);
     } catch {
-      return undefined;
+      throw new GithubRequestError(200, "invalid_response");
     }
+    const page = Number(url.searchParams.get("page"));
+    if (
+      url.origin !== api ||
+      url.username ||
+      url.password ||
+      !Number.isSafeInteger(page) ||
+      page < 1
+    )
+      throw new GithubRequestError(200, "invalid_response");
+    return page;
   }
 }

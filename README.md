@@ -4,23 +4,24 @@
 
 DevRank is an AI-powered developer evaluation and recruitment platform that helps recruiters assess developers using their coding profiles, GitHub activity, and repository evidence.
 
-Candidates select their target developer role and connect their coding and development profiles. DevRank collects technical signals asynchronously via background workers, evaluates them using a deterministic, database-driven scoring engine across four developer roles, and uses AI to generate grounded feedback, identify skill gaps, and recommend improvements.
+DevRank is designed to collect technical signals asynchronously, evaluate candidates with deterministic, database-driven rules across four developer roles, and generate grounded AI feedback on strengths, skill gaps, and next steps. The recruiter workflow covers role-specific job postings, candidate discovery, comparison, decisions, and interview stages.
 
-Recruiters can create role-specific job postings, discover opted-in candidates, compare candidates side by side, inspect verified evidence, and track recruitment decisions and interview stages.
+## Implementation Status
+
+Through Day 12, DevRank has Clerk-backed authentication and role onboarding APIs, candidate profile and platform linking APIs, manual stats entry, supported ownership checks, backend consent controls, and GitHub, Codeforces, and LeetCode collectors. Candidates can already save deployment URLs through the profile API. The complete onboarding UI, optional resume upload, deployment verification, collection pipeline, scoring, AI feedback, and recruiter workflows are scheduled in the [30-day roadmap](PLAN.md). See [execution progress](PROGRESS.md) for shipped milestones and verification results.
 
 ## ✨ Key Features
 
 ### 👨‍💻 Candidate Features
-- **4-Role Evaluation:** Select from `SDE`, `Frontend`, `Backend`, or `Full Stack` and get evaluated against role-specific database-driven rules.
+- **4-Role Evaluation:** Candidates can select `SDE`, `Frontend`, `Backend`, or `Full Stack` through the profile API. Role-specific evaluation is planned.
 - **Seven-Platform Integration & Verified Ownership:** Connect GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks, and CodeChef profiles; collection can be automatic, manual, or hybrid, with **GitHub OAuth auto-verification** (via Clerk), **GitHub profile/README cross-link verification**, and bio-token ownership challenges.
-- **Asynchronous Data Collection:** Dedicated Redis + BullMQ background workers collect coding statistics, repository metadata, and technical project signals with per-candidate locks, collection cooldowns, authenticated rate-limit backoff, fork/toy-repo filtering, and CI/test/Docker engineering-depth signals.
-- **Resilient Manual Fallback:** Schema-guarded external fetchers automatically trigger structured manual entry when an endpoint (such as LeetCode GraphQL) is unavailable or rate-limited.
-- **Developer Score & Insufficient Data Protection:** Receive a deterministic role-specific score (plus run-over-run score diffs), with optional weight redistribution and an `Insufficient Data` status when core platform data is missing so unlinked accounts are not unfairly penalized.
-- **Data Trust Score:** Separate metric showing the proportion of evidence obtained from external APIs and verified accounts versus self-reported manual entry.
-- **Prompt-Injection-Safe, Cached AI Feedback:** Receive evidence-grounded strengths, skill gaps, repository insights, and actionable next steps—stripping raw READMEs before LLM prompts and caching responses by evidence hash with a deterministic fallback.
-- **Granular Privacy, Visibility & Shareable Scorecards:** Independently manage data collection consent, recruiter discovery opt-in (with immediate hide/purge on revocation), recruiter outreach, contact info sharing, and **revocable shareable scorecard links**.
+- **Asynchronous Data Collection (planned):** Redis and BullMQ workers will orchestrate coding evidence collection and repository analysis with per-candidate locks, cooldowns, rate-limit backoff, fork and toy-repo filtering, and CI, testing, and Docker signals.
+- **Manual Fallback:** The manual stats API accepts structured entries. The LeetCode collector flags when manual entry is required, and the planned UI will use that flag to prompt candidates.
+- **Developer Score & Insufficient Data Protection (planned):** Receive a deterministic role-specific score and run-over-run score diffs. Optional weight redistribution and `Insufficient Data` protect candidates when platform evidence is missing.
+- **Data Trust Score (planned):** A separate metric will show the proportion of evidence obtained from external APIs and verified accounts versus self-reported manual entry.
+- **Privacy & Scorecard Sharing:** The backend supports independent permissions for data collection, recruiter discovery, outreach, and contact sharing. Revocable scorecard links and resume sharing controls are planned.
 
-### 🏢 Recruiter Features
+### 🏢 Recruiter Features (planned)
 - **Job Postings & Pipeline Stages:** Create open role postings, associate candidates, and track interview stages (`shortlisted`, `screening`, `interview`, `offer`, `hired`, `rejected`).
 - **Candidate Discovery, Blind-Review Mode & Filtering:** Explore opted-in candidates filtered by target role, developer score, data trust score, readiness, and verification status, with an optional **blind-review mode** that masks identifying details and surfaces explainable skill-overlap cards.
 - **Assessment Reports & Evidence Audit:** Inspect detailed candidate score breakdowns, repository signals, and skill gaps.
@@ -28,26 +29,28 @@ Recruiters can create role-specific job postings, discover opted-in candidates, 
 - **Recruitment Decisions & Outcome Calibration:** Record `accept`, `reject`, or `interview` decisions with recruiter notes, audit history, and immutable score snapshots for outcome analysis.
 - **CSV Export:** Export filtered candidate shortlists and job pipeline entries for offline review.
 
-### 🤖 AI-Powered Capabilities
+### 🤖 AI-Powered Capabilities (planned)
 - Generate personalized candidate feedback and improvement steps using sanitized, evidence-only inputs (raw README text is stripped before LLM prompts) and evidence-hash caching with deterministic fallback.
 - Summarize repository architecture, testing, CI, and Docker maintainability signals inside strict prompt-injection delimiters.
 - Summarize candidate comparisons for recruiters.
 
 **Important:** AI never assigns or modifies Developer Scores. Numerical scores are calculated strictly by the deterministic scoring engine, and AI explains stored assessment evidence.
 
-## 🔄 How DevRank Works
+## 🔄 Candidate Journey (planned end to end)
 
-1. **Candidate Registration:** Candidates sign up via Clerk (with GitHub OAuth auto-verification and webhook user sync) and grant data collection consent.
-2. **Select a Developer Role:** Candidates choose one of the 4 supported target roles (`SDE`, `Frontend`, `Backend`, or `Full Stack`).
-3. **Connect Developer Profiles:** Candidates link GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef profiles. Ownership is confirmed via Clerk GitHub OAuth, verified GitHub profile/README cross-links, or temporary bio-token challenges.
-4. **Collect & Analyze Technical Evidence:** Background workers (with per-candidate locks, cooldowns, and rate-limit backoff) fetch external stats, filter forks and toy repos, score CI/test/Docker depth signals, and verify deployment URLs with DNS-level SSRF protection.
-5. **Deterministic Role-Based Evaluation:** The database-driven scoring engine computes Developer Score, Data Trust Score, run-over-run score diffs, Readiness (`Ready`, `Trainable`, `Needs Growth`, or `Insufficient Data`), and Skill Gaps.
-6. **Prompt-Safe, Cached AI Feedback & Shareable Scorecards:** OpenAI generates structured, evidence-grounded feedback from sanitized signals (raw READMEs stripped), cached by evidence hash with a deterministic fallback; candidates can publish or revoke shareable scorecard links.
-7. **Recruiter Workflow:** Recruiters post roles, discover opted-in candidates (with optional blind-review mode and explainable skill-overlap cards), compare shortlists, advance interview stages, export CSVs, and log hiring outcomes.
+Login → Role selection → Profile setup → Coding platform linking → Ownership verification → Optional resume upload → Optional live project links → Consent → Evaluation → Scorecard → AI feedback → Recruiter discovery.
+
+Candidates sign in with Clerk, choose a target developer role, and verify ownership of linked accounts where supported. They can skip the resume and live project link steps. Evaluation requires data collection consent. Candidates can review the scorecard and AI feedback independently of their choice to opt in to recruiter discovery.
+
+### Optional PDF Resume (planned)
+
+Day 23 covers secure PDF upload and deletion. Day 27 adds the optional upload step to onboarding. Resumes will be private by default. Recruiter access will require explicit resume-sharing permission, separate from recruiter discovery and data collection consent. Candidates can revoke sharing at any time.
+
+The resume provides supplementary professional context only. It has no direct impact on numerical scores, and skipping the upload carries no penalty.
 
 ## 🎯 Supported Developer Roles & Weights
 
-All 4 roles are active and driven by versioned `ScoringRule` records in PostgreSQL:
+PostgreSQL stores the four role configurations in versioned `RoleScoringRule` records. The planned scoring engine will use these weights.
 
 | Developer Role | Key | Primary Evaluation Focus |
 |---|---|---|
@@ -56,7 +59,7 @@ All 4 roles are active and driven by versioned `ScoringRule` records in PostgreS
 | Backend Developer | `backend` | API Projects (25%), Project Depth (15%), Database Evidence (15%), Testing & Docker (15%), GitHub Activity (15%), Coding Profile (15%) |
 | Full Stack Developer | `full_stack` | Framework Repos (20%), API Projects (20%), Deployed Projects (15%), Project Depth (15%), Database Evidence (10%), Testing & Docker (10%), Coding Profile (10%) |
 
-### Readiness Levels & Missing Data Handling
+### Readiness Levels & Missing Data Handling (planned)
 
 | Condition / Score | Readiness |
 |---|---|
@@ -68,7 +71,7 @@ All 4 roles are active and driven by versioned `ScoringRule` records in PostgreS
 - **Optional Weight Redistribution:** Missing *optional* components redistribute their weight proportionally across available components so missing secondary signals do not unfairly penalize candidates.
 - **Required Components:** Missing *required* components score `0` (no redistribution) and cap Readiness at `Trainable`.
 
-### Data Trust Score
+### Data Trust Score (planned)
 Communicates the proportion of collected evidence obtained through external APIs/scanners (`fetched`) and bio-token checks (`verified`) versus manual self-reporting (`self_reported`).
 
 ## 🔐 Candidate Privacy & Recruiter Visibility
@@ -77,10 +80,10 @@ Data collection consent and recruiter visibility consent are strictly independen
 - Providing GitHub or coding profiles never automatically exposes a candidate to recruiters.
 - Recruiter discovery requires explicit opt-in (`recruiter_discovery`).
 - Recruiter outreach and contact info sharing require separate opt-in permissions.
-- Candidates can withdraw visibility consent at any time, immediately hiding and purging their profile from recruiter discovery results.
-- Recruiters can enable **blind-review mode** to evaluate candidates without names, handles, or contact details, while candidates can generate and revoke **shareable scorecard links** on demand.
+- Withdrawal of visibility consent immediately excludes candidates from discovery queries. Purging cached discovery entries is planned with discovery caching.
+- Planned **blind-review mode** will hide identifying details. Planned **shareable scorecard links** will let candidates grant and revoke public access to a scorecard.
 
-## 🏗️ System Architecture
+## 🏗️ Target System Architecture
 
 ```text
                   ┌──────────────────────┐
@@ -111,17 +114,16 @@ Data collection consent and recruiter visibility consent are strictly independen
 
 ## 🛠️ Technology Stack
 
-- **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, `@clerk/nextjs`
-- **Backend:** Node.js, Express.js, TypeScript, `@clerk/express`, Zod
-- **Worker & Cache:** Redis, BullMQ (`@devrank/worker`)
+- **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, with `@clerk/nextjs` planned for Day 26.
+- **Backend:** Node.js, Express.js, TypeScript, `@clerk/backend`, Zod
+- **Worker & Cache:** Redis and planned BullMQ orchestration (`@devrank/worker`).
 - **Database & ORM:** PostgreSQL, Prisma ORM (`apps/api/prisma`)
 - **External Integrations:** GitHub REST API (authenticated), Codeforces API, LeetCode GraphQL (schema-guarded + fallback), plus account records for Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef.
-- **AI:** OpenAI API (Structured JSON + deterministic fallback)
+- **AI (planned):** OpenAI API (structured JSON and deterministic fallback).
 - **Testing & Quality:** Vitest, Supertest, ESLint, Prettier
 
 ## ⚠️ Known Considerations
 
-- LeetCode uses an unofficial GraphQL endpoint; schema validation and automatic manual fallback ensure candidate assessments never stall if LeetCode changes its API.
+- The LeetCode GraphQL collector requires authorized access and flags manual fallback when access is unavailable or the response schema changes.
 - Bio-token verification confirms account control where supported; it does not establish authorship of every individual repository.
-- Default role weights are initial calibrated baselines and should be periodically reviewed against recruiter hiring outcomes stored in `ScoreSnapshot` and `RecruiterDecision`.# devrank
-# devrank
+- Default role weights are initial baselines for review against recruiter hiring outcomes once outcome calibration is implemented.
