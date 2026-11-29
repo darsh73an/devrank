@@ -12,7 +12,7 @@ import {
   ExperienceLevelSchema,
   PlatformSchema,
 } from "./roles";
-import { ConfidenceLevelSchema } from "./scoring";
+import { CandidateReadinessSchema, ConfidenceLevelSchema } from "./scoring";
 
 /**
  * Job posting lifecycle statuses aligned with Prisma `JobStatus`.
@@ -44,6 +44,11 @@ const QueryStringArraySchema = z.preprocess(
   z.array(NonEmptyStringSchema.max(60)).max(20),
 );
 
+const readinessCriteria = z
+  .array(CandidateReadinessSchema)
+  .max(4)
+  .refine((items) => new Set(items).size === items.length);
+
 /**
  * Request payload to create a role-specific job posting.
  */
@@ -56,6 +61,8 @@ export const CreateJobPostingSchema = z.object({
   isRemote: z.boolean().default(false),
   minScore: z.number().min(0).max(100).nullable().optional(),
   requiredSkills: z.array(NonEmptyStringSchema.max(60)).max(20).default([]),
+  acceptedReadiness: readinessCriteria.default([]),
+  blindReview: z.boolean().default(false),
   status: JobStatusSchema.default("draft"),
 });
 export type CreateJobPosting = z.infer<typeof CreateJobPostingSchema>;
@@ -72,6 +79,8 @@ export const UpdateJobPostingSchema = z.object({
   isRemote: z.boolean().optional(),
   minScore: z.number().min(0).max(100).nullable().optional(),
   requiredSkills: z.array(NonEmptyStringSchema.max(60)).max(20).optional(),
+  acceptedReadiness: readinessCriteria.optional(),
+  blindReview: z.boolean().optional(),
   status: JobStatusSchema.optional(),
 });
 export type UpdateJobPosting = z.infer<typeof UpdateJobPostingSchema>;
@@ -102,6 +111,8 @@ export const JobPostingSchema = z.object({
   isRemote: z.boolean(),
   minScore: z.number().min(0).max(100).nullable(),
   requiredSkills: z.array(NonEmptyStringSchema),
+  acceptedReadiness: readinessCriteria.default([]),
+  blindReview: z.boolean().default(false),
   status: JobStatusSchema,
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
@@ -118,6 +129,12 @@ export const CandidateDiscoveryQuerySchema = PaginationQuerySchema.extend({
   minDataTrust: z.coerce.number().min(0).max(1).optional(),
   skills: QueryStringArraySchema.optional(),
   search: NonEmptyStringSchema.max(120).optional(),
+  jobId: IdSchema.optional(),
+  readiness: CandidateReadinessSchema.optional(),
+  verifiedPlatform: PlatformSchema.optional(),
+  evidenceAvailable: QueryBooleanSchema.optional(),
+  blindReview: QueryBooleanSchema.optional(),
+  sort: z.enum(["score", "trust", "recent"]).optional(),
 });
 export type CandidateDiscoveryQuery = z.infer<
   typeof CandidateDiscoveryQuerySchema
@@ -148,3 +165,24 @@ export const CandidateDiscoveryItemSchema = z.object({
 export type CandidateDiscoveryItem = z.infer<
   typeof CandidateDiscoveryItemSchema
 >;
+
+export const RecruiterCandidateSchema = CandidateDiscoveryItemSchema.omit({
+  userId: true,
+  location: true,
+  portfolioUrl: true,
+}).extend({
+  blindReview: z.boolean(),
+  readiness: CandidateReadinessSchema.nullable(),
+  evidenceAvailable: z.boolean(),
+  skillOverlap: z.object({
+    matched: z.array(z.string()),
+    missing: z.array(z.string()),
+  }),
+  components: z.array(
+    z.object({
+      key: z.string(),
+      rawScore: z.number().min(0).max(100).nullable(),
+      isRequired: z.boolean(),
+    }),
+  ),
+});

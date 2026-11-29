@@ -1,5 +1,28 @@
 import { prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
+import {
+  CandidateReadinessSchema,
+  CandidateScoreSchema,
+  ConfidenceLevelSchema,
+  EmailSchema,
+  PlatformSchema,
+  RecruiterCandidateSchema,
+  type CandidateDiscoveryQuery,
+  type DeveloperRole,
+  type ExperienceLevel,
+} from "@devrank/contracts";
+import { jobNotFound } from "./recruiterJobs";
+
+// All callers bind the candidate through the profile alias.
+function currentGrant(purpose: string) {
+  return Prisma.sql`(
+    SELECT consent."granted" FROM "CandidateConsent" consent
+    WHERE consent."candidateProfileId" = profile."id"
+      AND consent."purpose" = CAST(${purpose} AS "ConsentPurpose")
+    ORDER BY consent."updatedAt" DESC, consent."createdAt" DESC, consent."id" DESC
+    LIMIT 1
+  ) IS TRUE`;
+}
 
 /** Resolve visibility from PostgreSQL, including when rechecking previously selected IDs. */
 export async function findDiscoverableCandidateIds(
@@ -15,16 +38,262 @@ export async function findDiscoverableCandidateIds(
     FROM "CandidateProfile" profile
     JOIN "User" owner ON owner."id" = profile."userId"
     WHERE owner."role" = 'candidate'
-      AND (
-        SELECT consent."granted"
-        FROM "CandidateConsent" consent
-        WHERE consent."candidateProfileId" = profile."id"
-          AND consent."purpose" = 'recruiter_discovery'
-        ORDER BY consent."updatedAt" DESC, consent."createdAt" DESC, consent."id" DESC
-        LIMIT 1
-      ) IS TRUE
+      AND ${currentGrant("recruiter_discovery")}
       ${ids}
     ORDER BY profile."id"
   `;
   return rows.map(({ id }) => id);
+}
+
+const technicalSignals = [
+  ["API development", "signals", "api_routes"],
+  ["Database design", "signals", "database_schema"],
+  ["Database migrations", "signals", "database_migrations"],
+  ["Unit testing", "signals", "unit_tests"],
+  ["Integration testing", "signals", "integration_tests"],
+  ["Docker", "signals", "dockerfile"],
+  ["CI/CD", "signals", "ci_cd"],
+  ["Architecture", "signals", "architecture_layout"],
+  ...["React", "Next.js", "Vue", "Angular"].map((skill) => [
+    skill,
+    "frontendFrameworks",
+    skill,
+  ]),
+  ...["Express", "NestJS", "FastAPI", "Django", "Spring"].map((skill) => [
+    skill,
+    "backendFrameworks",
+    skill,
+  ]),
+  ...["PostgreSQL", "MySQL", "SQLite", "MongoDB", "Prisma"].map((skill) => [
+    skill,
+    "databases",
+    skill,
+  ]),
+] as const;
+
+const componentKeys = new Set([
+  "codingProfile",
+  "projectDepth",
+  "githubActivity",
+  "frameworkRepos",
+  "deployedProjects",
+  "apiProjects",
+  "databaseEvidence",
+  "testingAndDocker",
+]);
+const skillRows = Prisma.join(
+  technicalSignals.map(
+    ([label, field, signal]) =>
+      Prisma.sql`(${label}::text, ${field}::text, ${signal}::text)`,
+  ),
+);
+const exportLimit = 500;
+
+type DiscoveryRow = {
+  id: string;
+  name: string | null;
+  email: string | null;
+  targetRole: DeveloperRole | null;
+  experienceLevel: ExperienceLevel | null;
+  overallScore: number | null;
+  dataTrustScore: number | null;
+  confidenceLevel: string | null;
+  readiness: string | null;
+  isInsufficientData: boolean | null;
+  scoredAt: string | null;
+  evidenceAvailable: boolean;
+  verifiedPlatforms: unknown[];
+  topSkills: string[];
+  canOutreach: boolean;
+  canViewContact: boolean;
+  components: unknown;
+};
+
+const order = {
+  score: Prisma.sql`"overallScore" DESC NULLS LAST`,
+  trust: Prisma.sql`"dataTrustScore" DESC NULLS LAST`,
+  recent: Prisma.sql`"scoredAt" DESC NULLS LAST`,
+};
+
+function project(row: DiscoveryRow, blindReview: boolean, required: string[]) {
+  const skills = new Set(row.topSkills.map((item) => item.toLowerCase()));
+  const components =
+    CandidateScoreSchema.shape.componentBreakdown.safeParse(row.components)
+      .data ?? [];
+  return RecruiterCandidateSchema.parse({
+    candidateProfileId: row.id,
+    blindReview,
+    name: row.name?.trim() || null,
+    email: EmailSchema.safeParse(row.email).data ?? null,
+    targetRole: row.targetRole,
+    experienceLevel: row.experienceLevel,
+    overallScore: row.overallScore,
+    dataTrustScore: row.dataTrustScore,
+    confidenceLevel:
+      ConfidenceLevelSchema.safeParse(row.confidenceLevel).data ?? null,
+    readiness: CandidateReadinessSchema.safeParse(row.readiness).data ?? null,
+    isInsufficientData: row.isInsufficientData ?? true,
+    scoredAt: row.scoredAt && new Date(row.scoredAt).toISOString(),
+    evidenceAvailable: row.evidenceAvailable,
+    topSkills: row.topSkills,
+    verifiedPlatforms: row.verifiedPlatforms.filter(
+      (v) => PlatformSchema.safeParse(v).success,
+    ),
+    canOutreach: row.canOutreach,
+    canViewContact: row.canViewContact,
+    skillOverlap: {
+      matched: required.filter((skill) => skills.has(skill.toLowerCase())),
+      missing: required.filter((skill) => !skills.has(skill.toLowerCase())),
+    },
+    components: components
+      .filter(({ key }) => componentKeys.has(key))
+      .map(({ key, isAvailable, rawScore, isRequired }) => ({
+        key,
+        rawScore: isAvailable ? rawScore : null,
+        isRequired,
+      })),
+  });
+}
+
+export function discoverCandidates(options: {
+  recruiterProfileId: string;
+  userId: string;
+  query: CandidateDiscoveryQuery;
+  candidateId?: string;
+  exportCsv?: boolean;
+}) {
+  const { recruiterProfileId, userId, query, candidateId, exportCsv } = options;
+  return prisma.$transaction(
+    async (tx) => {
+      const job = query.jobId
+        ? await tx.jobPosting.findUnique({
+            where: { id: query.jobId, recruiterProfileId },
+            select: {
+              targetRole: true,
+              experienceLevel: true,
+              minScore: true,
+              acceptedReadiness: true,
+              requiredSkills: true,
+              blindReview: true,
+            },
+          })
+        : null;
+      if (query.jobId && !job) throw jobNotFound();
+      const blind = job?.blindReview || (query.blindReview ?? !job);
+      const canViewContact = !blind && !!candidateId && !exportCsv;
+      const alias = blind
+        ? Prisma.sql`'br_' || encode(sha256(convert_to(${query.jobId ?? ""} || ':' || profile."id" || ':' || viewer."blindReviewKey"::text, 'UTF8')), 'hex')`
+        : Prisma.sql`profile."id"`;
+      const limit = exportCsv ? exportLimit : candidateId ? 1 : query.limit;
+      const offset = exportCsv || candidateId ? 0 : (query.page - 1) * limit;
+      const filters = [Prisma.sql`true`];
+      for (const level of [query.experienceLevel, job?.experienceLevel])
+        if (level) filters.push(Prisma.sql`"experienceLevel"::text = ${level}`);
+      const minScore = Math.max(query.minScore ?? -1, job?.minScore ?? -1);
+      if (minScore >= 0)
+        filters.push(Prisma.sql`"overallScore" >= ${minScore}`);
+      if (query.minDataTrust !== undefined)
+        filters.push(Prisma.sql`"dataTrustScore" >= ${query.minDataTrust}`);
+      if (query.readiness)
+        filters.push(Prisma.sql`readiness = ${query.readiness}`);
+      if (job?.acceptedReadiness.length)
+        filters.push(
+          Prisma.sql`readiness IN (${Prisma.join(job.acceptedReadiness)})`,
+        );
+      if (query.verifiedPlatform)
+        filters.push(
+          Prisma.sql`"verifiedPlatforms" ? ${query.verifiedPlatform}`,
+        );
+      if (query.evidenceAvailable !== undefined)
+        filters.push(
+          Prisma.sql`"evidenceAvailable" = ${query.evidenceAvailable}`,
+        );
+      for (const skill of query.skills ?? [])
+        filters.push(
+          Prisma.sql`${skill.toLowerCase()} = ANY (ARRAY(SELECT lower(s) FROM unnest("topSkills") AS s))`,
+        );
+      if (query.search)
+        filters.push(
+          Prisma.sql`strpos(lower(concat_ws(' ', name, replace("targetRole"::text, '_', ' '), array_to_string("topSkills", ' '))), lower(${query.search})) > 0`,
+        );
+
+      const [{ total, items }] = await tx.$queryRaw<
+        { total: number; items: DiscoveryRow[] }[]
+      >`
+      WITH assessed AS (
+        SELECT ${alias} AS id,
+          ${blind ? Prisma.sql`NULL::text` : Prisma.sql`owner.name`} AS name,
+          ${canViewContact ? Prisma.sql`CASE WHEN ${currentGrant("contact_sharing")} THEN owner.email END` : Prisma.sql`NULL::text`} AS email,
+          profile."targetRole", profile."experienceLevel",
+          CASE WHEN NOT score."isInsufficientData" THEN score."overallScore" END AS "overallScore",
+          score."dataTrustScore", score."confidenceLevel", score."isInsufficientData", score."scoredAt" AT TIME ZONE 'UTC' AS "scoredAt",
+          CASE WHEN score."isInsufficientData" THEN 'Insufficient Data' ELSE score."evidenceSummary"->>'readiness' END AS readiness,
+          CASE WHEN jsonb_typeof(score."evidenceSummary" #> '{feedbackEvidence,dataTrust,verifiedOwnershipPlatforms}') = 'array'
+            THEN score."evidenceSummary" #> '{feedbackEvidence,dataTrust,verifiedOwnershipPlatforms}' ELSE '[]'::jsonb END AS "verifiedPlatforms",
+          jsonb_path_exists(COALESCE(score."componentBreakdown", '[]'::jsonb), '$[*] ? (@.isAvailable == true)') AS "evidenceAvailable",
+          COALESCE(derived.skills, ARRAY[]::text[]) AS "topSkills",
+          ${blind ? Prisma.sql`false` : currentGrant("recruiter_outreach")} AS "canOutreach",
+          ${canViewContact ? currentGrant("contact_sharing") : Prisma.sql`false`} AS "canViewContact",
+          ${candidateId ? Prisma.sql`score."componentBreakdown"` : Prisma.sql`'[]'::jsonb`} AS components
+        FROM "CandidateProfile" profile JOIN "User" owner ON owner.id = profile."userId"
+        JOIN "RecruiterProfile" viewer ON viewer.id = ${recruiterProfileId}
+        LEFT JOIN LATERAL (
+          SELECT snapshot.* FROM "CandidateScore" snapshot JOIN "CollectionRun" run ON run.id = snapshot."collectionRunId" AND run."candidateProfileId" = profile.id
+          WHERE snapshot."candidateProfileId" = profile.id AND snapshot.role = profile."targetRole"
+          ORDER BY snapshot."scoredAt" DESC, snapshot.id DESC LIMIT 1
+        ) score ON true
+        LEFT JOIN LATERAL (
+          SELECT array_agg(DISTINCT signal.label ORDER BY signal.label) AS skills
+          FROM "RepositoryEvidence" repo JOIN (VALUES ${skillRows}) signal(label, field, value)
+            ON jsonb_typeof(repo."detectedSignals" -> signal.field) = 'array'
+            AND (repo."detectedSignals" -> signal.field) ? signal.value
+          WHERE repo."candidateProfileId" = profile.id AND repo."collectionRunId" = score."collectionRunId"
+            AND (score."evidenceSummary" #> '{provenance,repositoryEvidenceIds}') ? repo.id
+            AND NOT repo."isFork" AND NOT repo."isDuplicate"
+            AND repo."detectedSignals" #>> '{provenance,source}' = 'github_rest'
+            AND repo."detectedSignals" #>> '{provenance,commitSha}' ~ '^[a-fA-F0-9]{40}$'
+            AND repo."detectedSignals" #>> '{provenance,treeSha}' ~ '^[a-fA-F0-9]{40}$'
+        ) derived ON true
+        WHERE owner.role = 'candidate' AND ${currentGrant("recruiter_discovery")}
+          ${candidateId ? Prisma.sql`AND ${alias} = ${candidateId}` : Prisma.empty}
+          ${job ? Prisma.sql`AND profile."targetRole" = CAST(${job.targetRole} AS "DeveloperRole")` : Prisma.empty}
+          ${query.targetRole ? Prisma.sql`AND profile."targetRole" = CAST(${query.targetRole} AS "DeveloperRole")` : Prisma.empty}
+      ), filtered AS (SELECT * FROM assessed WHERE ${Prisma.join(filters, " AND ")})
+      SELECT (SELECT count(*)::int FROM filtered) AS total,
+        COALESCE((SELECT jsonb_agg(page) FROM (
+          SELECT * FROM filtered ORDER BY ${order[query.sort ?? "score"]}, id ASC LIMIT ${limit} OFFSET ${offset}
+        ) page), '[]'::jsonb) AS items
+    `;
+      const data = items.map((row) =>
+        project(row, blind, job?.requiredSkills ?? []),
+      );
+      if (candidateId && !data.length)
+        throw Object.assign(new Error("Candidate not found"), { status: 404 });
+      if (exportCsv)
+        await tx.auditLog.create({
+          data: {
+            actorUserId: userId,
+            action: "recruiter.candidates_exported",
+            entityType: "RecruiterProfile",
+            entityId: recruiterProfileId,
+            metadata: {
+              jobId: query.jobId ?? null,
+              blindReview: blind,
+              exported: data.length,
+              truncated: total > limit,
+            },
+          },
+        });
+      return {
+        data,
+        meta: {
+          page: query.page,
+          limit: query.limit,
+          total,
+          totalPages: Math.ceil(total / query.limit),
+        },
+      };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+  );
 }

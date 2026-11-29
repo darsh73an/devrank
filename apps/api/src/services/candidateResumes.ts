@@ -86,7 +86,11 @@ export function deleteCandidateResume(userId: string) {
   });
 }
 
-export function getRecruiterResume(userId: string, candidateProfileId: string) {
+export function getRecruiterResume(
+  userId: string,
+  candidateProfileId: string,
+  jobId?: string,
+) {
   return prisma.$transaction(async (tx) => {
     if (!(await lockCandidateProfileForSharing(tx, candidateProfileId)))
       throw notFound();
@@ -94,7 +98,9 @@ export function getRecruiterResume(userId: string, candidateProfileId: string) {
       where: {
         candidateProfileId,
         jobPosting: {
+          id: jobId,
           status: "open",
+          blindReview: false,
           recruiterProfile: { userId, user: { role: "recruiter" } },
         },
       },

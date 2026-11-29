@@ -1,6 +1,7 @@
 import { Router, raw, type RequestHandler, type Response } from "express";
 import {
   ApiSuccessResponseSchema,
+  CandidateDiscoveryQuerySchema,
   IdSchema,
   ResumeUploadSchema,
 } from "@devrank/contracts";
@@ -96,9 +97,18 @@ export function createRecruiterResumeRouter(
     async (req, res, next) => {
       try {
         const id = IdSchema.safeParse(req.params.candidateProfileId).data;
-        if (!id)
+        const query = CandidateDiscoveryQuerySchema.pick({
+          jobId: true,
+          blindReview: true,
+        })
+          .strict()
+          .parse(req.query);
+        if (!id || query.blindReview)
           throw Object.assign(new Error("Resume not found"), { status: 404 });
-        sendPdf(res, await getRecruiterResume(req.authUser!.id, id));
+        sendPdf(
+          res,
+          await getRecruiterResume(req.authUser!.id, id, query.jobId),
+        );
       } catch (error) {
         next(error);
       }
