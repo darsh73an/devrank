@@ -147,6 +147,80 @@ describe("auth onboarding routes", () => {
     await pool.end();
   });
 
+  it("never rebinds an existing account to a new Clerk subject with the same email", async () => {
+    const owner = await newUser(
+      "email-collision",
+      `collision-${suffix}@example.test`,
+    );
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { role: "admin" },
+    });
+    const otherSubject = `other-${suffix}`;
+    const app = express();
+    app.use(requestId);
+    app.use(
+      "/api/v1/auth",
+      createAuthRouter(
+        createRequireAuth({
+          resolveToken: async () => ({
+            userId: otherSubject,
+            email: owner.email,
+            name: "Other",
+          }),
+        }),
+      ),
+    );
+    app.use(errorHandler);
+
+    const response = await request(app)
+      .get("/api/v1/auth/me")
+      .set("Authorization", "Bearer verified");
+    expect(response.status).toBe(409);
+    expect(
+      await prisma.user.findUnique({ where: { clerkUserId: otherSubject } }),
+    ).toBeNull();
+    expect(
+      await prisma.user.findUnique({ where: { id: owner.id } }),
+    ).toMatchObject({
+      clerkUserId: owner.clerkUserId,
+      role: "admin",
+    });
+  });
+
+  it("serializes competing candidate and recruiter role selections", async () => {
+    const account = await newUser("role-race", `race-${suffix}@example.test`);
+    const token = `race-invitation-${suffix}`;
+    tokens.push(token);
+    await prisma.recruiterInvitation.create({
+      data: {
+        token,
+        email: account.email!,
+        companyName: "DevRank Test",
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    const app = routeApp(account);
+    const responses = await Promise.all([
+      request(app).post("/api/v1/auth/role").send({ role: "candidate" }),
+      request(app)
+        .post("/api/v1/auth/role")
+        .send({ role: "recruiter", invitationToken: token }),
+    ]);
+
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: account.id },
+      include: { candidateProfile: true, recruiterProfile: true },
+    });
+    expect(Boolean(user.candidateProfile)).toBe(user.role === "candidate");
+    expect(Boolean(user.recruiterProfile)).toBe(user.role === "recruiter");
+    const invitation = await prisma.recruiterInvitation.findUniqueOrThrow({
+      where: { token },
+    });
+    expect(Boolean(invitation.acceptedAt)).toBe(user.role === "recruiter");
+  });
+
   it("returns a newly synced user from /me and auto-verifies GitHub during candidate onboarding", async () => {
     const authUser = await newUser(
       "candidate",
@@ -247,7 +321,7 @@ describe("auth onboarding routes", () => {
     expect(usedAgain.status).toBe(409);
   });
 
-  it("syncs verified GitHub details on user.updated and audits deletion", async () => {
+  it("syncs verified GitHub details, clears an unverified email, and audits deletion", async () => {
     const authUser = await newUser("webhook", `webhook-${suffix}@example.test`);
     await prisma.candidateProfile.create({ data: { userId: authUser.id } });
     const app = express();
@@ -275,7 +349,11 @@ describe("auth onboarding routes", () => {
           first_name: "Webhook",
           last_name: "User",
           email_addresses: [
-            { id: "email_primary", email_address: authUser.email },
+            {
+              id: "email_primary",
+              email_address: authUser.email,
+              verification: { status: "unverified" },
+            },
           ],
           primary_email_address_id: "email_primary",
           external_accounts: [
@@ -291,6 +369,11 @@ describe("auth onboarding routes", () => {
     expect(updated.body).toMatchObject({
       success: true,
       data: { received: true },
+    });
+    expect(
+      await prisma.user.findUnique({ where: { id: authUser.id } }),
+    ).toMatchObject({
+      email: null,
     });
     const github = await prisma.platformAccount.findFirst({
       where: {

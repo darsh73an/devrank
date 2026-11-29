@@ -1,5 +1,5 @@
 import express from "express";
-import { prisma } from "./db";
+import { pool, prisma } from "./db";
 import { requestId } from "./middleware/requestId";
 import { errorHandler } from "./middleware/errorHandler";
 import { authRouter } from "./routes/auth";
@@ -16,7 +16,16 @@ import { createRecruiterRouter } from "./routes/recruiter";
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
 
+app.disable("x-powered-by");
 app.use(requestId);
+app.use((_req, res, next) => {
+  res.set({
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+  });
+  next();
+});
 app.use(
   express.json({
     verify: (req, _res, buffer) => {
@@ -49,9 +58,23 @@ app.get("/ready", async (_request, response) => {
 app.use(errorHandler);
 
 if (require.main === module) {
-  app.listen(port, () => {
+  const server = app.listen(port, () => {
     console.log(`DevRank API listening on port ${port}`);
   });
+  function stop() {
+    server.close(async (error) => {
+      try {
+        await prisma.$disconnect();
+        await pool.end();
+      } catch {
+        process.exitCode = 1;
+      }
+      if (error) process.exitCode = 1;
+      if (process.exitCode) console.error("API shutdown failed");
+    });
+  }
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
 }
 
 export { app };

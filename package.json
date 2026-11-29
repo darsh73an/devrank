@@ -19,7 +19,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "pretest": "npm run build --workspace=@devrank/contracts",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "benchmark": "tsx --conditions=development apps/worker/scripts/benchmark.ts"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
@@ -28,5 +29,11 @@
     "prettier": "^3.5.3",
     "prisma": "7.10.1",
     "typescript": "^5.8.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.5"
+    },
+    "postcss": "8.5.34"
   }
 }

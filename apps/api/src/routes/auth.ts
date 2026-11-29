@@ -69,45 +69,49 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
             status: 403,
           },
         );
-      const persisted = await prisma.user.findUniqueOrThrow({
-        where: { id: authUser.id },
-        include: { candidateProfile: true, recruiterProfile: true },
-      });
-      if (
-        authUser.onboardingComplete ||
-        authUser.role !== "candidate" ||
-        persisted.role !== "candidate" ||
-        persisted.candidateProfile !== null ||
-        persisted.recruiterProfile !== null
-      )
-        throw Object.assign(new Error("Role selection is already complete"), {
-          status: 409,
-        });
-      if (input.role === "recruiter") {
-        if (!input.invitationToken)
-          throw Object.assign(new Error("A recruiter invitation is required"), {
-            status: 400,
-          });
-        const invitation = await prisma.recruiterInvitation.findUnique({
-          where: { token: input.invitationToken },
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${authUser.id} FOR UPDATE`;
+        const persisted = await tx.user.findUniqueOrThrow({
+          where: { id: authUser.id },
+          include: { candidateProfile: true, recruiterProfile: true },
         });
         if (
-          !invitation ||
-          invitation.acceptedAt ||
-          invitation.expiresAt <= new Date()
+          authUser.onboardingComplete ||
+          authUser.role !== "candidate" ||
+          persisted.role !== "candidate" ||
+          persisted.candidateProfile !== null ||
+          persisted.recruiterProfile !== null
         )
-          throw Object.assign(
-            new Error("Invitation is invalid, expired, or already used"),
-            { status: 403 },
-          );
-        if (
-          invitation.email.toLowerCase() !==
-          (authUser.email ?? "").toLowerCase()
-        )
-          throw Object.assign(new Error("Invitation email does not match"), {
-            status: 403,
+          throw Object.assign(new Error("Role selection is already complete"), {
+            status: 409,
           });
-        await prisma.$transaction(async (tx) => {
+        if (input.role === "recruiter") {
+          if (!input.invitationToken)
+            throw Object.assign(
+              new Error("A recruiter invitation is required"),
+              {
+                status: 400,
+              },
+            );
+          const invitation = await tx.recruiterInvitation.findUnique({
+            where: { token: input.invitationToken },
+          });
+          if (
+            !invitation ||
+            invitation.acceptedAt ||
+            invitation.expiresAt <= new Date()
+          )
+            throw Object.assign(
+              new Error("Invitation is invalid, expired, or already used"),
+              { status: 403 },
+            );
+          if (
+            invitation.email.toLowerCase() !==
+            (persisted.email ?? "").toLowerCase()
+          )
+            throw Object.assign(new Error("Invitation email does not match"), {
+              status: 403,
+            });
           const acceptedAt = new Date();
           const { count } = await tx.recruiterInvitation.updateMany({
             where: {
@@ -139,9 +143,7 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
               metadata: { role: "recruiter", invitationId: invitation.id },
             },
           });
-        });
-      } else {
-        await prisma.$transaction(async (tx) => {
+        } else {
           await tx.user.update({
             where: { id: authUser.id },
             data: { role: "candidate" },
@@ -173,8 +175,8 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
               },
             },
           });
-        });
-      }
+        }
+      });
       res.json(success(req, await getMe(authUser.id)));
     } catch (error) {
       next(error);

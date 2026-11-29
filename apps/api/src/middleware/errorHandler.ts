@@ -8,6 +8,7 @@ type HttpError = Error & {
   code?: string;
   details?: unknown;
   retryAt?: Date;
+  type?: string;
 };
 
 export const errorHandler: ErrorRequestHandler = (
@@ -73,6 +74,10 @@ export const errorHandler: ErrorRequestHandler = (
     status = 415;
     code = "UNSUPPORTED_MEDIA_TYPE";
     message = "Unsupported request content type or encoding";
+  } else if (error.type === "entity.parse.failed") {
+    status = 400;
+    code = "VALIDATION_ERROR";
+    message = "Request body contains invalid JSON";
   } else if (error.status === 400 || error.statusCode === 400) {
     status = 400;
     code = "VALIDATION_ERROR";

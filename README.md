@@ -1,136 +1,105 @@
-# 🚀 DevRank — AI-Powered Developer Evaluation & Recruitment Platform
+# DevRank
 
-**Evaluate developer skills. Discover talent. Make better hiring decisions.**
+DevRank helps developers and recruiters assess engineering evidence that is scattered across coding platforms, repositories, and deployment URLs. It collects signals asynchronously, records their provenance, and applies versioned rules for four developer roles. Candidates can inspect how each result was formed and choose what to share.
 
-DevRank is an AI-powered developer evaluation and recruitment platform that helps recruiters assess developers using their coding profiles, GitHub activity, and repository evidence.
+## Workflows
 
-DevRank is designed to collect technical signals asynchronously, evaluate candidates with deterministic, database-driven rules across four developer roles, and generate grounded AI feedback on strengths, skill gaps, and next steps. The recruiter workflow covers role-specific job postings, candidate discovery, comparison, decisions, and interview stages.
+- **Candidates** sign in through Clerk, select an account and developer role, create a profile, and link coding accounts. The wizard supports ownership checks where available, manual stats, an optional PDF resume, optional project URLs, and independent consent controls. Evaluations have progress, history, role-specific scorecards, evidence citations, advisory feedback, and revocable public links.
+- **Recruiters** join by invitation. They can manage jobs, discover opted-in candidates, compare compatible assessments, run blind review, shortlist candidates, record interview stages and private feedback, and make hiring decisions. Owned job contexts govern pipeline access, resume downloads, and CSV exports. Calibration reports aggregate score-to-outcome correlations only for eligible cohorts.
 
-## Implementation Status
+## Stack and architecture
 
-Through Day 12, DevRank has Clerk-backed authentication and role onboarding APIs, candidate profile and platform linking APIs, manual stats entry, supported ownership checks, backend consent controls, and GitHub, Codeforces, and LeetCode collectors. Candidates can already save deployment URLs through the profile API. The complete onboarding UI, optional resume upload, deployment verification, collection pipeline, scoring, AI feedback, and recruiter workflows are scheduled in the [30-day roadmap](PLAN.md). See [execution progress](PROGRESS.md) for shipped milestones and verification results.
-
-## ✨ Key Features
-
-### 👨‍💻 Candidate Features
-- **4-Role Evaluation:** Candidates can select `SDE`, `Frontend`, `Backend`, or `Full Stack` through the profile API. Role-specific evaluation is planned.
-- **Seven-Platform Integration & Verified Ownership:** Connect GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks, and CodeChef profiles; collection can be automatic, manual, or hybrid, with **GitHub OAuth auto-verification** (via Clerk), **GitHub profile/README cross-link verification**, and bio-token ownership challenges.
-- **Asynchronous Data Collection (planned):** Redis and BullMQ workers will orchestrate coding evidence collection and repository analysis with per-candidate locks, cooldowns, rate-limit backoff, fork and toy-repo filtering, and CI, testing, and Docker signals.
-- **Manual Fallback:** The manual stats API accepts structured entries. The LeetCode collector flags when manual entry is required, and the planned UI will use that flag to prompt candidates.
-- **Developer Score & Insufficient Data Protection (planned):** Receive a deterministic role-specific score and run-over-run score diffs. Optional weight redistribution and `Insufficient Data` protect candidates when platform evidence is missing.
-- **Data Trust Score (planned):** A separate metric will show the proportion of evidence obtained from external APIs and verified accounts versus self-reported manual entry.
-- **Privacy & Scorecard Sharing:** The backend supports independent permissions for data collection, recruiter discovery, outreach, and contact sharing. Revocable scorecard links and resume sharing controls are planned.
-
-### 🏢 Recruiter Features (planned)
-- **Job Postings & Pipeline Stages:** Create open role postings, associate candidates, and track interview stages (`shortlisted`, `screening`, `interview`, `offer`, `hired`, `rejected`).
-- **Candidate Discovery, Blind-Review Mode & Filtering:** Explore opted-in candidates filtered by target role, developer score, data trust score, readiness, and verification status, with an optional **blind-review mode** that masks identifying details and surfaces explainable skill-overlap cards.
-- **Assessment Reports & Evidence Audit:** Inspect detailed candidate score breakdowns, repository signals, and skill gaps.
-- **Side-by-Side Candidate Comparison:** Compare multiple candidates applying for the same role with AI-assisted comparison summaries.
-- **Recruitment Decisions & Outcome Calibration:** Record `accept`, `reject`, or `interview` decisions with recruiter notes, audit history, and immutable score snapshots for outcome analysis.
-- **CSV Export:** Export filtered candidate shortlists and job pipeline entries for offline review.
-
-### 🤖 AI-Powered Capabilities (planned)
-- Generate personalized candidate feedback and improvement steps using sanitized, evidence-only inputs (raw README text is stripped before LLM prompts) and evidence-hash caching with deterministic fallback.
-- Summarize repository architecture, testing, CI, and Docker maintainability signals inside strict prompt-injection delimiters.
-- Summarize candidate comparisons for recruiters.
-
-**Important:** AI never assigns or modifies Developer Scores. Numerical scores are calculated strictly by the deterministic scoring engine, and AI explains stored assessment evidence.
-
-## 🔄 Candidate Journey (planned end to end)
-
-Login → Role selection → Profile setup → Coding platform linking → Ownership verification → Optional resume upload → Optional live project links → Consent → Evaluation → Scorecard → AI feedback → Recruiter discovery.
-
-Candidates sign in with Clerk, choose a target developer role, and verify ownership of linked accounts where supported. They can skip the resume and live project link steps. Evaluation requires data collection consent. Candidates can review the scorecard and AI feedback independently of their choice to opt in to recruiter discovery.
-
-### Optional PDF Resume (planned)
-
-Day 23 covers secure PDF upload and deletion. Day 27 adds the optional upload step to onboarding. Resumes will be private by default. Recruiter access will require explicit resume-sharing permission, separate from recruiter discovery and data collection consent. Candidates can revoke sharing at any time.
-
-The resume provides supplementary professional context only. It has no direct impact on numerical scores, and skipping the upload carries no penalty.
-
-## 🎯 Supported Developer Roles & Weights
-
-PostgreSQL stores the four role configurations in versioned `RoleScoringRule` records. The planned scoring engine will use these weights.
-
-| Developer Role | Key | Primary Evaluation Focus |
-|---|---|---|
-| Software Development Engineer | `sde` | Coding Profile (40%), Project Depth (25%), Testing & Docker (20%), GitHub Activity (15%) |
-| Frontend Developer | `frontend` | Framework Repos (25%), Deployed UI (25%), Project Depth (20%), GitHub Activity (15%), Coding Profile (15%) |
-| Backend Developer | `backend` | API Projects (25%), Project Depth (15%), Database Evidence (15%), Testing & Docker (15%), GitHub Activity (15%), Coding Profile (15%) |
-| Full Stack Developer | `full_stack` | Framework Repos (20%), API Projects (20%), Deployed Projects (15%), Project Depth (15%), Database Evidence (10%), Testing & Docker (10%), Coding Profile (10%) |
-
-### Readiness Levels & Missing Data Handling (planned)
-
-| Condition / Score | Readiness |
-|---|---|
-| Missing core platform data required to evaluate | `Insufficient Data` |
-| 75–100 (all required components present) | `Ready` |
-| 50–74.9 (or >=75 with a missing required component) | `Trainable` |
-| Below 50 (with sufficient baseline data) | `Needs Growth` |
-
-- **Optional Weight Redistribution:** Missing *optional* components redistribute their weight proportionally across available components so missing secondary signals do not unfairly penalize candidates.
-- **Required Components:** Missing *required* components score `0` (no redistribution) and cap Readiness at `Trainable`.
-
-### Data Trust Score (planned)
-Communicates the proportion of collected evidence obtained through external APIs/scanners (`fetched`) and bio-token checks (`verified`) versus manual self-reporting (`self_reported`).
-
-## 🔐 Candidate Privacy & Recruiter Visibility
-
-Data collection consent and recruiter visibility consent are strictly independent permissions enforced at the backend:
-- Providing GitHub or coding profiles never automatically exposes a candidate to recruiters.
-- Recruiter discovery requires explicit opt-in (`recruiter_discovery`).
-- Recruiter outreach and contact info sharing require separate opt-in permissions.
-- Withdrawal of visibility consent immediately excludes candidates from discovery queries. Purging cached discovery entries is planned with discovery caching.
-- Planned **blind-review mode** will hide identifying details. Planned **shareable scorecard links** will let candidates grant and revoke public access to a scorecard.
-
-## 🏗️ Target System Architecture
+| Layer | Technology |
+| --- | --- |
+| Web | Next.js App Router, React, TypeScript, Tailwind CSS, Clerk |
+| API | Express, Clerk, Zod contracts shared with the web and worker |
+| Persistence | PostgreSQL 16, Prisma |
+| Queue and cache | Redis 7, BullMQ, separate worker process |
+| Evidence | GitHub REST, Codeforces API, LeetCode GraphQL with an authorized transport, structured manual stats, and bounded deployment probes |
+| Advisory reports | OpenAI Responses API Structured Outputs and deterministic fallback |
 
 ```text
-                  ┌──────────────────────┐
-                  │    Next.js Frontend  │
-                  │  Candidate & Recruiter│
-                  └──────────┬───────────┘
-                             │
-                             ▼
-                  ┌──────────────────────┐
-                  │    Express REST API  │
-                  │  Clerk Auth & RBAC   │
-                  └──────────┬───────────┘
-                             │
-             ┌───────────────┼────────────────┐
-             ▼               ▼                ▼
-      ┌────────────┐  ┌──────────────┐  ┌──────────────┐
-      │ Redis +    │  │ PostgreSQL   │  │ OpenAI API   │
-      │ BullMQ     │  │ (Prisma ORM) │  │ (Grounded AI)│
-      │ Worker     │  │              │  │              │
-      └──────┬─────┘  └──────────────┘  └──────────────┘
-             │
-             ▼
-      ┌────────────────────────────────────────┐
-      │ Fetchers • 4-Role Scanner • SSRF Check │
-      │ DB-Driven Deterministic Scoring Engine │
-      └────────────────────────────────────────┘
+Browser → Next.js → Express → PostgreSQL (users, consents, runs, snapshots)
+                           └→ Redis / BullMQ → Worker → Platform APIs
+                                             ├→ Repository and deployment checks
+                                             ├→ Deterministic scoring → PostgreSQL
+                                             └→ Advisory feedback and code analysis
 ```
 
-## 🛠️ Technology Stack
+The API reserves a run and writes its queue intent in one PostgreSQL transaction. The worker resumes saved checkpoints after interruption, checks current collection consent, fetches evidence under shared upstream rate limits, and saves the score before generating advisory reports. A candidate lock, stable job ID, and token-owned worker lease protect different stages of the lifecycle. [Architecture and API behavior](docs/ARCHITECTURE.md)
 
-- **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, with `@clerk/nextjs` planned for Day 26.
-- **Backend:** Node.js, Express.js, TypeScript, `@clerk/backend`, Zod
-- **Worker & Cache:** Redis and planned BullMQ orchestration (`@devrank/worker`).
-- **Database & ORM:** PostgreSQL, Prisma ORM (`apps/api/prisma`)
-- **External Integrations:** GitHub REST API (authenticated), Codeforces API, LeetCode GraphQL (schema-guarded + fallback), plus account records for Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef.
-- **AI (planned):** OpenAI API (structured JSON and deterministic fallback).
-- **Testing & Quality:** Vitest, Supertest, ESLint, Prettier
+## Scoring
 
-## Planned Day 30 Engineering Benchmarks
+| Target role | Seeded weights |
+| --- | --- |
+| SDE | Coding 40%, project depth 25%, testing/CI/Docker 20%, GitHub activity 15% |
+| Frontend | Framework repositories 25%, deployed projects 25%, project depth 20%, GitHub activity 15%, coding 15% |
+| Backend | API projects 25%, project depth 15%, database evidence 15%, testing/CI/Docker 15%, GitHub activity 15%, coding 15% |
+| Full Stack | Framework repositories 20%, API projects 20%, deployed projects 15%, project depth 15%, database evidence 10%, testing/CI/Docker 10%, coding 10% |
 
-- **Redis caching** — Target at least 80% fewer external API calls for a warm-cache workload compared with an equivalent cold-cache workload.
-- **Evaluation concurrency** — Target zero duplicate evaluation jobs when 100 concurrent requests attempt to evaluate the same candidate.
+The worker applies the active PostgreSQL role rule to a run-scoped evidence snapshot. The default readiness thresholds are 75 for Ready and 50 for Trainable. Missing baseline evidence produces Insufficient Data, missing optional evidence redistributes weight, and missing required components can cap readiness. Measured zero, missing evidence, unavailable evidence, and lower-bound evidence remain distinct. The Data Trust Score describes evidence provenance separately from the Developer Score. Reports compare compatible snapshots. [Formulas and evidence rules](docs/SCORING.md)
 
-Day 30 will include reproducible benchmark procedures, actual measured results, and documented test conditions. [Day 30 release audit](PLAN.md#day-30--end-to-end-integration-security--final-release-audit)
+OpenAI receives bounded, allowlisted facts and selects grounded advisory findings. The worker validates those selections and renders citations locally. Authoritative scores and readiness come from the deterministic engine.
 
-## ⚠️ Known Considerations
+## Security and privacy
 
-- The LeetCode GraphQL collector requires authorized access and flags manual fallback when access is unavailable or the response schema changes.
-- Bio-token verification confirms account control where supported; it does not establish authorship of every individual repository.
-- Default role weights are initial baselines for review against recruiter hiring outcomes once outcome calibration is implemented.
+- Clerk subjects bind accounts. Recruiter invitation acceptance requires a verified primary email. PostgreSQL serializes role selection.
+- Role guards, recruiter-owned job contexts, candidate ownership, and current consent checks protect API access. Collection, recruiter discovery, outreach, contact sharing, resumes, and scorecard sharing each have separate grants.
+- Blind review uses recruiter/job-scoped aliases and suppresses identifying fields. Public scorecards use expiring, revocable links with token hashes stored in PostgreSQL.
+- PDF resumes remain in private PostgreSQL storage and download as attachments. Uploads have type, size, and structural limits with active-content filtering. CSV fields are quoted and formula-like cells are neutralized.
+- Deployment probes check public DNS and IP ranges, pin the validated address, and revalidate redirects. OpenAI prompts use structured facts and omit raw repository content, resumes, and credentials.
+
+[Security findings, verification, and limitations](docs/RELEASE-AUDIT.md)
+
+## Local setup
+
+Use Node.js 22.12 or newer in the 22 LTS series, npm, and Docker with Compose. Run from the repository root.
+
+```bash
+cp .env.example .env
+cp apps/web/.env.local.example apps/web/.env.local
+npm ci
+npm run build --workspace=@devrank/contracts
+docker compose up -d --wait
+npx prisma migrate deploy --config apps/api/prisma.config.ts
+npm exec --workspace=@devrank/api -- prisma db seed -- --rules-only
+```
+
+Start `npm run dev:api`, `npm run dev:worker`, and `npm run dev` in separate terminals. The web app runs on port 3000 by default. The API runs on port 4000 with `GET /health` for liveness and `GET /ready` for PostgreSQL readiness. Local Compose binds PostgreSQL and Redis to loopback on ports 55432 and 56379. The seed command without `--rules-only` adds demo records for a disposable development database.
+
+| Configuration | Purpose |
+| --- | --- |
+| `DATABASE_URL`, `REDIS_URL` | Root environment for the API and worker. Use the same queue Redis on both processes. |
+| `API_URL` | Web server origin for Express. Keep the API private behind the web service where possible. |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Web env. Use the same Clerk instance on both services. The API needs `CLERK_SECRET_KEY` and a configured `CLERK_AUTHORIZED_PARTIES` origin list. |
+| `CLERK_JWT_KEY`, `CLERK_WEBHOOK_SECRET` | Optional verification PEM and signing secret for the Clerk user lifecycle webhook, respectively. |
+| `GITHUB_TOKEN` | Optional server credential for GitHub rate limits. Enable GitHub OAuth in Clerk for OAuth ownership verification. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional OpenAI project credential and a model with Responses API Structured Outputs. A blank key uses deterministic reports. |
+| `COLLECTION_*`, `CODE_ANALYSIS_*`, `RESUME_MAX_BYTES`, `SCORECARD_DEFAULT_TTL_SECONDS` | Queue retries and concurrency, cache TTLs, advisory limits, PDF upload size, and sharing lifetime. |
+
+[Root and web environment examples](.env.example) · [Web environment](apps/web/.env.local.example)
+
+## Tests and benchmarks
+
+Use a disposable migrated database and Redis instance for `npm test`. Tests exercise PostgreSQL constraints and real BullMQ queues, with controlled authentication and provider fixtures where credentials are needed.
+
+```bash
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
+npm run build
+npm run benchmark -- cache
+npm run benchmark -- concurrency
+```
+
+Day 30 local measurements found **81.82% fewer outbound requests (55 cold, 10 warm)** and **one admission, one persisted run, one queued job, and zero duplicate executions across 100 simultaneous submissions**. The cache profile includes five candidates with GitHub, Codeforces, and a fixture authorized LeetCode transport. Requests are counted by a loopback provider server. Benchmark B sends HTTP requests through the real Express admission route before starting the real worker. [Reproduction, raw counts, and environment](docs/RELEASE-AUDIT.md#benchmarks)
+
+## Deployment and known limitations
+
+Deploy the built web app, API, and worker as separate services. Apply migrations and seed scoring rules before enabling collection. Set the production Clerk publishable key at web build time. Use matching Clerk server credentials, HTTPS, private PostgreSQL and Redis with authentication and TLS as appropriate, restricted credentials, protected backups, and independently monitored worker and queue health. Configure upstream request limits, timeouts, and edge throttling for auth, public routes, and uploads. Run `node apps/api/dist/index.js`, `node apps/worker/dist/index.js`, and `npm exec --workspace=@devrank/web -- next start` after building.
+
+- Clerk sign-in for the complete candidate and recruiter journeys and live OpenAI feedback and repository analysis require configured credentials and test accounts. Day 30 verified these flows in local integration tests or browser fixtures where applicable.
+- The default worker uses manual fallback for LeetCode unless integrated with a permitted GraphQL transport. Bio ownership checks vary by platform. Account control and repository structure provide limited evidence about authorship and code behavior.
+- Blind review can reduce identity exposure within the review context. Technical evidence can still be correlated with outside information. Revocation applies to subsequent access, and recipients may retain earlier downloads.
+- PDF structural inspection has limited scope. Production malware scanning, infrastructure hardening, and provider-backed staging validation remain release prerequisites. [Release readiness and open checks](docs/RELEASE-AUDIT.md)

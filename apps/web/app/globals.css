@@ -11,8 +11,9 @@
     --color-text: #0f172a;
     --color-text-muted: #64748b;
     --color-text-subtle: #94a3b8;
-    --color-brand: #3b82f6;
-    --color-brand-hover: #2563eb;
+    color-scheme: light;
+    --color-brand: #2563eb;
+    --color-brand-hover: #1d4ed8;
     --color-brand-subtle: #eff6ff;
     --color-success: #22c55e;
     --color-success-subtle: #f0fdf4;
@@ -23,6 +24,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --color-bg: #0f172a;
     --color-bg-subtle: #1e293b;
     --color-bg-muted: #334155;

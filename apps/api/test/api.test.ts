@@ -11,6 +11,28 @@ describe("health endpoints", () => {
     expect(response.body).toEqual({ status: "ok" });
   });
 
+  it("disables shared caching and content sniffing for API errors", async () => {
+    const response = await request(app)
+      .get("/api/v1/auth/me")
+      .set("Origin", "https://untrusted.example");
+    expect(response.status).toBe(401);
+    expect(response.headers["cache-control"]).toBe("private, no-store");
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("returns a fixed malformed JSON error without reflecting the request body", async () => {
+    const response = await request(app)
+      .post("/api/v1/auth/role")
+      .type("json")
+      .send("sensitive-malformed-content");
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toBe(
+      "Request body contains invalid JSON",
+    );
+    expect(response.text).not.toContain("sensitive-malformed-content");
+  });
+
   it("reports database readiness", async () => {
     const response = await request(app).get("/ready");
     expect(response.status).toBe(200);

@@ -48,12 +48,15 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
       if (event.type === "user.updated") {
         const email =
           data.email_addresses?.find(
-            (item: any) => item.id === data.primary_email_address_id,
+            (item: any) =>
+              item.id === data.primary_email_address_id &&
+              item.verification?.status === "verified",
           )?.email_address ?? null;
         const github = data.external_accounts?.find(
           (account: any) =>
-            String(account.provider).toLowerCase().includes("github") &&
-            account.verification?.status === "verified",
+            ["github", "oauth_github"].includes(
+              String(account.provider).toLowerCase(),
+            ) && account.verification?.status === "verified",
         );
         const githubHandle = github?.username;
         const name =
@@ -65,7 +68,7 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
           if (!user) return;
           await tx.user.update({
             where: { id: user.id },
-            data: { email: email?.toLowerCase(), name },
+            data: { email: email?.toLowerCase() ?? null, name },
           });
           if (typeof githubHandle === "string" && githubHandle) {
             const profile = await lockCandidateProfile(tx, user.id);

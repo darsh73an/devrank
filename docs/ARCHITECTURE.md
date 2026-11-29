@@ -4,8 +4,8 @@ DevRank is a TypeScript monorepo for developer assessment and recruitment. The r
 
 - `apps/web`: Next.js App Router UI for candidates and recruiters.
 - `apps/api`: Express REST API. It owns authentication, consent enforcement, profile and recruiter workflows, and access to persistent application data.
-- `apps/worker`: asynchronous collection, repository analysis, scoring, and report generation workers. Redis and BullMQ provide queueing and caching as these milestones are implemented.
-- `packages/contracts`: shared TypeScript contracts, with Zod schemas added in Days 4–5.
+- `apps/worker`: asynchronous collection, repository analysis, scoring, and report generation workers. Redis and BullMQ provide queueing and evidence caching.
+- `packages/contracts`: shared TypeScript contracts and Zod schemas.
 
 ## Data and processing
 
@@ -20,7 +20,7 @@ The four supported role targets are SDE, Frontend, Backend, and Full Stack. Cand
 
 ## Local development
 
-Copy `.env.example` to `.env`, then run `docker compose up -d` to start PostgreSQL and Redis. Use the root npm scripts to run workspace type checks, linting, formatting checks, and builds. The API exposes `GET /health` for a basic process health check; database readiness will be added with the Prisma milestone.
+Copy `.env.example` to `.env`, then run `docker compose up -d` to start PostgreSQL and Redis. Use the root npm scripts to run workspace type checks, linting, formatting checks, and builds. The API exposes `GET /health` for process liveness and `GET /ready` for PostgreSQL readiness. Worker and queue readiness require independent operational checks. The API stops accepting requests on SIGINT or SIGTERM and closes database connections after its HTTP server drains.
 
 ## Background collection
 
@@ -135,3 +135,9 @@ If OpenAI is configured, it receives anonymous, server-rendered facts and can se
 Stages progress from shortlisted to screening, interview, offer, and hired. Any nonterminal stage can transition to rejected. An accept decision records hiring from offer. Interview and offer transitions require a named review and active outreach consent. Shortlisting and internal screening use discovery consent. Job and candidate locks serialize mutations with job settings and consent changes. The shortlist pins the available score snapshot, and audit events record stage transitions and feedback changes. Reviewers can read closed pipelines and exports while consent remains active. Closed jobs reject pipeline updates.
 
 Blind review uses job-scoped references and suppresses identifying fields and private text. Recruiter resumes require active discovery and resume-sharing consent on an open, owned, named pipeline. The pipeline APIs expose no contact fields. Named discovery detail continues to enforce contact-sharing consent independently. Pipeline CSV excludes private notes and interview feedback and uses the discovery CSV escaping rules. Consent changes apply on subsequent requests. Previously issued downloads and technical signals that can be correlated externally remain privacy limits.
+
+## Identity and release verification
+
+The API looks up local users by Clerk subject and only uses verified primary email for email-dependent flows. Email conflicts require operator review of the Clerk identity and local account ownership. Role selection acquires a lock on the PostgreSQL user row before checking eligibility and accepting a recruiter invitation. The Next.js server forwards bearer tokens to the API. Express sends no cross-origin access headers and uses no-store and no-sniff response headers.
+
+The Day 30 audit records the conditions used to exercise the API, worker, cache, and browser, along with the remaining provider and deployment requirements. [Release audit](RELEASE-AUDIT.md)

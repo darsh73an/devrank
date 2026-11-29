@@ -122,7 +122,7 @@ export const ROLE_SCORING_RULE_SEEDS: RoleScoringRuleSeed[] = [
   },
 ];
 
-export async function seedDatabase(client: PrismaClient): Promise<void> {
+export async function seedScoringRules(client: PrismaClient): Promise<void> {
   for (const rule of ROLE_SCORING_RULE_SEEDS) {
     await client.roleScoringRule.upsert({
       where: { role: rule.role },
@@ -143,6 +143,10 @@ export async function seedDatabase(client: PrismaClient): Promise<void> {
       },
     });
   }
+}
+
+export async function seedDatabase(client: PrismaClient): Promise<void> {
+  await seedScoringRules(client);
 
   await client.user.upsert({
     where: { clerkUserId: "seed_admin_001" },
@@ -257,8 +261,13 @@ export async function seedDatabase(client: PrismaClient): Promise<void> {
 
 async function main(): Promise<void> {
   try {
-    await seedDatabase(prisma);
-    console.log("Seeded DevRank database successfully.");
+    if (process.argv.includes("--rules-only")) {
+      await seedScoringRules(prisma);
+      console.log("Seeded DevRank scoring rules.");
+    } else {
+      await seedDatabase(prisma);
+      console.log("Seeded DevRank database successfully.");
+    }
   } finally {
     await prisma.$disconnect();
     await pool.end();
@@ -266,8 +275,8 @@ async function main(): Promise<void> {
 }
 
 if (require.main === module) {
-  main().catch((error) => {
-    console.error("Failed to seed DevRank database:", error);
+  main().catch(() => {
+    console.error("Failed to seed DevRank database.");
     process.exit(1);
   });
 }

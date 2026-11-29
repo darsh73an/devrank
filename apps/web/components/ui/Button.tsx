@@ -15,7 +15,7 @@ const variantStyles: Record<Variant, string> = {
   primary:
     "bg-blue-600 text-white hover:bg-blue-700 focus-visible:ring-blue-600 border border-transparent",
   secondary:
-    "bg-transparent text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950 border border-blue-600",
+    "bg-transparent text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950 border border-blue-600 dark:border-blue-400",
   ghost:
     "bg-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent",
   danger:
