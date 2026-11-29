@@ -1,25 +1,19 @@
 import { randomBytes } from "node:crypto";
 import {
   PLATFORM_METADATA,
+  PLATFORM_VERIFICATION_INSTRUCTIONS,
   PlatformHandleSchema,
   type Platform,
 } from "@devrank/contracts";
 import { z } from "zod";
 import { normalizePlatformAccount } from "./platformNormalizer";
 
-const instructions = {
-  github: "Add the token to your public GitHub bio or display name.",
-  leetcode: "Add the token to your public LeetCode About Me or display name.",
-  codeforces: "Add the token to your public Codeforces first or last name.",
-  codewars: "Add the token to your public Codewars name.",
-  atcoder: "Add the token to your public AtCoder affiliation.",
-};
-export type TokenPlatform = keyof typeof instructions;
+export type TokenPlatform = keyof typeof PLATFORM_VERIFICATION_INSTRUCTIONS;
 
 export function supportsTokenVerification(
   platform: Platform,
 ): platform is TokenPlatform {
-  return Object.hasOwn(instructions, platform);
+  return Object.hasOwn(PLATFORM_VERIFICATION_INSTRUCTIONS, platform);
 }
 
 export function createVerificationChallenge(
@@ -32,7 +26,7 @@ export function createVerificationChallenge(
     handle,
     verificationToken: `devrank-${randomBytes(16).toString("hex")}`,
     expiresAt: new Date(now.getTime() + 30 * 60 * 1000).toISOString(),
-    instructions: instructions[platform],
+    instructions: PLATFORM_VERIFICATION_INSTRUCTIONS[platform],
   };
 }
 

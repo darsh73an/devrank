@@ -92,9 +92,21 @@ model User {
   auditLogs            AuditLog[]            @relation("AuditLogActor")
 }
 
+enum CandidateOnboardingStep {
+  role
+  profile
+  platforms
+  verification
+  resume
+  projects
+  consent
+  evaluation
+}
+
 model CandidateProfile {
   id                      String                   @id @default(cuid())
   userId                  String                   @unique
+  onboardingStep          CandidateOnboardingStep  @default(role)
   targetRole              DeveloperRole?
   bio                     String?
   location                String?

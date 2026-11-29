@@ -48,7 +48,7 @@ export const CONSENT_PURPOSE_METADATA: Record<
     purpose: "recruiter_outreach",
     label: "Recruiter Outreach",
     description:
-      "Allows recruiters to shortlist you for open roles and initiate interview outreach through DevRank.",
+      "Allows eligible recruiters to move your application to interview or offer in a named review.",
     requiredForEvaluation: false,
   },
   contact_sharing: {
@@ -69,7 +69,7 @@ export const CONSENT_PURPOSE_METADATA: Record<
     purpose: "resume_sharing",
     label: "Recruiter Resume Access",
     description:
-      "Allows recruiters reviewing you in their open job pipeline to download your resume.",
+      "Allows eligible recruiters to download your resume from an open, named job pipeline. Recruiter discovery must also be granted.",
     requiredForEvaluation: false,
   },
 };

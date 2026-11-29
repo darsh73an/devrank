@@ -1,0 +1,564 @@
+"use client";
+
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import {
+  CONSENT_PURPOSE_METADATA,
+  ConsentPurposeSchema,
+  DEVELOPER_ROLE_METADATA,
+  DeveloperRoleSchema,
+  EXPERIENCE_LEVEL_METADATA,
+  ExperienceLevelSchema,
+  type CandidateConsentState,
+  type CandidateOnboardingStep,
+  type CandidateProfile,
+  type CollectionStatusResponse,
+  type PlatformAccount,
+  type ResumeStatusSchema,
+  type UpdateCandidateProfile,
+} from "@devrank/contracts";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+} from "../../../../components/ui";
+import {
+  removeResume,
+  saveConsents,
+  updateProfile,
+  uploadResume,
+} from "./actions";
+import { Evaluation } from "./Evaluation";
+import {
+  nextSavedStep,
+  profileInput,
+  projectInput,
+  resumeStep,
+  roleInput,
+  stepLabels,
+  steps,
+  validateResume,
+} from "./forms";
+import { useOperation } from "./operation";
+import { inputClass, ManualStatsDialog, PlatformSteps } from "./PlatformSteps";
+
+export function Wizard({
+  profile: initialProfile,
+  accounts: initialAccounts,
+  consents: initialConsents,
+  resume,
+  evaluation: initialEvaluation,
+  step,
+}: {
+  profile: CandidateProfile;
+  accounts: PlatformAccount[];
+  consents: CandidateConsentState;
+  resume: ReturnType<typeof ResumeStatusSchema.parse>;
+  evaluation: CollectionStatusResponse;
+  step?: string;
+}) {
+  const [profile, setProfile] = useState(initialProfile);
+  const [accounts, setAccounts] = useState(initialAccounts);
+  const [consents, setConsents] = useState(initialConsents);
+  const [hasResume, setHasResume] = useState(resume.hasResume);
+  const [evaluation, setEvaluation] = useState(initialEvaluation);
+  const [section, setSection] = useState(() =>
+    resumeStep(profile.onboardingStep, !!profile.targetRole, step),
+  );
+  const [manualAccount, setManualAccount] = useState<PlatformAccount>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const changed = useRef(false);
+  const operation = useOperation();
+  const index = steps.indexOf(section);
+  const furthest = steps.indexOf(profile.onboardingStep);
+
+  useEffect(() => {
+    if (changed.current) heading.current?.focus();
+  }, [section]);
+
+  function navigate(destination: CandidateOnboardingStep) {
+    changed.current = true;
+    operation.setMessage(undefined);
+    setSection(destination);
+  }
+
+  function saveAndContinue(input: UpdateCandidateProfile = {}) {
+    const next = steps[index + 1];
+    const onboardingStep = nextSavedStep(profile.onboardingStep, next);
+    if (
+      onboardingStep === profile.onboardingStep &&
+      !Object.keys(input).length
+    ) {
+      navigate(next);
+      return;
+    }
+    void operation.execute(
+      () => updateProfile({ ...input, onboardingStep }),
+      (updated) => {
+        setProfile(updated);
+        navigate(next);
+      },
+    );
+  }
+
+  function updateAccount(updated: PlatformAccount) {
+    setAccounts((previous) =>
+      [
+        ...previous.filter(({ platform }) => platform !== updated.platform),
+        updated,
+      ].sort((a, b) => a.platform.localeCompare(b.platform)),
+    );
+  }
+
+  const continueButton = (
+    <Button
+      type="button"
+      disabled={operation.busy}
+      onClick={() => saveAndContinue()}
+    >
+      Continue
+    </Button>
+  );
+  let content: ReactNode;
+
+  switch (section) {
+    case "role":
+      content = (
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const parsed = roleInput(new FormData(event.currentTarget));
+            if (!parsed.success)
+              return operation.setMessage({
+                error: true,
+                text: "Choose a target role.",
+              });
+            saveAndContinue({ targetRole: parsed.data });
+          }}
+        >
+          <fieldset className="grid gap-2 sm:grid-cols-2">
+            <legend className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+              Choose the role that best matches the work you want assessed.
+            </legend>
+            {DeveloperRoleSchema.options.map((role) => {
+              const info = DEVELOPER_ROLE_METADATA[role];
+              return (
+                <label
+                  key={role}
+                  className="flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 p-3 has-checked:border-blue-500 has-checked:bg-blue-50 dark:border-slate-700 dark:has-checked:bg-blue-950"
+                >
+                  <input
+                    className="mt-1 accent-blue-600"
+                    type="radio"
+                    name="targetRole"
+                    value={role}
+                    defaultChecked={role === profile.targetRole}
+                    required
+                  />
+                  <span className="space-y-1">
+                    <span className="block text-sm font-semibold">
+                      {info.shortLabel}
+                    </span>
+                    <span className="block text-sm text-slate-600 dark:text-slate-400">
+                      {info.description}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+          <Button type="submit" loading={operation.busy}>
+            Save and continue
+          </Button>
+        </form>
+      );
+      break;
+    case "profile":
+      content = (
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const parsed = profileInput(new FormData(event.currentTarget));
+            if (!parsed.success)
+              return operation.setMessage({
+                error: true,
+                text: "Check your profile fields. Use an HTTP or HTTPS portfolio URL and stay within the character limits.",
+              });
+            saveAndContinue(parsed.data);
+          }}
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            These optional details describe your experience and work.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm">
+              Experience
+              <select
+                className={inputClass}
+                name="experienceLevel"
+                defaultValue={profile.experienceLevel ?? ""}
+              >
+                <option value="">Select experience</option>
+                {ExperienceLevelSchema.options.map((level) => (
+                  <option key={level} value={level}>
+                    {EXPERIENCE_LEVEL_METADATA[level].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm">
+              Location
+              <input
+                className={inputClass}
+                name="location"
+                maxLength={120}
+                defaultValue={profile.location ?? ""}
+              />
+            </label>
+          </div>
+          <label className="grid gap-1 text-sm">
+            Portfolio URL
+            <input
+              className={inputClass}
+              name="portfolioUrl"
+              type="url"
+              maxLength={2048}
+              defaultValue={profile.portfolioUrl ?? ""}
+              placeholder="https://example.com"
+            />
+          </label>
+          <label className="grid gap-1 text-sm">
+            Bio
+            <textarea
+              className={inputClass}
+              name="bio"
+              rows={4}
+              maxLength={1000}
+              defaultValue={profile.bio ?? ""}
+            />
+          </label>
+          <Button type="submit" loading={operation.busy}>
+            Save and continue
+          </Button>
+        </form>
+      );
+      break;
+    case "platforms":
+    case "verification":
+      content = (
+        <>
+          <PlatformSteps
+            accounts={accounts}
+            verification={section === "verification"}
+            operation={operation}
+            onAccount={updateAccount}
+            onUnlink={(platform) =>
+              setAccounts((previous) =>
+                previous.filter((account) => account.platform !== platform),
+              )
+            }
+            onManual={setManualAccount}
+          />
+          {continueButton}
+        </>
+      );
+      break;
+    case "resume":
+      content = (
+        <>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Your PDF is private by default. It provides context for eligible
+            recruiters if you grant access. Skipping it has no effect on your
+            score.
+          </p>
+          {hasResume ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="success">PDF stored</Badge>
+              <a
+                href="/candidate/onboarding/resume"
+                className="rounded px-2 py-1 text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
+              >
+                Download PDF
+              </a>
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                disabled={operation.busy}
+                onClick={() =>
+                  void operation.execute(removeResume, () => {
+                    setHasResume(false);
+                    return "Resume deleted.";
+                  })
+                }
+              >
+                Delete PDF
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              No resume uploaded.
+            </p>
+          )}
+          <form
+            className="space-y-3"
+            onSubmit={async (event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const data = new FormData(form);
+              const error = validateResume(data.get("resume"), resume.maxBytes);
+              if (error)
+                return operation.setMessage({ error: true, text: error });
+              await operation.execute(
+                () => uploadResume(data),
+                () => {
+                  form.reset();
+                  setHasResume(true);
+                  return "Resume saved.";
+                },
+              );
+            }}
+          >
+            <label className="grid gap-1 text-sm">
+              Select PDF (
+              {new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(
+                resume.maxBytes / 1024 ** 2,
+              )}{" "}
+              MB limit)
+              <input
+                name="resume"
+                className={inputClass}
+                type="file"
+                accept=".pdf,application/pdf"
+                required
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                variant="secondary"
+                loading={operation.busy}
+              >
+                {hasResume ? "Replace PDF" : "Upload PDF"}
+              </Button>
+              <Button
+                type="button"
+                disabled={operation.busy}
+                onClick={() => saveAndContinue()}
+              >
+                {hasResume ? "Continue" : "Skip resume"}
+              </Button>
+            </div>
+          </form>
+        </>
+      );
+      break;
+    case "projects":
+      content = (
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const parsed = projectInput(new FormData(event.currentTarget));
+            if (!parsed.success)
+              return operation.setMessage({
+                error: true,
+                text: "Enter up to five valid HTTP or HTTPS links, one per line.",
+              });
+            saveAndContinue(parsed.data);
+          }}
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Add up to five public links. With data collection permission,
+            DevRank can check whether these deployments are reachable.
+          </p>
+          <label className="grid gap-1 text-sm">
+            Live project URLs, one per line
+            <textarea
+              className={inputClass}
+              name="deploymentUrls"
+              rows={4}
+              maxLength={10245}
+              defaultValue={profile.deploymentUrls.join("\n")}
+              placeholder="https://project.example.com"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" loading={operation.busy}>
+              Save and continue
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={operation.busy}
+              onClick={() => saveAndContinue()}
+            >
+              {profile.deploymentUrls.length
+                ? "Keep saved links"
+                : "Skip projects"}
+            </Button>
+          </div>
+        </form>
+      );
+      break;
+    case "consent":
+      content = (
+        <>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            You can grant or revoke each permission independently. Evaluation
+            uses public coding activity, selected GitHub repository signals,
+            deployment reachability, and any self-reported stats you add. These
+            inputs support role scoring and feedback. When configured, OpenAI
+            receives selected, sanitized assessment signals to help generate
+            feedback.
+          </p>
+          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+            {ConsentPurposeSchema.options.map((purpose) => {
+              const info = CONSENT_PURPOSE_METADATA[purpose];
+              const granted = consents.permissions[purpose];
+              return (
+                <li
+                  key={purpose}
+                  className="flex flex-wrap items-center justify-between gap-2 p-3 sm:flex-nowrap"
+                >
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold">
+                      {info.label}{" "}
+                      <Badge variant={granted ? "success" : "default"}>
+                        {granted ? "Granted" : "Off"}
+                      </Badge>
+                    </p>
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      {info.description}{" "}
+                      {info.requiredForEvaluation &&
+                        "Required to submit an evaluation."}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={granted ? "ghost" : "secondary"}
+                    disabled={operation.busy}
+                    aria-label={`${granted ? "Revoke" : "Grant"} ${info.label}`}
+                    onClick={() =>
+                      void operation.execute(
+                        () =>
+                          saveConsents({
+                            consents: [{ purpose, granted: !granted }],
+                          }),
+                        (updated) => {
+                          setConsents(updated);
+                          return `${info.label} ${updated.permissions[purpose] ? "granted" : "revoked"}.`;
+                        },
+                      )
+                    }
+                  >
+                    {granted ? "Revoke" : "Grant"}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+          {continueButton}
+        </>
+      );
+      break;
+    case "evaluation":
+      content = (
+        <Evaluation
+          evaluation={evaluation}
+          onEvaluation={setEvaluation}
+          consent={consents.permissions.data_collection}
+          operation={operation}
+          accounts={accounts}
+          onManual={setManualAccount}
+          onConsent={() => navigate("consent")}
+        />
+      );
+      break;
+  }
+
+  return (
+    <section className="mx-auto max-w-5xl space-y-5">
+      <header>
+        <h1 className="text-2xl">Evaluation setup</h1>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          Set up a developer assessment. Your saved changes are available when
+          you return.
+        </p>
+      </header>
+      <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <Card as="nav" className="p-2">
+          <ol
+            aria-label="Evaluation setup steps"
+            className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1"
+          >
+            {steps.map((item, position) => (
+              <li key={item}>
+                <button
+                  type="button"
+                  aria-current={item === section ? "step" : undefined}
+                  disabled={
+                    operation.busy ||
+                    position > furthest ||
+                    (!profile.targetRole && position > 0)
+                  }
+                  onClick={() => navigate(item)}
+                  className="w-full rounded-md px-2 py-2 text-left text-sm font-medium hover:bg-slate-100 aria-[current=step]:bg-blue-50 aria-[current=step]:text-blue-800 disabled:opacity-50 dark:hover:bg-slate-800 dark:aria-[current=step]:bg-blue-950 dark:aria-[current=step]:text-blue-300"
+                >
+                  {stepLabels[item]}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </Card>
+        <Card as="section">
+          <CardHeader>
+            <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">
+              {stepLabels[section]}
+            </h2>
+          </CardHeader>
+          <CardContent className="space-y-4 px-4 sm:px-6">
+            {operation.message &&
+              (operation.message.error ? (
+                <Alert variant="error">{operation.message.text}</Alert>
+              ) : (
+                <p
+                  role="status"
+                  className="text-sm text-green-700 dark:text-green-400"
+                >
+                  {operation.message.text}
+                </p>
+              ))}
+            <div className="space-y-4" key={section}>
+              {content}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+      {manualAccount && (
+        <ManualStatsDialog
+          account={manualAccount}
+          onClose={() => setManualAccount(undefined)}
+          onSave={(account) => {
+            updateAccount(account);
+            operation.setMessage({
+              error: false,
+              text: "Self-reported stats saved.",
+            });
+          }}
+        />
+      )}
+    </section>
+  );
+}

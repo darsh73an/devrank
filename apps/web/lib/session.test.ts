@@ -1,0 +1,104 @@
+import { auth } from "@clerk/nextjs/server";
+import type { AuthMeResponse } from "@devrank/contracts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchMe } from "./api";
+import { requireRole } from "./session";
+
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
+vi.mock("./auth-config", () => ({ clerkConfigured: true }));
+vi.mock("./api", () => ({ fetchMe: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(path);
+  },
+}));
+
+const newAccount: AuthMeResponse = {
+  id: "account",
+  clerkUserId: "clerk-user",
+  name: null,
+  email: null,
+  onboardingComplete: false,
+  role: "candidate",
+  candidateProfile: null,
+  recruiterProfile: null,
+};
+
+const candidate: AuthMeResponse = {
+  ...newAccount,
+  onboardingComplete: true,
+  candidateProfile: {
+    id: "candidate-profile",
+    targetRole: null,
+    experienceLevel: null,
+    collectionStatus: "pending",
+  },
+};
+
+const recruiter: AuthMeResponse = {
+  ...newAccount,
+  role: "recruiter",
+  onboardingComplete: true,
+  recruiterProfile: { id: "recruiter-profile", companyName: null, title: null },
+};
+
+const admin: AuthMeResponse = {
+  ...newAccount,
+  role: "admin",
+  onboardingComplete: true,
+};
+
+const session = {
+  userId: "clerk-user",
+  getToken: async () => "session-token",
+  redirectToSignIn: () => {
+    throw new Error("/sign-in");
+  },
+} as Awaited<ReturnType<typeof auth>>;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(auth).mockResolvedValue(session);
+});
+
+describe("workspace access", () => {
+  it.each(["candidate", "recruiter"] as const)(
+    "admits the API-verified %s role",
+    async (role) => {
+      const account = role === "candidate" ? candidate : recruiter;
+      vi.mocked(fetchMe).mockResolvedValue(account);
+      await expect(requireRole(role)).resolves.toBe(account);
+      expect(fetchMe).toHaveBeenCalledWith("session-token");
+    },
+  );
+
+  it.each([
+    [candidate, "recruiter", "/candidate/dashboard"],
+    [recruiter, "candidate", "/recruiter/dashboard"],
+    [newAccount, "candidate", "/onboarding"],
+    [newAccount, "recruiter", "/onboarding"],
+    [admin, "candidate", "/workspace"],
+    [admin, "recruiter", "/workspace"],
+    [{ ...candidate, candidateProfile: null }, "candidate", "/workspace"],
+  ] as const)(
+    "redirects ineligible accounts from %j, %s to %s",
+    async (account, role, destination) => {
+      vi.mocked(fetchMe).mockResolvedValue(account);
+      await expect(requireRole(role)).rejects.toThrow(destination);
+    },
+  );
+
+  it("redirects anonymous users before calling the API", async () => {
+    vi.mocked(auth).mockResolvedValue({
+      ...session,
+      userId: null,
+    } as typeof session);
+    await expect(requireRole("candidate")).rejects.toThrow("/sign-in");
+    expect(fetchMe).not.toHaveBeenCalled();
+  });
+
+  it("fails closed if the API cannot verify the account", async () => {
+    vi.mocked(fetchMe).mockRejectedValue(new Error("API unavailable"));
+    await expect(requireRole("candidate")).rejects.toThrow("API unavailable");
+  });
+});

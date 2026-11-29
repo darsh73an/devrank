@@ -65,6 +65,18 @@ export async function uploadCandidateResume(userId: string, content: Buffer) {
   });
 }
 
+export async function getCandidateResumeStatus(userId: string) {
+  const profile = await prisma.candidateProfile.findUnique({
+    where: { userId },
+    select: { resume: { select: { id: true } } },
+  });
+  if (!profile)
+    throw Object.assign(new Error("Candidate profile not found"), {
+      status: 404,
+    });
+  return { hasResume: Boolean(profile.resume), maxBytes: resumeMaxBytes() };
+}
+
 export function getCandidateResume(userId: string) {
   return withCandidateProfile(userId, readResume);
 }

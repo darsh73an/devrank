@@ -3,6 +3,7 @@ import {
   ApiSuccessResponseSchema,
   CandidateDiscoveryQuerySchema,
   IdSchema,
+  ResumeStatusSchema,
   ResumeUploadSchema,
 } from "@devrank/contracts";
 import {
@@ -13,6 +14,7 @@ import {
 import {
   deleteCandidateResume,
   getCandidateResume,
+  getCandidateResumeStatus,
   getRecruiterResume,
   resumeMaxBytes,
   uploadCandidateResume,
@@ -68,6 +70,18 @@ candidateResumeRouter.post("/", checkUpload, async (req, res, next) => {
     next(error);
   }
 });
+const statusResponse = ApiSuccessResponseSchema(ResumeStatusSchema);
+candidateResumeRouter.get("/status", async (req, res, next) => {
+  try {
+    const data = await getCandidateResumeStatus(req.authUser!.id);
+    res.json(
+      statusResponse.parse({ success: true, data, requestId: req.requestId }),
+    );
+  } catch (error) {
+    next(error);
+  }
+});
+
 candidateResumeRouter.get("/", async (req, res, next) => {
   try {
     sendPdf(res, await getCandidateResume(req.authUser!.id));

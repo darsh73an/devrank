@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
   CandidateProfileSchema,
+  CandidateOnboardingStepSchema,
   CollectionRunSchema,
   CollectionStatusResponseSchema,
   DeleteCandidateProfileResponseSchema,
@@ -16,6 +17,7 @@ import {
   requireRole,
 } from "../middleware/auth";
 import type { VerificationFetchers } from "../services/platformVerifier";
+import { withCandidateProfile } from "../services/candidateProfiles";
 import { collectionService } from "../services/collection";
 import { candidateConsentsRouter } from "./candidateConsents";
 import { createPlatformRouter } from "./platforms";
@@ -92,33 +94,57 @@ export function createCandidateRouter(
 
   router.put("/profile", ...guards, async (req, res, next) => {
     try {
-      const input = UpdateCandidateProfileSchema.parse(req.body);
-      const userId = req.authUser!.id;
-      const response = await prisma.$transaction(async (tx) => {
-        const profile = await tx.candidateProfile
-          .update({
-            where: { userId },
-            data: input,
-          })
-          .catch((error: { code?: string }) => {
-            if (error.code === "P2025") throw profileNotFound();
-            throw error;
+      const { onboardingStep, ...input } = UpdateCandidateProfileSchema.parse(
+        req.body,
+      );
+      const response = await withCandidateProfile(
+        req.authUser!.id,
+        async (tx, id, userId) => {
+          let nextStep;
+          if (onboardingStep) {
+            const current = await tx.candidateProfile.findUniqueOrThrow({
+              where: { id },
+              select: { onboardingStep: true, targetRole: true },
+            });
+            const steps = CandidateOnboardingStepSchema.options;
+            const advance =
+              steps.indexOf(onboardingStep) -
+              steps.indexOf(current.onboardingStep);
+            if (
+              advance > 1 ||
+              (advance === 1 && !(input.targetRole ?? current.targetRole))
+            )
+              throw Object.assign(
+                new Error("Complete the current onboarding step first"),
+                { status: 409 },
+              );
+            if (advance === 1) nextStep = onboardingStep;
+          }
+          const profile = await tx.candidateProfile.update({
+            where: { id },
+            data: { ...input, ...(nextStep && { onboardingStep: nextStep }) },
           });
-        await tx.auditLog.create({
-          data: {
-            actorUserId: userId,
-            action: "candidate.profile_updated",
-            entityType: "CandidateProfile",
-            entityId: profile.id,
-            metadata: { fields: Object.keys(input) },
-          },
-        });
-        return profileResponse.parse({
-          success: true,
-          data: serializeProfile(profile),
-          requestId: req.requestId,
-        });
-      });
+          await tx.auditLog.create({
+            data: {
+              actorUserId: userId,
+              action: "candidate.profile_updated",
+              entityType: "CandidateProfile",
+              entityId: profile.id,
+              metadata: {
+                fields: [
+                  ...Object.keys(input),
+                  ...(nextStep ? ["onboardingStep"] : []),
+                ],
+              },
+            },
+          });
+          return profileResponse.parse({
+            success: true,
+            data: serializeProfile(profile),
+            requestId: req.requestId,
+          });
+        },
+      );
       res.json(response);
     } catch (error) {
       next(error);

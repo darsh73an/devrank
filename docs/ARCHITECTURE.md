@@ -60,6 +60,12 @@ The cache stores allowlisted observations and provenance. Credentials, raw API b
 
 The API integration suite runs two Vitest workers. Local measurements after the interruption showed peak PostgreSQL sessions fall from 40 to 18 and observed lock waiters from two to zero. Both benchmark runs passed. Earlier timeouts did not reproduce, and assertion and timeout settings were preserved.
 
+## Candidate evaluation setup
+
+Candidates enter the wizard at `/candidate/onboarding` after account setup or from candidate navigation. `GET /api/v1/candidate/profile` returns the saved `onboardingStep`. The profile update endpoint advances it one step at a time under the candidate lock, starting with a valid target role. Candidates can revisit earlier steps without moving the saved step backward. Profile updates, account verification, manual stats, PDF operations and consent writes use their owner-scoped APIs.
+
+Next.js forwards the signed-in session to Express from the server. Express enforces the candidate role and ownership. The wizard submits to the existing collection endpoint and reads the latest run for progress, fallback and failure states. Queue admission retains the existing consent, active-run and cooldown checks.
+
 ## Candidate reports and evidence
 
 | Endpoint                         | Access and behavior                                                                                                                                                   |
@@ -81,6 +87,7 @@ Candidates set `scorecard_sharing` through `PUT /api/v1/candidate/consents`. `PO
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/v1/candidate/resume`                               | Candidate owner. Upload or replace one PDF using a raw `application/pdf` body. An optional `X-Resume-Filename` must be a plain PDF filename. Returns an opaque ID, byte count, and upload time. |
 | `GET /api/v1/candidate/resume`                                | Candidate owner. Downloads the current resume as an attachment.                                                                                                                                 |
+| `GET /api/v1/candidate/resume/status`                         | Candidate owner. Returns whether a resume exists and the configured upload size limit.                                                                                                          |
 | `DELETE /api/v1/candidate/resume`                             | Candidate owner. Deletes the bytes and ends access.                                                                                                                                             |
 | `GET /api/v1/recruiter/candidates/:candidateProfileId/resume` | Authenticated recruiter who owns an open job with the candidate in its pipeline. Each read also requires active `resume_sharing` consent.                                                       |
 

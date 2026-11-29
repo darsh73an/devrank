@@ -705,6 +705,26 @@ describe("private candidate resumes", () => {
     await download(resumePath, "resume").expect(200);
   });
 
+  it("returns only owned resume presence and the upload limit without downloading the file", async () => {
+    const status = `${resumePath}/status`;
+    const read = (label: string) => browse().get(status).set(headers(label));
+    vi.stubEnv("RESUME_MAX_BYTES", "4096");
+    await browse().get(status).expect(401);
+    await read("reviewer").expect(403);
+    await browse().delete(resumePath).set(headers("delete")).expect(204);
+    expect((await read("delete").expect(200)).body.data).toEqual({
+      hasResume: false,
+      maxBytes: 4096,
+    });
+    await upload("delete", await makePdf()).expect(201);
+    const present = await read("delete").expect(200);
+    expect(present.headers["cache-control"]).toBe("no-store");
+    expect(present.body.data).toEqual({ hasResume: true, maxBytes: 4096 });
+    expect((await read("other").expect(200)).body.data.hasResume).toBe(false);
+    await browse().delete(resumePath).set(headers("delete")).expect(204);
+    expect((await read("delete").expect(200)).body.data.hasResume).toBe(false);
+  });
+
   it("deletes bytes and removes access when a resume or its candidate profile is deleted", async () => {
     const owner = await candidate("delete");
     const bytes = await makePdf();

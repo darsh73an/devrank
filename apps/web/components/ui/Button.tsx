@@ -40,8 +40,8 @@ export function Button({
   return (
     <button
       {...props}
-      disabled={disabled ?? loading}
-      aria-disabled={disabled ?? loading}
+      disabled={disabled || loading}
+      aria-disabled={disabled || loading}
       className={clsx(
         "inline-flex items-center justify-center gap-2 font-medium transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
@@ -53,7 +53,7 @@ export function Button({
     >
       {loading && (
         <svg
-          className="animate-spin h-4 w-4"
+          className="motion-safe:animate-spin h-4 w-4"
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"

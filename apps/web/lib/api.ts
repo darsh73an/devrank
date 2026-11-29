@@ -1,189 +1,109 @@
-/**
- * DevRank typed API client.
- *
- * Uses the backend's standard error/success envelope shapes from @devrank/contracts.
- * Types are inlined here to avoid bundling backend-only Zod schemas into the client.
- */
+import {
+  ApiErrorResponseSchema,
+  ApiSuccessResponseSchema,
+  AuthMeResponseSchema,
+  IsoDateTimeSchema,
+  type SelectUserRole,
+} from "@devrank/contracts";
 
-export interface ApiError {
-  code: string;
-  message: string;
-  details?: unknown;
-  requestId?: string;
-}
-
-export interface ApiErrorResponse {
-  success: false;
-  error: ApiError;
-}
-
-export interface ApiSuccessResponse<T> {
-  success: true;
-  data: T;
-  meta?: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  };
-  requestId?: string;
-}
-
-export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
+const sessionResponse = ApiSuccessResponseSchema(AuthMeResponseSchema);
 
 export class ApiClientError extends Error {
   constructor(
-    public readonly code: string,
-    message: string,
     public readonly status: number,
-    public readonly details?: unknown,
+    message: string,
+    public readonly retryAt?: string,
   ) {
     super(message);
     this.name = "ApiClientError";
   }
 }
 
-export class NetworkError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "NetworkError";
-  }
-}
-
-function getApiBase(): string {
-  if (typeof window !== "undefined") {
-    return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-  }
-  return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-}
-
-async function request<T>(
+export async function apiFetch(
   path: string,
-  options: RequestInit = {},
-  token?: string,
-): Promise<T> {
-  const base = getApiBase();
-  const url = `${base}${path}`;
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(options.headers as Record<string, string> | undefined),
-  };
-
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
-  let response: Response;
+  token: string,
+  init?: RequestInit,
+) {
+  const base = process.env.API_URL || "http://localhost:4000";
   try {
-    response = await fetch(url, {
-      ...options,
+    const headers = new Headers(init?.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    return await fetch(new URL(path, base), {
+      ...init,
       headers,
       cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(20000),
     });
-  } catch (err) {
-    throw new NetworkError(
-      err instanceof Error ? err.message : "Network request failed",
-    );
-  }
-
-  if (response.status === 401) {
-    throw new ApiClientError(
-      "UNAUTHORIZED",
-      "Session expired. Please sign in again.",
-      401,
-    );
-  }
-
-  if (response.status === 403) {
-    throw new ApiClientError(
-      "FORBIDDEN",
-      "You do not have permission to perform this action.",
-      403,
-    );
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
   } catch {
     throw new ApiClientError(
-      "INTERNAL_ERROR",
-      `Unexpected response from server (status ${response.status})`,
-      response.status,
+      503,
+      "DevRank is temporarily unavailable. Try again.",
     );
   }
-
-  const envelope = body as ApiResponse<T>;
-
-  if (!response.ok || envelope.success === false) {
-    const err = (envelope as ApiErrorResponse).error;
-    throw new ApiClientError(
-      err?.code ?? "INTERNAL_ERROR",
-      err?.message ?? `Request failed with status ${response.status}`,
-      response.status,
-      err?.details,
-    );
-  }
-
-  return (envelope as ApiSuccessResponse<T>).data;
 }
 
-// --- Auth types ---
-export interface AuthMeResponse {
-  id: string;
-  clerkUserId: string;
-  email: string | null;
-  name: string | null;
-  role: "candidate" | "recruiter" | "admin";
-  onboardingComplete: boolean;
-  candidateProfile: {
-    id: string;
-    targetRole: string | null;
-    experienceLevel: string | null;
-    collectionStatus: string;
-  } | null;
-  recruiterProfile: {
-    id: string;
-    companyName: string | null;
-    title: string | null;
-  } | null;
-}
-
-// --- API functions ---
-
-export async function fetchMe(token: string): Promise<AuthMeResponse> {
-  return request<AuthMeResponse>("/api/v1/auth/me", { method: "GET" }, token);
-}
-
-export async function selectRole(
+export async function requestApi<T>(
+  path: string,
   token: string,
-  role: "candidate" | "recruiter",
-  invitationToken?: string,
-): Promise<AuthMeResponse> {
-  return request<AuthMeResponse>(
-    "/api/v1/auth/me",
-    {
-      method: "POST",
-      body: JSON.stringify({ role, invitationToken }),
+  schema: {
+    safeParse: (
+      body: unknown,
+    ) => { success: true; data: { data: T } } | { success: false };
+  },
+  method = "GET",
+  input?: unknown,
+  fallback = "DevRank could not complete your request. Try again.",
+) {
+  const pdf = input instanceof File;
+  const response = await apiFetch(path, token, {
+    method,
+    headers: {
+      Accept: "application/json",
+      ...(input !== undefined && {
+        "Content-Type": pdf ? "application/pdf" : "application/json",
+      }),
     },
+    body: pdf ? input : input === undefined ? undefined : JSON.stringify(input),
+  });
+  const body: unknown = await response.json().catch(() => undefined);
+  if (response.ok) {
+    const result = schema.safeParse(body);
+    if (result.success) return result.data.data;
+  } else {
+    const result = ApiErrorResponseSchema.safeParse(body);
+    if ((response.status < 500 || response.status === 502) && result.success) {
+      const { message, details } = result.data.error;
+      const retryAt =
+        details && typeof details === "object" && "retryAt" in details
+          ? IsoDateTimeSchema.safeParse(details.retryAt).data
+          : undefined;
+      throw new ApiClientError(response.status, message, retryAt);
+    }
+  }
+  throw new ApiClientError(response.status, fallback);
+}
+
+const sessionFallback = "DevRank could not load your account. Try again.";
+
+export function fetchMe(token: string) {
+  return requestApi(
+    "/api/v1/auth/me",
     token,
+    sessionResponse,
+    "GET",
+    undefined,
+    sessionFallback,
   );
 }
 
-export async function fetchCandidateProfile(token: string): Promise<{
-  id: string;
-  targetRole: string | null;
-  bio: string | null;
-  location: string | null;
-  deploymentUrls: string[];
-  experienceLevel: string | null;
-  portfolioUrl: string | null;
-  collectionStatus: string;
-  createdAt: string;
-  updatedAt: string;
-}> {
-  return request("/api/v1/candidate/profile", { method: "GET" }, token);
+export function selectRole(token: string, input: SelectUserRole) {
+  return requestApi(
+    "/api/v1/auth/role",
+    token,
+    sessionResponse,
+    "POST",
+    input,
+    sessionFallback,
+  );
 }
-
-export { request };

@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 25
+**Current Day:** Day 27
 
 **Overall Status:** In Progress
 
@@ -33,8 +33,8 @@
 | 23 | Candidate Report, Evidence Inspection, Shareable Scorecards & Secure Resume APIs | COMPLETED |
 | 24 | Recruiter Job Postings, Discovery & CSV Export APIs | COMPLETED |
 | 25 | Recruiter Comparison, Interview Stages & Outcome Calibration APIs | COMPLETED |
-| 26 | Next.js App Foundation, Clerk Auth & Role Layouts | NOT STARTED | 
-| 27 | Candidate Onboarding, Verification, Resume Upload & Consent UI | NOT STARTED |
+| 26 | Next.js App Foundation, Clerk Auth & Role Layouts | IMPLEMENTATION COMPLETE · LIVE VERIFICATION PENDING |
+| 27 | Candidate Onboarding, Verification, Resume Upload & Consent UI | IN PROGRESS |
 | 28 | Candidate Collection Progress, Scorecard & Report UI | NOT STARTED | 
 | 29 | Recruiter Job Postings, Discovery, Comparison & Pipeline UI | NOT STARTED | 
 | 30 | End-to-End Integration, Security & Final Release Audit | NOT STARTED | 
@@ -59,6 +59,20 @@ Day 30 will record the reproducible commands and setup steps, the actual call an
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
+
+## Day 27 — Candidate Onboarding, Verification, Resume Upload & Consent UI
+
+- **Status:** Implementation complete. Live signed-in browser verification remains pending.
+- **Built:** Added a candidate-only wizard with PostgreSQL-backed progress, editable profile and target role, seven platform links, ownership challenges and GitHub cross-links, manual stats, optional private PDF management and deployment URLs, independent consent controls, and evaluation submission and status. Existing queue admission enforces consent, cooldown and duplicate prevention.
+- **Verification:** Typecheck, lint, formatting, tests and production build passed. All 477 tests passed, including 10 new tests for wizard behavior, profile progress, PDF status and API errors. The migration applied to local PostgreSQL.
+- **Browser verification:** Firefox verified production sign-in redirects for the wizard and PDF download. The wizard passed fixture-based checks for keyboard navigation, progress restoration, verification and unavailable data states, PDF upload and deletion, optional skips, consent, evaluation polling, theme persistence, and layouts at 390, 820 and 1280 px.
+- **Pending:** Verify a signed-in candidate against a configured Clerk instance and representative live platform accounts. Verify the end-to-end browser submission with a running worker. Day 26 live Clerk verification also remains pending.
+
+## Day 26 — Next.js App Foundation, Clerk Auth & Role Layouts
+
+- **Status:** Implementation complete. Live Clerk sign-in and signed-in workspace browser verification are pending. Configure the web and API with the same Clerk instance and use separate candidate and invited recruiter accounts.
+- **Built:** Finished the existing Next.js and Tailwind foundation, wired Clerk and the server-side contracts-based API client to account setup, and added separate candidate and recruiter layouts guarded by the API's persisted roles.
+- **Verification:** Typecheck, lint, formatting and production build passed. All 467 tests passed, including 13 new tests for session and role protection and the API client. Firefox verified the public landing page at desktop and 390 px widths, keyboard skip navigation, theme persistence, both auth configuration states, and eight protected URL redirects with Clerk unconfigured.
 
 ## Day 25 — Recruiter Comparison, Interview Stages, Pipeline CSV Export & Calibration APIs
 - **Status:** COMPLETED

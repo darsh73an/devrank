@@ -30,16 +30,41 @@ export const PlatformHandleSchema = z
   });
 export type PlatformHandle = z.infer<typeof PlatformHandleSchema>;
 
+export const CandidateOnboardingStepSchema = z.enum([
+  "role",
+  "profile",
+  "platforms",
+  "verification",
+  "resume",
+  "projects",
+  "consent",
+  "evaluation",
+]);
+export type CandidateOnboardingStep = z.infer<
+  typeof CandidateOnboardingStepSchema
+>;
+
+const CandidatePublicUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .pipe(HttpUrlSchema)
+  .refine((value) => {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  }, "Use a public URL without embedded credentials");
+
 /**
  * Candidate profile update payload.
  */
 export const UpdateCandidateProfileSchema = z.object({
+  onboardingStep: CandidateOnboardingStepSchema.optional(),
   targetRole: DeveloperRoleSchema.optional(),
   experienceLevel: ExperienceLevelSchema.nullable().optional(),
   bio: z.string().trim().max(1000).nullable().optional(),
   location: z.string().trim().max(120).nullable().optional(),
-  portfolioUrl: HttpUrlSchema.nullable().optional(),
-  deploymentUrls: z.array(HttpUrlSchema).max(5).optional(),
+  portfolioUrl: CandidatePublicUrlSchema.nullable().optional(),
+  deploymentUrls: z.array(CandidatePublicUrlSchema).max(5).optional(),
 });
 export type UpdateCandidateProfile = z.infer<
   typeof UpdateCandidateProfileSchema
@@ -51,6 +76,7 @@ export type UpdateCandidateProfile = z.infer<
 export const CandidateProfileSchema = z.object({
   id: IdSchema,
   userId: IdSchema,
+  onboardingStep: CandidateOnboardingStepSchema.default("role"),
   targetRole: DeveloperRoleSchema.nullable(),
   bio: z.string().nullable(),
   location: z.string().nullable(),
@@ -95,6 +121,14 @@ export const LinkPlatformAccountSchema = z.object({
   manualStats: ManualPlatformStatsSchema.optional(),
 });
 export type LinkPlatformAccount = z.infer<typeof LinkPlatformAccountSchema>;
+
+export const PLATFORM_VERIFICATION_INSTRUCTIONS = {
+  github: "Add the token to your public GitHub bio or display name.",
+  leetcode: "Add the token to your public LeetCode About Me or display name.",
+  codeforces: "Add the token to your public Codeforces first or last name.",
+  codewars: "Add the token to your public Codewars name.",
+  atcoder: "Add the token to your public AtCoder affiliation.",
+} as const;
 
 /**
  * Ownership verification challenge issued for supported platforms.

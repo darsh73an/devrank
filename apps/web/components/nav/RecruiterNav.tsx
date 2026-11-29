@@ -7,11 +7,7 @@ import { UserButton } from "@clerk/nextjs";
 import { clsx } from "clsx";
 import { ThemeToggle } from "./ThemeToggle";
 
-const recruiterLinks = [
-  { href: "/recruiter/dashboard", label: "Dashboard" },
-  { href: "/recruiter/jobs", label: "Jobs" },
-  { href: "/recruiter/candidates", label: "Candidates" },
-];
+const recruiterLinks = [{ href: "/recruiter/dashboard", label: "Dashboard" }];
 
 export function RecruiterNav() {
   const pathname = usePathname();
@@ -36,6 +32,7 @@ export function RecruiterNav() {
               <li key={href}>
                 <Link
                   href={href}
+                  aria-current={pathname === href ? "page" : undefined}
                   className={clsx(
                     "inline-flex items-center rounded px-3 py-1.5 text-sm font-medium transition-colors",
                     pathname === href || pathname.startsWith(href + "/")
@@ -52,13 +49,14 @@ export function RecruiterNav() {
 
         <div className="flex items-center gap-2">
           <ThemeToggle />
-          <UserButton afterSignOutUrl="/" />
+          <UserButton />
 
           <button
             className="sm:hidden rounded-md p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen(!menuOpen)}
+            aria-controls="role-nav-mobile"
           >
             <svg
               className="h-5 w-5"
@@ -87,28 +85,31 @@ export function RecruiterNav() {
         </div>
       </nav>
 
-      {menuOpen && (
-        <div className="sm:hidden border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2">
-          <ul role="list" className="space-y-1">
-            {recruiterLinks.map(({ href, label }) => (
-              <li key={href}>
-                <Link
-                  href={href}
-                  onClick={() => setMenuOpen(false)}
-                  className={clsx(
-                    "flex rounded px-3 py-2 text-sm font-medium transition-colors",
-                    pathname === href || pathname.startsWith(href + "/")
-                      ? "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300"
-                      : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800",
-                  )}
-                >
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div
+        id="role-nav-mobile"
+        hidden={!menuOpen}
+        className="sm:hidden border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2"
+      >
+        <ul role="list" className="space-y-1">
+          {recruiterLinks.map(({ href, label }) => (
+            <li key={href}>
+              <Link
+                href={href}
+                aria-current={pathname === href ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
+                className={clsx(
+                  "flex rounded px-3 py-2 text-sm font-medium transition-colors",
+                  pathname === href || pathname.startsWith(href + "/")
+                    ? "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300"
+                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800",
+                )}
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
     </header>
   );
 }

@@ -179,6 +179,7 @@ describe("candidate profile", () => {
     { deploymentUrls: ["invalid"] },
     { deploymentUrls: ["ftp://example.test"] },
     { portfolioUrl: "invalid" },
+    { deploymentUrls: ["https://user:secret@example.test/"] },
     { targetRole: "designer" },
     { experienceLevel: "invalid" },
   ])("rejects invalid updates %j", async (input) => {
@@ -187,6 +188,43 @@ describe("candidate profile", () => {
       .set("Authorization", bearer("candidate"))
       .send(input);
     expectError(response, 400, "VALIDATION_ERROR");
+  });
+
+  it("persists ordered onboarding progress and keeps stale progress updates from rolling it back", async () => {
+    const update = (body: Record<string, string>) =>
+      request(app)
+        .put(profilePath)
+        .set("Authorization", bearer("other"))
+        .send(body);
+    const read = () =>
+      request(app).get(profilePath).set("Authorization", bearer("other"));
+    expect((await read().expect(200)).body.data.onboardingStep).toBe("role");
+    await update({ onboardingStep: "profile" }).expect(409);
+    await update({ onboardingStep: "evaluation", targetRole: "sde" }).expect(
+      409,
+    );
+    await update({ onboardingStep: "invented" }).expect(400);
+    await update({ onboardingStep: "profile", targetRole: "sde" }).expect(200);
+    await update({
+      onboardingStep: "platforms",
+      portfolioUrl: "https://example.test",
+    }).expect(200);
+    await update({ onboardingStep: "verification" }).expect(200);
+    await update({ onboardingStep: "resume" }).expect(200);
+    await update({ onboardingStep: "projects" }).expect(200);
+    await update({ onboardingStep: "consent" }).expect(200);
+    await update({ onboardingStep: "evaluation" }).expect(200);
+    await update({ onboardingStep: "profile", location: "Pune" }).expect(200);
+    expect((await read().expect(200)).body.data).toMatchObject({
+      onboardingStep: "evaluation",
+      targetRole: "sde",
+      deploymentUrls: [],
+      location: "Pune",
+    });
+    await request(app)
+      .put(profilePath)
+      .send({ onboardingStep: "profile" })
+      .expect(401);
   });
 
   it("supports partial updates and clearing nullable fields", async () => {

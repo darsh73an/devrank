@@ -80,6 +80,11 @@ export const ScorecardShareSchema = z.object({
   expiresAt: IsoDateTimeSchema,
 });
 
+export const ResumeStatusSchema = z.object({
+  hasResume: z.boolean(),
+  maxBytes: z.number().int().positive(),
+});
+
 export const ResumeUploadSchema = z.object({
   id: IdSchema,
   sizeBytes: count,
