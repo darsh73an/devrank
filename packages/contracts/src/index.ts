@@ -5,6 +5,8 @@ export * from "./candidate";
 export * from "./consent";
 export * from "./assessment";
 export * from "./scoring";
+export * from "./codeAnalysis";
+export * from "./candidateReport";
 export * from "./jobs";
 export * from "./pipeline";
 export * from "./admin";

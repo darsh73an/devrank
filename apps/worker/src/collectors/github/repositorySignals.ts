@@ -33,6 +33,10 @@ const testPath =
   /(?:^|\/)(?:tests?|__tests__|specs?|e2e|integration[-_]?tests)(?:\/|$)|\.(?:test|spec)\.[^.]+$|(?:^|\/)test_[^/]+\.py$|_test\.(?:go|py)$|(?:Test|Tests)\.java$/i;
 const integrationPath =
   /(?:^|[\/._-])(?:integration(?:tests?)?|e2e|end[-_]?to[-_]?end)(?=[\/._-]|$)|(?:IT|IntegrationTest)\.java$/i;
+
+export function sourceFileKind(path: string) {
+  if (textSource.test(path)) return testPath.test(path) ? "test" : "source";
+}
 const ciPath =
   /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$|(?:^|\/)(?:\.gitlab-ci\.ya?ml|\.circleci\/config\.ya?ml|jenkinsfile|azure-pipelines\.ya?ml)$/i;
 const lintCommand =

@@ -6,6 +6,7 @@ import {
   PLATFORM_METADATA,
 } from "@devrank/contracts";
 import { z } from "zod";
+import type { SampleLimits } from "../../code-analysis/sample";
 import {
   createGithubClient,
   GithubRequestError,
@@ -122,6 +123,7 @@ type GithubCollectorOptions = Omit<GithubClientOptions, "userToken"> & {
     validateHit: (cached: PlatformObservation) => Promise<boolean>,
   ) => Promise<PlatformObservation>;
   repositoryCache?: RepositoryAnalysisCache;
+  codeSampleLimits?: SampleLimits;
 };
 
 function recordIssue(
@@ -423,6 +425,7 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
         },
         acceptedTrees,
         options.repositoryCache,
+        options.codeSampleLimits,
       );
       if (exclusion) {
         exclusions.push(exclusion);

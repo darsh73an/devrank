@@ -5,6 +5,7 @@ import {
   type Platform,
   type PlatformSnapshot,
 } from "@devrank/contracts";
+import { sampleVersion, type SampleLimits } from "../code-analysis/sample";
 import { createCodeforcesCollector } from "../collectors/codeforces";
 import { CodingRequestError } from "../collectors/coding";
 import { verifyDeployment } from "../collectors/deployment";
@@ -97,6 +98,7 @@ export function createEvidenceCollection(options: {
   transport: ReturnType<typeof createCollectionTransport>;
   transports: CollectionTransports;
   signal: AbortSignal;
+  codeSampleLimits?: SampleLimits;
   checkpoints: Record<string, Checkpoint>;
   hasRetry: boolean;
   onScanStart: () => Promise<void>;
@@ -109,6 +111,7 @@ export function createEvidenceCollection(options: {
     transport,
     transports,
     signal,
+    codeSampleLimits,
     checkpoints,
     hasRetry,
     onScanStart,
@@ -163,6 +166,7 @@ export function createEvidenceCollection(options: {
               fetch: transport.wrap(platform, transports.github),
               deferRateLimits: true,
               onScanStart,
+              codeSampleLimits,
               platformCache: (load, validateHit) =>
                 cache.remember(
                   "github",
@@ -182,8 +186,15 @@ export function createEvidenceCollection(options: {
                     repo.defaultBranch,
                     repo.commitSha,
                     repo.treeSha,
+                    ...(codeSampleLimits
+                      ? [sampleVersion, JSON.stringify(codeSampleLimits)]
+                      : []),
                   ],
-                  (value) => readRepositoryAnalysis(value, repo),
+                  (value) => {
+                    const scan = readRepositoryAnalysis(value, repo);
+                    if (!codeSampleLimits || scan?.detectedSignals.codeSample)
+                      return scan;
+                  },
                   load,
                 ),
             })(input);

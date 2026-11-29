@@ -44,6 +44,8 @@ const disabled = {
   recruiter_discovery: false,
   recruiter_outreach: false,
   contact_sharing: false,
+  scorecard_sharing: false,
+  resume_sharing: false,
 };
 
 function state(response: request.Response) {

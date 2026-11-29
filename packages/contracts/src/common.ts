@@ -72,6 +72,8 @@ export const ApiErrorCodeSchema = z.enum([
   "CONFLICT",
   "CONSENT_REQUIRED",
   "RATE_LIMITED",
+  "PAYLOAD_TOO_LARGE",
+  "UNSUPPORTED_MEDIA_TYPE",
   "EXTERNAL_SERVICE_ERROR",
   "INTERNAL_ERROR",
 ]);

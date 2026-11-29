@@ -198,6 +198,9 @@ Data collection consent gates evaluation. Recruiter discovery and resume sharing
 
 ### Day 30 — End-to-End Integration, Security & Final Release Audit
 - Seed realistic candidate/recruiter/job demo data, verify full candidate and recruiter end-to-end flows against live PostgreSQL and Redis, audit secret redaction/SSRF/consent rules, update `docs/ARCHITECTURE.md` and `README.md`, and run all final quality checks.
+- **Planned Redis caching benchmark** — Target at least 80% fewer external API calls with a warm cache. Use equivalent cold- and warm-cache workloads with the same candidate fixtures, inputs, and request sequence. Count outbound calls in each run and report `100 × (cold calls − warm calls) / cold calls` against a nonzero cold-cache baseline.
+- **Planned evaluation concurrency benchmark** — Target zero duplicate evaluation jobs when 100 concurrent requests attempt to evaluate the same eligible candidate. Start without an active run or cooldown. Record response counts, persisted evaluation runs, and distinct BullMQ job IDs. Verify the burst admits exactly one evaluation and publishes one distinct job.
+- Publish reproducible commands and setup steps, actual measurements for both benchmarks, and the test conditions, including the software revision, environment, workload fixtures, cache state and configuration, and concurrency setup. Compare the measured results with the targets.
 - **Verify:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`, and `npm run build` all pass with a clean Git tree.
 
 ---

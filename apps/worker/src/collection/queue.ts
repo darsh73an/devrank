@@ -9,6 +9,9 @@ import {
   type CollectionQueue,
 } from "@devrank/api/collection";
 import type Redis from "ioredis";
+import type { CodeAnalysis } from "../code-analysis/review";
+import { reviewCollectionRepositories } from "../code-analysis/run";
+import type { OpenAIFeedback } from "../scoring/openAIFeedback";
 import {
   scoreCollectionRun,
   getCandidateFeedback,
@@ -76,6 +79,8 @@ export function startCollectionWorker(options: {
   cacheTtls?: EvidenceCacheTtls;
   config: CollectionConfig;
   transports?: CollectionTransports;
+  openAI?: OpenAIFeedback;
+  codeAnalysis?: CodeAnalysis;
   onError?: (
     code: "worker_error" | "reconciliation_error" | "lease_release_error",
   ) => void;
@@ -89,6 +94,8 @@ export function startCollectionWorker(options: {
     cacheTtls = cacheConfigFromEnv(),
     config,
     transports = {},
+    openAI,
+    codeAnalysis,
     onError = () => {},
   } = options;
   const queuePrefix = queue.opts.prefix ?? collectionQueuePrefix;
@@ -174,7 +181,9 @@ export function startCollectionWorker(options: {
       }
 
       const refresh =
-        phase === "collecting" || phase === "scanning"
+        phase === "collecting" ||
+        phase === "scanning" ||
+        !!codeAnalysis?.maxRepositories
           ? await client.collectionRun.findFirst({
               where: {
                 candidateProfileId,
@@ -185,18 +194,22 @@ export function startCollectionWorker(options: {
               select: { id: true },
             })
           : null;
+      const cache = createEvidenceCache(
+        cacheRedis,
+        prefix,
+        candidateProfileId,
+        refresh?.id ?? "",
+        cacheTtls,
+        state.checkConsent,
+      );
       const evidence = createEvidenceCollection({
         client,
         scope,
         state,
-        cache: createEvidenceCache(
-          cacheRedis,
-          prefix,
-          candidateProfileId,
-          refresh?.id ?? "",
-          cacheTtls,
-          state.checkConsent,
-        ),
+        cache,
+        codeSampleLimits: codeAnalysis?.maxRepositories
+          ? codeAnalysis.limits
+          : undefined,
         transports,
         checkpoints: checkpoint.checkpoints,
         hasRetry,
@@ -249,13 +262,24 @@ export function startCollectionWorker(options: {
       }
       if (phase === "generating_feedback") {
         if (!scoreId) throw new Error("Missing score checkpoint");
-        await getCandidateFeedback(
-          client,
-          candidateProfileId,
-          scoreId,
-          assertPhase("generating_feedback"),
-        );
-        await state.advance("generating_feedback", "done");
+        await getCandidateFeedback(client, candidateProfileId, scoreId, {
+          assertActive: assertPhase("generating_feedback"),
+          collectionRunId,
+          openAI,
+          signal,
+        });
+        const advisory =
+          codeAnalysis &&
+          (await reviewCollectionRepositories({
+            client,
+            scope,
+            scoreId,
+            service: codeAnalysis,
+            cache,
+            checkConsent: state.checkConsent,
+            signal,
+          }));
+        await state.advance("generating_feedback", "done", undefined, advisory);
       }
     } catch (error) {
       if (signal.aborted || error instanceof LeaseLost) return deferForLease();

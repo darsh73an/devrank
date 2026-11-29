@@ -1,0 +1,767 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import {
+  CandidateReportEvidenceSchema,
+  CandidateReportSchema,
+  PublicScorecardSchema,
+  ScorecardShareSchema,
+} from "@devrank/contracts";
+import express from "express";
+import { PDFDocument } from "pdf-lib";
+import request from "supertest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { pool, prisma } from "../src/db";
+import { createRequireAuth } from "../src/middleware/auth";
+import { errorHandler } from "../src/middleware/errorHandler";
+import { requestId } from "../src/middleware/requestId";
+import {
+  createAssessmentReportsRouter,
+  publicScorecardRouter,
+} from "../src/routes/assessmentReports";
+import { createCandidateRouter } from "../src/routes/candidate";
+import { createRecruiterResumeRouter } from "../src/routes/candidateResumes";
+import { scoreCollectionRun } from "../../worker/src/scoring/persistence";
+import { seedDatabase } from "../prisma/seed";
+
+const prefix = `reports-${randomUUID()}`;
+const privateText = "private-fixture-secret@example.test";
+const accountId = (label: string) => `${prefix}-${label}`;
+const auth = createRequireAuth({
+  resolveToken: async (label) => ({
+    userId: accountId(label),
+    email: null,
+    name: null,
+  }),
+});
+const app = express();
+app.use(requestId, express.json());
+app.use("/api/v1/report", createAssessmentReportsRouter(auth));
+app.use("/api/v1/candidate", createCandidateRouter(auth));
+app.use("/api/v1/public/scorecards", publicScorecardRouter);
+app.use("/api/v1/recruiter", createRecruiterResumeRouter(auth));
+app.use(errorHandler);
+
+const browse = () => request(app);
+const headers = (label: string) => ({ Authorization: `Bearer ${label}` });
+const reportPath = "/api/v1/report";
+const evidencePath = "/api/v1/candidate/evidence";
+const sharePath = "/api/v1/candidate/scorecard/share";
+const resumePath = "/api/v1/candidate/resume";
+const recruiterPath = (candidateId: string) =>
+  `/api/v1/recruiter/candidates/${candidateId}/resume`;
+
+const candidate = (label: string) =>
+  prisma.candidateProfile.findFirstOrThrow({
+    where: { user: { clerkUserId: accountId(label) } },
+  });
+const consent = (label: string, purpose: string, granted = true) =>
+  browse()
+    .put("/api/v1/candidate/consents")
+    .set(headers(label))
+    .send({ consents: [{ purpose, granted }] });
+const share = (
+  label: string,
+  input: { scoreId?: string; expiresInSeconds?: number } = {},
+) => browse().post(sharePath).set(headers(label)).send(input);
+const makeRun = (candidateProfileId: string) =>
+  prisma.collectionRun.create({ data: { candidateProfileId, status: "done" } });
+const commitSha = "a".repeat(40);
+const treeSha = "b".repeat(40);
+const file = { path: "src/server.ts", blobSha: "c".repeat(40) };
+
+async function makeScore(
+  candidateProfileId: string,
+  collectionRunId: string,
+  overallScore: number,
+  scoredAt: Date,
+  evidenceSummary = {},
+) {
+  return prisma.candidateScore.create({
+    data: {
+      candidateProfileId,
+      collectionRunId,
+      role: "backend",
+      overallScore,
+      scoredAt,
+      confidenceLevel: "high",
+      dataTrustScore: 0.75,
+      componentBreakdown: [
+        {
+          key: "apiProjects",
+          label: "API Projects",
+          available: true,
+          isAvailable: true,
+          rawScore: overallScore,
+          weightedScore: overallScore,
+          weight: 1,
+          effectiveWeight: 1,
+          isRequired: false,
+          notes: privateText,
+        },
+        {
+          key: "databaseEvidence",
+          label: "Database Evidence",
+          isAvailable: false,
+          rawScore: 0,
+          weightedScore: 0,
+          weight: 0,
+          effectiveWeight: 0,
+          isRequired: false,
+        },
+      ],
+      evidenceSummary: {
+        readiness: overallScore >= 75 ? "Ready" : "Trainable",
+        ...evidenceSummary,
+      },
+    },
+  });
+}
+
+async function makePdf(useObjectStreams = true, active = false) {
+  const doc = await PDFDocument.create();
+  doc.addPage().drawText("Candidate resume fixture");
+  if (active) doc.addJavaScript("resume-action", "void 0");
+  return Buffer.from(await doc.save({ useObjectStreams }));
+}
+
+function upload(
+  label: string,
+  bytes: Buffer,
+  mime = "application/pdf",
+  filename = "My Resume.pdf",
+) {
+  return browse()
+    .post(resumePath)
+    .set(headers(label))
+    .set("Content-Type", mime)
+    .set("X-Resume-Filename", filename)
+    .send(bytes);
+}
+
+function download(path: string, label: string) {
+  return browse()
+    .get(path)
+    .set(headers(label))
+    .buffer(true)
+    .parse((response, callback) => {
+      const body: Buffer[] = [];
+      response.on("data", (chunk: Buffer) => body.push(chunk));
+      response.on("end", () => callback(null, Buffer.concat(body)));
+    });
+}
+
+beforeAll(async () => {
+  await seedDatabase(prisma);
+  await Promise.all(
+    [
+      "report",
+      "other",
+      "empty",
+      "share",
+      "expiry",
+      "resume",
+      "private",
+      "delete",
+      "unchanged",
+      "reviewer",
+      "unrelated",
+    ].map((label) => {
+      const isRecruiter = label === "reviewer" || label === "unrelated";
+      return prisma.user.create({
+        data: {
+          clerkUserId: accountId(label),
+          ...(isRecruiter
+            ? { role: "recruiter", recruiterProfile: { create: {} } }
+            : { candidateProfile: { create: { targetRole: "backend" } } }),
+        },
+      });
+    }),
+  );
+});
+afterEach(() => vi.unstubAllEnvs());
+afterAll(async () => {
+  const where = { clerkUserId: { startsWith: prefix } };
+  try {
+    await prisma.auditLog.deleteMany({ where: { actor: where } });
+    await prisma.user.deleteMany({ where });
+  } finally {
+    await prisma.$disconnect();
+    await pool.end();
+  }
+});
+
+describe("candidate assessment reports", () => {
+  it("returns stored scores and changes, scoped provenance, coverage and advisory findings", async () => {
+    const owner = await candidate("report");
+    const other = await candidate("other");
+    const priorRun = await makeRun(owner.id);
+    const run = await makeRun(owner.id);
+    const foreignRun = await makeRun(other.id);
+    const prior = await makeScore(
+      owner.id,
+      priorRun.id,
+      65,
+      new Date("2026-11-15"),
+    );
+    const snapshot = await prisma.platformSnapshot.create({
+      data: {
+        candidateProfileId: owner.id,
+        collectionRunId: run.id,
+        platform: "leetcode",
+        collectionMethod: "manual_entry",
+        rawPayload: { secret: privateText },
+        normalizedMetrics: {
+          handle: privateText,
+          problemsSolved: 12,
+          nested: { secret: privateText },
+        },
+        trustWeight: 0,
+      },
+    });
+    const repo = await prisma.repositoryEvidence.create({
+      data: {
+        candidateProfileId: owner.id,
+        collectionRunId: run.id,
+        repoFullName: "fixture/repo",
+        repoUrl: `https://github.com/fixture/repo?secret=${privateText}`,
+        description: privateText,
+        detectedSignals: {
+          scanStatus: "partial",
+          commitCountIsLowerBound: true,
+          rawReadme: privateText,
+          codeSample: [file],
+          provenance: {
+            source: "github_rest",
+            commitSha,
+            treeSha,
+            files: [
+              {
+                ...file,
+                signal: "api_routes",
+                basis: "file_contents",
+                readmeText: privateText,
+              },
+            ],
+          },
+        },
+        qualityScore: 35,
+      },
+    });
+    const foreign = await prisma.repositoryEvidence.create({
+      data: {
+        candidateProfileId: other.id,
+        collectionRunId: foreignRun.id,
+        repoFullName: "foreign/repo",
+        repoUrl: "https://github.com/foreign/repo",
+        detectedSignals: {},
+        qualityScore: 0,
+      },
+    });
+    const oldRepo = await prisma.repositoryEvidence.create({
+      data: {
+        candidateProfileId: owner.id,
+        collectionRunId: priorRun.id,
+        repoFullName: "past/repo",
+        repoUrl: "https://github.com/past/repo",
+        detectedSignals: {},
+        qualityScore: 0,
+      },
+    });
+    const deployment = await prisma.deploymentVerification.create({
+      data: {
+        candidateProfileId: owner.id,
+        collectionRunId: run.id,
+        url: "https://projects.example.test/work?secret=hidden#private",
+        isReachable: true,
+        httpStatus: 200,
+        hasSsl: true,
+      },
+    });
+    const unavailable = await prisma.deploymentVerification.create({
+      data: {
+        candidateProfileId: owner.id,
+        collectionRunId: run.id,
+        url: "https://projects.example.test/down",
+        isReachable: false,
+        hasSsl: false,
+      },
+    });
+    const score = await makeScore(
+      owner.id,
+      run.id,
+      80,
+      new Date("2026-11-28"),
+      {
+        missingRequiredComponents: ["databaseEvidence"],
+        provenance: {
+          githubSnapshotId: null,
+          coding: [
+            {
+              platform: "leetcode",
+              source: "self_reported",
+              snapshotId: snapshot.id,
+            },
+          ],
+          repositoryEvidenceIds: [repo.id, foreign.id, oldRepo.id],
+          deploymentVerificationIds: [deployment.id, unavailable.id],
+        },
+        feedbackEvidence: {
+          dataTrust: { verifiedOwnershipPlatforms: ["leetcode"] },
+          components: [
+            { key: "apiProjects", status: "observed", isLowerBound: true },
+            { key: "databaseEvidence", status: "missing", isLowerBound: false },
+          ],
+          missingPlatforms: ["github"],
+          platformShortfall: 1,
+          repositoryShortfall: 0,
+          coding: [
+            {
+              platform: "leetcode",
+              source: "self_reported",
+              problemsSolved: 12,
+            },
+          ],
+          raw: privateText,
+        },
+      },
+    );
+    const current = await prisma.candidateScore.update({
+      where: { id: score.id },
+      data: {
+        evidenceSummary: {
+          ...(score.evidenceSummary as object),
+          difference: {
+            priorScoreId: prior.id,
+            currentScoreId: score.id,
+            overallScoreDelta: 15,
+            dataTrustScoreDelta: 0,
+            components: [],
+          },
+        },
+      },
+    });
+    await prisma.feedbackReport.create({
+      data: {
+        candidateProfileId: owner.id,
+        candidateScoreId: score.id,
+        role: "backend",
+        summary: "API route evidence",
+        strengths: [],
+        gaps: [],
+        actionPlan: [],
+        groundingCitations: [],
+        modelVersion: "openai:test:prompt-v1:schema-v1",
+      },
+    });
+    const advisory = {
+      repositoryEvidenceId: repo.id,
+      commitSha,
+      treeSha,
+      filesAnalyzed: 1,
+      source: "deterministic",
+      modelVersion: "deterministic-code-sample-v1",
+      findings: [
+        {
+          category: "implementation",
+          detail: "API routes were observed.",
+          file,
+        },
+      ],
+    };
+    await prisma.collectionRun.update({
+      where: { id: run.id },
+      data: {
+        metadata: {
+          codeAnalysisReports: [
+            advisory,
+            { ...advisory, repositoryEvidenceId: foreign.id },
+            {
+              ...advisory,
+              findings: [
+                { ...advisory.findings[0], file: { ...file, path: "fake.ts" } },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    const response = await browse()
+      .get(reportPath)
+      .set(headers("report"))
+      .expect(200);
+    const report = CandidateReportSchema.parse(response.body.data);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(report.latestScore).toMatchObject({
+      id: score.id,
+      role: "backend",
+      overallScore: 80,
+      readiness: "Ready",
+      componentBreakdown: [
+        expect.objectContaining({
+          status: "observed",
+          isLowerBound: true,
+          rawScore: 80,
+        }),
+        expect.objectContaining({ status: "missing", rawScore: null }),
+      ],
+    });
+    expect(report.difference).toMatchObject({
+      priorScoreId: prior.id,
+      overallScoreDelta: 15,
+    });
+    expect(report.history.map(({ id }) => id)).toEqual([score.id, prior.id]);
+    expect(report.feedbackReport).toMatchObject({
+      source: "openai",
+      advisory: true,
+    });
+    expect(report.codeAnalysisReports).toEqual([
+      { ...advisory, advisory: true },
+    ]);
+    expect(report.evidence.verifiedOwnershipPlatforms).toEqual(["leetcode"]);
+    expect(report.evidence.platformSnapshots).toMatchObject([
+      {
+        id: snapshot.id,
+        origin: "self_reported",
+        metrics: { problemsSolved: 12 },
+      },
+    ]);
+    expect(report.evidence.repositoryEvidences).toMatchObject([
+      {
+        id: repo.id,
+        status: "partial",
+        provenance: { commitSha, files: [file] },
+      },
+    ]);
+    expect(report.evidence.deploymentVerifications).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          url: "https://projects.example.test/work",
+          status: "verified_reachability",
+        }),
+        expect.objectContaining({ status: "unavailable" }),
+      ]),
+    );
+    expect(response.text).not.toContain(privateText);
+    expect(response.text).not.toContain(foreign.id);
+    expect(response.text).not.toContain("past/repo");
+    const evidence = await browse()
+      .get(evidencePath)
+      .set(headers("report"))
+      .expect(200);
+    expect(CandidateReportEvidenceSchema.parse(evidence.body.data)).toEqual(
+      report.evidence,
+    );
+    expect(
+      await prisma.candidateScore.findUnique({ where: { id: current.id } }),
+    ).toEqual(current);
+    expect(
+      (
+        await browse()
+          .get(reportPath)
+          .query({ scoreId: prior.id })
+          .set(headers("report"))
+          .expect(200)
+      ).body.data.latestScore.id,
+    ).toBe(prior.id);
+    for (const path of [reportPath, evidencePath])
+      await browse()
+        .get(path)
+        .query({ scoreId: score.id })
+        .set(headers("other"))
+        .expect(404);
+  });
+
+  it("enforces authentication, candidate role and request ownership on both endpoints", async () => {
+    for (const path of [reportPath, evidencePath]) {
+      await browse().get(path).expect(401);
+      await browse().get(path).set(headers("reviewer")).expect(403);
+      await browse()
+        .get(path)
+        .query({ candidateProfileId: "someone-else" })
+        .set(headers("empty"))
+        .expect(400);
+    }
+    const empty = await browse()
+      .get(reportPath)
+      .set(headers("empty"))
+      .expect(200);
+    expect(empty.body.data).toMatchObject({
+      latestScore: null,
+      history: [],
+      codeAnalysisReports: [],
+      feedbackReport: null,
+    });
+  });
+});
+
+describe("public scorecards", () => {
+  it("requires explicit sharing consent, stores only a token hash and pins approved score fields", async () => {
+    const owner = await candidate("share");
+    const run = await makeRun(owner.id);
+    const score = await makeScore(
+      owner.id,
+      run.id,
+      76,
+      new Date("2026-11-20"),
+      { secret: privateText },
+    );
+    await share("share").expect(403);
+    await consent("share", "scorecard_sharing").expect(200);
+    await consent("other", "scorecard_sharing").expect(200);
+    await share("other", { scoreId: score.id }).expect(404);
+    const link = ScorecardShareSchema.parse(
+      (await share("share", { expiresInSeconds: 60 }).expect(201)).body.data,
+    );
+    expect(
+      (
+        await prisma.scorecardShare.findUniqueOrThrow({
+          where: { candidateProfileId: owner.id },
+        })
+      ).tokenHash,
+    ).toBe(createHash("sha256").update(link.token).digest("hex"));
+    await makeScore(
+      owner.id,
+      (await makeRun(owner.id)).id,
+      90,
+      new Date("2026-11-28"),
+    );
+    const publicResponse = await browse().get(link.path).expect(200);
+    expect(publicResponse.body.data).toEqual(
+      PublicScorecardSchema.parse(publicResponse.body.data),
+    );
+    expect(publicResponse.body.data).toMatchObject({
+      role: "backend",
+      overallScore: 76,
+      expiresAt: link.expiresAt,
+    });
+    expect(publicResponse.headers["referrer-policy"]).toBe("no-referrer");
+    expect(publicResponse.headers["cache-control"]).toBe("no-store");
+    for (const value of [
+      privateText,
+      owner.id,
+      score.id,
+      link.token,
+      "componentBreakdown",
+      "feedbackReport",
+      "resume",
+    ])
+      expect(publicResponse.text).not.toContain(value);
+    const next = ScorecardShareSchema.parse(
+      (await share("share").expect(201)).body.data,
+    );
+    expect(next.token).not.toBe(link.token);
+    await browse().get(link.path).expect(404);
+    await browse().delete(sharePath).set(headers("other")).expect(204);
+    await browse().get(next.path).expect(200);
+    await browse().delete(sharePath).set(headers("share")).expect(204);
+    await browse().get(next.path).expect(404);
+  });
+
+  it("returns the same not-found response for expired, malformed, guessed and withdrawn links", async () => {
+    const owner = await candidate("expiry");
+    await makeScore(
+      owner.id,
+      (await makeRun(owner.id)).id,
+      70,
+      new Date("2026-11-20"),
+    );
+    await consent("expiry", "scorecard_sharing").expect(200);
+    await share("expiry", { expiresInSeconds: 0 }).expect(400);
+    const expired = ScorecardShareSchema.parse(
+      (await share("expiry").expect(201)).body.data,
+    );
+    await prisma.scorecardShare.update({
+      where: { candidateProfileId: owner.id },
+      data: { expiresAt: new Date(0) },
+    });
+    for (const url of [
+      expired.path,
+      "/api/v1/public/scorecards/",
+      "/api/v1/public/scorecards/%ZZ",
+      "/api/v1/public/scorecards/not-a-token",
+      `/api/v1/public/scorecards/${randomBytes(32).toString("base64url")}`,
+    ]) {
+      const response = await browse().get(url).expect(404);
+      expect(response.body.error).toMatchObject({
+        code: "NOT_FOUND",
+        message: "Scorecard not found",
+      });
+    }
+    const active = ScorecardShareSchema.parse(
+      (await share("expiry").expect(201)).body.data,
+    );
+    await consent("expiry", "scorecard_sharing", false).expect(200);
+    await browse().get(active.path).expect(404);
+    await consent("expiry", "scorecard_sharing").expect(200);
+    await browse().get(active.path).expect(404);
+  });
+});
+
+describe("private candidate resumes", () => {
+  it.each([true, false])(
+    "validates and retrieves a PDF with object streams set to %s",
+    async (useObjectStreams) => {
+      const bytes = await makePdf(useObjectStreams);
+      const created = await upload("resume", bytes).expect(201);
+      expect(created.body.data).toMatchObject({
+        id: expect.stringMatching(/^[\da-f-]{36}$/),
+        sizeBytes: bytes.length,
+      });
+      expect(created.text).not.toContain("My Resume.pdf");
+      const response = await download(resumePath, "resume").expect(200);
+      expect(response.body).toEqual(bytes);
+      expect(response.headers["content-disposition"]).toBe(
+        'attachment; filename="resume.pdf"',
+      );
+      expect(response.headers["x-content-type-options"]).toBe("nosniff");
+      expect(response.headers["cache-control"]).toBe("no-store");
+      await browse().get(resumePath).expect(401);
+      await browse().get(resumePath).set(headers("other")).expect(404);
+      await browse().get(resumePath).set(headers("reviewer")).expect(403);
+    },
+  );
+
+  it("rejects an invalid MIME type, malformed PDFs, active content, unsafe filenames and oversized uploads", async () => {
+    const bytes = await makePdf();
+    await upload("private", bytes, "application/octet-stream").expect(415);
+    await upload(
+      "private",
+      Buffer.from("%PDF-1.7\nfake\nstartxref\n12\n%%EOF\n"),
+    ).expect(400);
+    await upload(
+      "private",
+      Buffer.concat([bytes, Buffer.from("trailing executable data")]),
+    ).expect(400);
+    await upload("private", await makePdf(true, true)).expect(400);
+    for (const filename of [
+      "../resume.pdf",
+      "files\\resume.pdf",
+      "%2e%2e%2fresume.pdf",
+      "resume.exe",
+    ])
+      await upload("private", bytes, "application/pdf", filename).expect(400);
+    vi.stubEnv("RESUME_MAX_BYTES", String(bytes.length - 1));
+    await upload("private", bytes).expect(413);
+    await browse().get(resumePath).set(headers("private")).expect(404);
+  });
+
+  it("restricts recruiter downloads to open job pipelines with active independent resume consent", async () => {
+    const owner = await candidate("resume");
+    const reviewer = await prisma.recruiterProfile.findFirstOrThrow({
+      where: { user: { clerkUserId: accountId("reviewer") } },
+    });
+    const job = await prisma.jobPosting.create({
+      data: {
+        recruiterProfileId: reviewer.id,
+        title: "Role",
+        description: "Job",
+        targetRole: "backend",
+        status: "open",
+        pipelineEntries: { create: { candidateProfileId: owner.id } },
+      },
+    });
+    const bytes = await makePdf();
+    await upload("resume", bytes).expect(201);
+    await consent("resume", "recruiter_discovery").expect(200);
+    await browse()
+      .get(recruiterPath(owner.id))
+      .set(headers("reviewer"))
+      .expect(404);
+    await consent("resume", "resume_sharing").expect(200);
+    await browse().get(recruiterPath(owner.id)).expect(401);
+    await browse()
+      .get(recruiterPath(owner.id))
+      .set(headers("other"))
+      .expect(403);
+    await browse()
+      .get(recruiterPath(owner.id))
+      .set(headers("unrelated"))
+      .expect(404);
+    expect(
+      (await download(recruiterPath(owner.id), "reviewer").expect(200)).body,
+    ).toEqual(bytes);
+    await consent("resume", "resume_sharing", false).expect(200);
+    await browse()
+      .get(recruiterPath(owner.id))
+      .set(headers("reviewer"))
+      .expect(404);
+    await consent("resume", "resume_sharing").expect(200);
+    await prisma.jobPosting.update({
+      where: { id: job.id },
+      data: { status: "closed" },
+    });
+    await browse()
+      .get(recruiterPath(owner.id))
+      .set(headers("reviewer"))
+      .expect(404);
+    await download(resumePath, "resume").expect(200);
+  });
+
+  it("deletes bytes and removes access when a resume or its candidate profile is deleted", async () => {
+    const owner = await candidate("delete");
+    const bytes = await makePdf();
+    await upload("delete", bytes).expect(201);
+    await browse().delete(resumePath).set(headers("delete")).expect(204);
+    await browse().get(resumePath).set(headers("delete")).expect(404);
+    expect(
+      await prisma.candidateResume.findUnique({
+        where: { candidateProfileId: owner.id },
+      }),
+    ).toBeNull();
+    await upload("delete", bytes).expect(201);
+    await browse()
+      .delete("/api/v1/candidate/profile")
+      .set(headers("delete"))
+      .expect(200);
+    expect(
+      await prisma.candidateResume.findUnique({
+        where: { candidateProfileId: owner.id },
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps existing snapshots and the scores for equivalent inputs unchanged by a resume", async () => {
+    const owner = await candidate("unchanged");
+    await consent("unchanged", "data_collection").expect(200);
+    async function assess() {
+      const run = await makeRun(owner.id);
+      await prisma.repositoryEvidence.create({
+        data: {
+          candidateProfileId: owner.id,
+          collectionRunId: run.id,
+          repoFullName: "fixture/implementation",
+          repoUrl: "https://github.com/fixture/implementation",
+          qualityScore: 70,
+          detectedSignals: {
+            signals: ["api_routes", "database_schema", "unit_tests"],
+            scanStatus: "complete",
+            provenance: { treeSha },
+          },
+        },
+      });
+      return scoreCollectionRun(prisma, owner.id, run.id);
+    }
+    const first = await assess();
+    expect(first.overallScore).toBeGreaterThan(0);
+    expect(first.isInsufficientData).toBe(false);
+    await upload("unchanged", await makePdf()).expect(201);
+    const second = await assess();
+    expect(second).toMatchObject({
+      overallScore: first.overallScore,
+      componentBreakdown: first.componentBreakdown,
+      dataTrustScore: first.dataTrustScore,
+      evidenceSummary: { readiness: first.evidenceSummary.readiness },
+    });
+    expect(
+      await scoreCollectionRun(prisma, owner.id, first.collectionRunId),
+    ).toEqual(first);
+  });
+});

@@ -122,6 +122,13 @@ Data collection consent and recruiter visibility consent are strictly independen
 - **AI (planned):** OpenAI API (structured JSON and deterministic fallback).
 - **Testing & Quality:** Vitest, Supertest, ESLint, Prettier
 
+## Planned Day 30 Engineering Benchmarks
+
+- **Redis caching** — Target at least 80% fewer external API calls for a warm-cache workload compared with an equivalent cold-cache workload.
+- **Evaluation concurrency** — Target zero duplicate evaluation jobs when 100 concurrent requests attempt to evaluate the same candidate.
+
+Day 30 will include reproducible benchmark procedures, actual measured results, and documented test conditions. [Day 30 release audit](PLAN.md#day-30--end-to-end-integration-security--final-release-audit)
+
 ## ⚠️ Known Considerations
 
 - The LeetCode GraphQL collector requires authorized access and flags manual fallback when access is unavailable or the response schema changes.

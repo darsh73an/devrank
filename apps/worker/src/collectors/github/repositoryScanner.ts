@@ -4,6 +4,7 @@ import {
   type RepositoryEvidence,
 } from "@devrank/contracts";
 import { z } from "zod";
+import type { SampleLimits } from "../../code-analysis/sample";
 import { GithubRequestError, type GithubClient } from "./client";
 import {
   analyzeRepository,
@@ -43,6 +44,7 @@ export async function scanGithubRepository(
   },
   acceptedTrees: ReadonlyMap<string, string>,
   cache?: RepositoryAnalysisCache,
+  sampleLimits?: SampleLimits,
 ) {
   const base = `/repos/${metadata.repoFullName}` as const;
   const source = {
@@ -157,6 +159,7 @@ export async function scanGithubRepository(
       },
       source,
       issues,
+      sampleLimits,
     );
     return { ...analysis, scannedAt: record.now().toISOString() };
   }

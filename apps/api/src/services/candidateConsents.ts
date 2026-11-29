@@ -2,6 +2,7 @@ import {
   CONSENT_POLICY_VERSION,
   ConsentPurposeSchema,
   type CandidateConsentState,
+  type ConsentPurpose,
   type UpdateCandidateConsent,
 } from "@devrank/contracts";
 import type { CandidateConsent, Prisma } from "../generated/prisma/client";
@@ -49,6 +50,8 @@ export function serializeConsentState(
         byPurpose.get("recruiter_discovery")?.granted ?? false,
       recruiter_outreach: byPurpose.get("recruiter_outreach")?.granted ?? false,
       contact_sharing: byPurpose.get("contact_sharing")?.granted ?? false,
+      scorecard_sharing: byPurpose.get("scorecard_sharing")?.granted ?? false,
+      resume_sharing: byPurpose.get("resume_sharing")?.granted ?? false,
     },
     records,
   };
@@ -64,6 +67,8 @@ export async function updateCandidateConsents(
   for (const update of updates) {
     const { purpose, granted } = update;
     const where = { candidateProfileId, purpose };
+    if (purpose === "scorecard_sharing" && !granted)
+      await tx.scorecardShare.deleteMany({ where: { candidateProfileId } });
     const previous = await tx.candidateConsent.findFirst({
       where,
       orderBy: latestConsentFirst,
@@ -128,15 +133,25 @@ export async function requireCandidateDataCollectionConsent(
   tx: Prisma.TransactionClient,
   candidateProfileId: string,
 ) {
-  const consent = await tx.candidateConsent.findFirst({
-    where: { candidateProfileId, purpose: "data_collection" },
-    orderBy: latestConsentFirst,
-    select: { granted: true },
-  });
-  if (!consent?.granted) {
+  if (
+    !(await candidateConsentGranted(tx, candidateProfileId, "data_collection"))
+  ) {
     throw Object.assign(new Error("Data collection consent is required"), {
       status: 403,
       code: "CONSENT_REQUIRED",
     });
   }
+}
+
+export async function candidateConsentGranted(
+  tx: Prisma.TransactionClient,
+  candidateProfileId: string,
+  purpose: ConsentPurpose,
+) {
+  const consent = await tx.candidateConsent.findFirst({
+    where: { candidateProfileId, purpose },
+    orderBy: latestConsentFirst,
+    select: { granted: true },
+  });
+  return consent?.granted === true;
 }

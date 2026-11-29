@@ -65,6 +65,14 @@ export const errorHandler: ErrorRequestHandler = (
     status = 502;
     code = "EXTERNAL_SERVICE_ERROR";
     message = error.message || "External service request failed";
+  } else if (error.status === 413 || error.statusCode === 413) {
+    status = 413;
+    code = "PAYLOAD_TOO_LARGE";
+    message = "Request body exceeds the upload limit";
+  } else if (error.status === 415 || error.statusCode === 415) {
+    status = 415;
+    code = "UNSUPPORTED_MEDIA_TYPE";
+    message = "Unsupported request content type or encoding";
   } else if (error.status === 400 || error.statusCode === 400) {
     status = 400;
     code = "VALIDATION_ERROR";

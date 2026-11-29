@@ -1,10 +1,12 @@
 import { createWorkerDatabaseClient, pool } from "@devrank/api/db";
 import Redis from "ioredis";
+import { createCodeAnalysis } from "./code-analysis/review";
 import { configFromEnv } from "./collection/config";
 import {
   createCollectionQueue,
   startCollectionWorker,
 } from "./collection/queue";
+import { createOpenAIFeedback } from "./scoring/openAIFeedback";
 
 async function main() {
   const config = configFromEnv();
@@ -42,6 +44,8 @@ async function main() {
     control,
     cacheRedis: cache,
     config,
+    openAI: createOpenAIFeedback(),
+    codeAnalysis: createCodeAnalysis(),
     onError: (code) => console.error(`Collection worker: ${code}.`),
   });
   let closing = false;

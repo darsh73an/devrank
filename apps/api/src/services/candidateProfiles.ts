@@ -12,6 +12,20 @@ export async function lockCandidateProfile(
   return profile;
 }
 
+/** Serialize third-party reads against profile deletion and consent withdrawal. */
+export async function lockCandidateProfileForSharing(
+  tx: Prisma.TransactionClient,
+  candidateProfileId: string,
+) {
+  const [profile] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT profile."id" FROM "CandidateProfile" profile
+    JOIN "User" owner ON owner."id" = profile."userId"
+    WHERE profile."id" = ${candidateProfileId} AND owner."role" = 'candidate'
+    FOR SHARE OF profile
+  `;
+  return profile;
+}
+
 export async function withCandidateProfile<T>(
   userId: string,
   mutate: (

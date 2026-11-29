@@ -3,6 +3,7 @@ import {
   PlatformSchema,
   type CollectionEventLog,
   type CollectionStatus,
+  type CodeAnalysisReport,
   type Platform,
 } from "@devrank/contracts";
 import { z } from "zod";
@@ -87,6 +88,7 @@ export function createCollectionState(
         Awaited<ReturnType<typeof client.collectionRun.findFirst>>
       >;
       state: State;
+      record: Record<string, unknown>;
       append: (
         step: string,
         status: CollectionStatus,
@@ -121,7 +123,7 @@ export function createCollectionState(
       }
       if (!state.logs.length)
         state.logs.push(pendingCollectionEvent(run.createdAt));
-      const data = await apply({ tx, run, state, append });
+      const data = await apply({ tx, run, state, record, append });
       if (!data) return run;
       const updated = await tx.collectionRun.update({
         where,
@@ -191,19 +193,25 @@ export function createCollectionState(
       from: CollectionStatus,
       to: "scanning" | "scoring" | "generating_feedback" | "done",
       scoreId?: string,
+      codeAnalysis?: {
+        reports: CodeAnalysisReport[];
+        isCurrent: (tx: Prisma.TransactionClient) => Promise<boolean>;
+      },
     ) {
-      return mutate(async ({ tx, run, state, append }) => {
+      return mutate(async ({ tx, run, state, record, append }) => {
         if (run.status === to) return;
         if (run.status !== from)
           throw new Error("Unexpected collection transition");
         await checkConsent(tx);
+        if (to === "done" && codeAnalysis && (await codeAnalysis.isCurrent(tx)))
+          record.codeAnalysisReports = codeAnalysis.reports;
         if (scoreId) state.scoreId = scoreId;
         delete state.lastFailure;
         state.progressPercentage = progress[to];
         const messages = {
           scanning: "Scanning repositories and verifying deployments.",
           scoring: "Scoring collected evidence.",
-          generating_feedback: "Generating deterministic feedback.",
+          generating_feedback: "Generating candidate feedback.",
           done: "Collection completed.",
         };
         append(to, to, messages[to]);

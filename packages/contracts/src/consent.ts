@@ -14,6 +14,8 @@ export const ConsentPurposeSchema = z.enum([
   "recruiter_discovery",
   "recruiter_outreach",
   "contact_sharing",
+  "scorecard_sharing",
+  "resume_sharing",
 ]);
 export type ConsentPurpose = z.infer<typeof ConsentPurposeSchema>;
 
@@ -56,6 +58,20 @@ export const CONSENT_PURPOSE_METADATA: Record<
       "Allows recruiters viewing your profile to access your direct contact email.",
     requiredForEvaluation: false,
   },
+  scorecard_sharing: {
+    purpose: "scorecard_sharing",
+    label: "Public Scorecard Sharing",
+    description:
+      "Allows anyone with your active scorecard link to see the published assessment summary.",
+    requiredForEvaluation: false,
+  },
+  resume_sharing: {
+    purpose: "resume_sharing",
+    label: "Recruiter Resume Access",
+    description:
+      "Allows recruiters reviewing you in their open job pipeline to download your resume.",
+    requiredForEvaluation: false,
+  },
 };
 
 /**
@@ -77,13 +93,15 @@ export type CandidateConsentRecord = z.infer<
 >;
 
 /**
- * Summary boolean map across all four independent consent purposes.
+ * Summary boolean map across independent consent purposes.
  */
 export const ConsentPermissionsMapSchema = z.object({
   data_collection: z.boolean(),
   recruiter_discovery: z.boolean(),
   recruiter_outreach: z.boolean(),
   contact_sharing: z.boolean(),
+  scorecard_sharing: z.boolean(),
+  resume_sharing: z.boolean(),
 });
 export type ConsentPermissionsMap = z.infer<typeof ConsentPermissionsMapSchema>;
 
@@ -106,7 +124,7 @@ export const UpdateCandidateConsentSchema = z.object({
   consents: z
     .array(UpdateConsentPreferenceItemSchema)
     .min(1)
-    .max(4)
+    .max(ConsentPurposeSchema.options.length)
     .refine(
       (items) =>
         new Set(items.map((item) => item.purpose)).size === items.length,

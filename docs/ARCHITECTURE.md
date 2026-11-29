@@ -13,8 +13,7 @@ PostgreSQL 16 is the system of record, accessed through Prisma from the API and 
 
 ```text
 Browser → Next.js Web → Express API → PostgreSQL
-                                  ├→ Redis / BullMQ → Worker
-                                  └→ External platform APIs / OpenAI
+                                  └→ Redis / BullMQ → Worker → External platform APIs / OpenAI
 ```
 
 The four supported role targets are SDE, Frontend, Backend, and Full Stack. Candidate data collection consent, recruiter discovery, recruiter outreach, and contact sharing remain separate permissions enforced by the API. AI output does not assign or change scores.
@@ -33,6 +32,18 @@ An expiring, token-owned Redis lease serializes jobs for a candidate. A PostgreS
 
 `SIGINT` and `SIGTERM` stop intake and drain in-flight work before closing connections. BullMQ recovers a stalled job once. The worker reconciles terminal queue failures into PostgreSQL and republishes missing jobs from saved queue intent. Event and process logs use controlled codes and messages. Credentials, payloads, and submitted URLs stay out of logs. [BullMQ stalled jobs](https://docs.bullmq.io/guide/workers/stalled-jobs) · [BullMQ retries](https://docs.bullmq.io/guide/retrying-failing-jobs)
 
+The `generating_feedback` phase uses the existing score checkpoint to generate or reuse a candidate feedback report. The worker checks current `data_collection` consent before each OpenAI request and again under the candidate lock before saving. Requests use Structured Outputs with `store: false`, per-request timeouts, bounded retries, and an output token limit. A missing key or unsuccessful generation uses deterministic feedback and lets the pipeline complete. [.env.example](../.env.example)
+
+### Advisory repository analysis
+
+The GitHub scanner samples source and test files it already read from a public, accepted repository. Its existing blob checks verify the file bytes against the blob SHA in the commit's tree. A separate bounded sample prioritizes the scanner's implementation, architecture, and test citations. It filters README and prose files, generated files, dependencies, binary content, environment and credential paths, and files with common secret or personal-data patterns. The scanner stores a closed list of structural observations with each selected file path and blob SHA. Raw source stays in the scanner's transient memory.
+
+OpenAI receives only opaque file references, observation codes, and categories inside explicit boundaries. Instructions and the strict response schema are defined in the worker. Requests use the fixed Responses API endpoint with redirects disabled and an empty tool list. The worker validates each selected pair against the sample and renders the advisory text and commit-pinned citations locally. A malformed, incomplete, or unsupported response, exhausted retries, or a missing key uses deterministic findings. An empty sample yields an empty report. The review never runs repository code or commands and has no write path to scores or readiness.
+
+Under the existing candidate lease, the worker reviews only repository evidence selected by the stored score and tied to the current GitHub account revision. It checks collection consent and the account revision before requests and again before saving. It writes the report to `CollectionRun.metadata.codeAnalysisReports` on the transition to `done`. Redis caches validated selections under the candidate, account revision, refresh generation, repository, commit, tree, sample hash, model, prompt version, and schema version. The cache uses the repository TTL. Transient fallback reports do not fill this cache.
+
+The limits apply separately to each repository sample. The repository cap bounds provider requests per run and the shared OpenAI settings cap retries, timeouts, and output tokens per request. The input budget uses serialized request bytes as a conservative token estimate, with a reserve for provider framing. Static sampling is partial and pattern-based. It cannot establish that code builds, tests pass, or unsampled behavior is correct. Secret detection is heuristic, so even when a detector misses a pattern, arbitrary source text, comments, literals, and paths stay outside the model request. [.env.example](../.env.example)
+
 ## Collection API and dead-letter recovery
 
 `POST /api/v1/candidate/collect` reserves a run for the authenticated candidate under the PostgreSQL candidate lock. A concurrent or pending run returns 409. A cooldown returns 429 with `Retry-After`. Accepted requests return 202 once PostgreSQL stores the queue intent. The API tries to publish immediately, and the worker republishes missing jobs when Redis is available. `GET /api/v1/candidate/status` reads the candidate's latest run from PostgreSQL and returns progress, manual fallback platforms, and ordered events with controlled messages.
@@ -48,3 +59,33 @@ An admitted `forceRefresh` run creates a new cache generation in PostgreSQL. Fut
 The cache stores allowlisted observations and provenance. Credentials, raw API bodies, source blobs, profile names, and repository descriptions stay outside the cache. Cache errors fall back to guarded upstream collection. Consent, candidate admission, cooldowns, upstream rate limits, and deployment verification still apply. The cache uses a separate Redis client with short command timeouts and defaults to the existing Redis URL. Cache TTLs and the optional cache Redis URL are listed in [.env.example](../.env.example).
 
 The API integration suite runs two Vitest workers. Local measurements after the interruption showed peak PostgreSQL sessions fall from 40 to 18 and observed lock waiters from two to zero. Both benchmark runs passed. Earlier timeouts did not reproduce, and assertion and timeout settings were preserved.
+
+## Candidate reports and evidence
+
+| Endpoint                         | Access and behavior                                                                                                                                                   |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/report`             | Candidate owner. Returns the latest score, component coverage, its stored comparison, up to 20 recent snapshots for that role, evidence, feedback, and code analysis. |
+| `GET /api/v1/candidate/evidence` | Candidate owner. Returns just the scored evidence, provenance, and missing or unavailable coverage.                                                                   |
+
+Both endpoints accept `role` and `scoreId` filters. An explicit score ID outside the candidate's scope returns 404. Evidence joins use the candidate, collection run, and the score's stored provenance. Reports distinguish account ownership from evidence origin and verified deployment reachability. Provider and deterministic advisory findings are labeled independently of the score. Unavailable component values are `null` on read, and historical snapshots retain the original stored representation. Report and evidence responses use `Cache-Control: no-store`.
+
+## Public scorecards
+
+Candidates set `scorecard_sharing` through `PUT /api/v1/candidate/consents`. `POST /api/v1/candidate/scorecard/share` accepts optional `scoreId` and `expiresInSeconds` fields and returns the token, public path, and expiry. The URL pins one immutable snapshot. Each candidate has one active link. Creating a new link rotates the token. `DELETE /api/v1/candidate/scorecard/share` and withdrawal of `scorecard_sharing` each revoke it. Restoring consent requires creating a new link.
+
+`GET /api/v1/public/scorecards/:token` accepts the bearer URL without a session. It exposes only role, score, readiness, assessment timestamp, data trust, confidence, insufficient-data status, and expiry. Missing, invalid, expired, and revoked tokens return 404. PostgreSQL stores an indexed SHA-256 digest of a 256-bit random token. The API returns the raw token at creation and uses no-store and no-referrer headers on public reads. Configure proxy and access logs to redact public scorecard paths, which contain bearer tokens. Recipients may retain a copy after revocation. [.env.example](../.env.example)
+
+## Private PDF resumes
+
+| Endpoint                                                      | Access and behavior                                                                                                                                                                             |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/candidate/resume`                               | Candidate owner. Upload or replace one PDF using a raw `application/pdf` body. An optional `X-Resume-Filename` must be a plain PDF filename. Returns an opaque ID, byte count, and upload time. |
+| `GET /api/v1/candidate/resume`                                | Candidate owner. Downloads the current resume as an attachment.                                                                                                                                 |
+| `DELETE /api/v1/candidate/resume`                             | Candidate owner. Deletes the bytes and ends access.                                                                                                                                             |
+| `GET /api/v1/recruiter/candidates/:candidateProfileId/resume` | Authenticated recruiter who owns an open job with the candidate in its pipeline. Each read also requires active `resume_sharing` consent.                                                       |
+
+Resume sharing is off by default and independent of scorecard sharing, recruiter discovery, contact sharing, and collection. Changes through `PUT /api/v1/candidate/consents` take effect on subsequent downloads. Recruiter requests without access receive the same 404 as a missing resume. Downloads use a fixed filename, attachment disposition, no-store, and no-sniff headers.
+
+The API validates the MIME type and request size, PDF signature and cross-reference structure, and page tree. It rejects encrypted PDFs, incremental or hybrid revisions, and known active features such as JavaScript, embedded attachments, launch actions, and unsafe link schemes. PDF bytes live in a private PostgreSQL table under generated IDs. Request filenames are never used as storage paths. Replacing or deleting a resume is transactional, and deleting the profile cascades to the resume. Resumes are outside the worker and OpenAI inputs.
+
+Structural validation and active-content filtering cover specific PDF features. Malware scanning and full PDF conformance validation require separate controls. Storage protections depend on the database deployment, including at-rest encryption and backup retention. Deletion removes the live record. Copies already downloaded and retained backups follow their own retention policies. [.env.example](../.env.example)

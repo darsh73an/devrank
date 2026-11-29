@@ -1,5 +1,6 @@
 import { RepositoryDetectedSignalsSchema } from "@devrank/contracts";
 import { z } from "zod";
+import { buildCodeSample, type SampleLimits } from "../../code-analysis/sample";
 import { GithubRequestError, type GithubFailureReason } from "./client";
 import {
   placeholderText,
@@ -169,6 +170,7 @@ export async function analyzeRepository(
   read: (file: TreeEntry) => Promise<string>,
   source: Source,
   requestIssues: readonly ScanIssue[] = [],
+  sampleLimits?: SampleLimits,
 ) {
   const files = regularFiles(inventory);
   const citations = new Map<string, Citation>();
@@ -380,6 +382,15 @@ export async function analyzeRepository(
     },
     rejectedFiles: [...rejectedFiles.values()],
     issues,
+    ...(sampleLimits && {
+      codeSample: buildCodeSample(
+        projectFiles,
+        textFor,
+        stripComments,
+        evidenceFiles,
+        sampleLimits,
+      ),
+    }),
   });
 
   return {

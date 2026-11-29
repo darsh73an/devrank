@@ -3,6 +3,7 @@ import {
   RepositoryDetectedSignalsSchema,
 } from "@devrank/contracts";
 import { z } from "zod";
+import { codeSampleSchema } from "../../code-analysis/sample";
 import { gitShaSchema, type analyzeRepository } from "./repositoryAnalyzer";
 import { signalWeights, type Signal } from "./repositorySignals";
 
@@ -76,6 +77,7 @@ const analysisSchema = z.object({
     incompleteSignals: z.tuple([]),
     qualityScoreIsLowerBound: z.literal(false),
     issues: z.tuple([]),
+    codeSample: codeSampleSchema.optional(),
     rejectedFiles: file
       .extend({
         reason: z.enum(["placeholder_content", "unsupported_signal"]),

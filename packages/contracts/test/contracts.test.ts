@@ -85,6 +85,8 @@ describe("common contracts", () => {
       "CONFLICT",
       "CONSENT_REQUIRED",
       "RATE_LIMITED",
+      "PAYLOAD_TOO_LARGE",
+      "UNSUPPORTED_MEDIA_TYPE",
       "EXTERNAL_SERVICE_ERROR",
       "INTERNAL_ERROR",
     ]);
@@ -440,6 +442,8 @@ describe("consent contracts", () => {
       "recruiter_discovery",
       "recruiter_outreach",
       "contact_sharing",
+      "scorecard_sharing",
+      "resume_sharing",
     ]);
 
     for (const purpose of ConsentPurposeSchema.options) {
@@ -499,6 +503,8 @@ describe("consent contracts", () => {
           recruiter_discovery: true,
           recruiter_outreach: false,
           contact_sharing: false,
+          scorecard_sharing: false,
+          resume_sharing: false,
         },
         records: [
           {

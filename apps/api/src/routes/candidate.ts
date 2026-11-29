@@ -19,6 +19,12 @@ import type { VerificationFetchers } from "../services/platformVerifier";
 import { collectionService } from "../services/collection";
 import { candidateConsentsRouter } from "./candidateConsents";
 import { createPlatformRouter } from "./platforms";
+import {
+  candidateEvidence,
+  candidateScorecardRouter,
+  privateResponse,
+} from "./assessmentReports";
+import { candidateResumeRouter } from "./candidateResumes";
 
 const deleteResponse = ApiSuccessResponseSchema(
   DeleteCandidateProfileResponseSchema,
@@ -155,6 +161,14 @@ export function createCandidateRouter(
   });
 
   router.use("/consents", ...guards, candidateConsentsRouter);
+  router.get("/evidence", privateResponse, ...guards, candidateEvidence);
+  router.use(
+    "/scorecard",
+    privateResponse,
+    ...guards,
+    candidateScorecardRouter,
+  );
+  router.use("/resume", privateResponse, ...guards, candidateResumeRouter);
   router.use(
     "/platforms",
     ...guards,

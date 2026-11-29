@@ -1,0 +1,204 @@
+import { z } from "zod";
+import {
+  DeploymentVerificationSchema,
+  PlatformSnapshotSummarySchema,
+  RepositoryEvidenceSchema,
+} from "./assessment";
+import { CodeAnalysisReportSchema } from "./codeAnalysis";
+import { IdSchema, IsoDateTimeSchema } from "./common";
+import { DeveloperRoleSchema, PlatformSchema } from "./roles";
+import {
+  CandidateAssessmentReportSchema,
+  CandidateEvidenceSummarySchema,
+  CandidateReadinessSchema,
+  CandidateScoreSchema,
+  FeedbackReportSchema,
+  ScoreComponentItemSchema,
+} from "./scoring";
+
+export const CandidateReportQuerySchema = z.strictObject({
+  scoreId: IdSchema.optional(),
+  role: DeveloperRoleSchema.optional(),
+});
+
+export const EvidenceCoverageSchema = z.enum([
+  "observed",
+  "missing",
+  "unavailable",
+]);
+const count = z.number().int().nonnegative();
+const coverage = z.object({
+  key: z.string(),
+  status: EvidenceCoverageSchema,
+  isLowerBound: z.boolean(),
+});
+
+export const CandidateScoreDifferenceSchema = z.object({
+  priorScoreId: IdSchema,
+  currentScoreId: IdSchema,
+  overallScoreDelta: z.number().min(-100).max(100),
+  dataTrustScoreDelta: z.number().min(-1).max(1),
+  components: z.array(
+    z.object({
+      key: z.string(),
+      previousAvailable: z.boolean(),
+      currentAvailable: z.boolean(),
+      rawScoreDelta: z.number().min(-100).max(100).nullable(),
+      weightedScoreDelta: z.number().min(-100).max(100).nullable(),
+      effectiveWeightDelta: z.number().min(-1).max(1),
+    }),
+  ),
+});
+
+const assessmentFields = CandidateScoreSchema.pick({
+  role: true,
+  confidenceLevel: true,
+  dataTrustScore: true,
+  scoredAt: true,
+  isInsufficientData: true,
+}).extend({
+  overallScore: CandidateScoreSchema.shape.overallScore.nullable(),
+  readiness: CandidateReadinessSchema.nullable(),
+});
+
+export const PublicScorecardSchema = assessmentFields.extend({
+  expiresAt: IsoDateTimeSchema,
+});
+export const ScorecardTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const CreateScorecardShareSchema = z.strictObject({
+  scoreId: IdSchema.optional(),
+  expiresInSeconds: z
+    .number()
+    .int()
+    .min(60)
+    .max(30 * 86_400)
+    .optional(),
+});
+export const ScorecardShareSchema = z.object({
+  token: ScorecardTokenSchema,
+  path: z.string(),
+  expiresAt: IsoDateTimeSchema,
+});
+
+export const ResumeUploadSchema = z.object({
+  id: IdSchema,
+  sizeBytes: count,
+  uploadedAt: IsoDateTimeSchema,
+});
+
+const scoreHistoryItem = assessmentFields.extend({ id: IdSchema });
+export const ReportScoreSchema = scoreHistoryItem.extend({
+  collectionRunId: IdSchema,
+  componentBreakdown: z.array(
+    ScoreComponentItemSchema.omit({ notes: true }).extend({
+      ...coverage.shape,
+      rawScore: ScoreComponentItemSchema.shape.rawScore.nullable(),
+    }),
+  ),
+  evidenceSummary: CandidateEvidenceSummarySchema.strip(),
+});
+
+export const ReportPlatformMetricsSchema = z.object({
+  problemsSolved: count.nullish(),
+  problemsSolvedIsLowerBound: z.boolean().optional(),
+  easySolved: count.nullish(),
+  mediumSolved: count.nullish(),
+  hardSolved: count.nullish(),
+  contestsParticipated: count.nullish(),
+  contestRating: z.number().nullish(),
+  publicRepositoryCount: count.optional(),
+  eligibleRepositoryCount: count.optional(),
+  commitCount: count.nullish(),
+  commitCountIsLowerBound: z.boolean().optional(),
+});
+
+const sha = z.string().regex(/^[a-f0-9]{40}$/i);
+export const ReportRepositoryProvenanceSchema = z.object({
+  source: z.literal("github_rest"),
+  commitSha: sha.nullable(),
+  treeSha: sha.nullable(),
+  files: z.array(
+    z.object({
+      path: z.string().min(1).max(4096),
+      blobSha: sha,
+      signal: z.string(),
+      basis: z.enum(["file_contents", "tree_path"]),
+    }),
+  ),
+});
+
+export const CandidateReportEvidenceSchema = z.object({
+  scoreId: IdSchema.nullable(),
+  collectionRunId: IdSchema.nullable(),
+  componentCoverage: z.array(coverage),
+  missingRequiredComponents: z.array(z.string()),
+  missingPlatforms: z.array(PlatformSchema),
+  platformShortfall: count.nullable(),
+  repositoryShortfall: count.nullable(),
+  verifiedOwnershipPlatforms: z.array(PlatformSchema),
+  platformSnapshots: z.array(
+    PlatformSnapshotSummarySchema.pick({
+      id: true,
+      platform: true,
+      collectionMethod: true,
+      fetchedAt: true,
+    }).extend({
+      origin: z.enum(["fetched", "self_reported"]),
+      metrics: ReportPlatformMetricsSchema,
+    }),
+  ),
+  codingObservations: z.array(
+    z.object({
+      platform: PlatformSchema,
+      origin: z.enum(["fetched", "self_reported"]),
+      snapshotId: IdSchema.nullable(),
+      metrics: ReportPlatformMetricsSchema,
+    }),
+  ),
+  repositoryEvidences: z.array(
+    RepositoryEvidenceSchema.pick({
+      id: true,
+      repoFullName: true,
+      repoUrl: true,
+      commitCount: true,
+      qualityScore: true,
+    }).extend({
+      origin: z.literal("fetched"),
+      status: z.enum(["complete", "partial", "empty", "unavailable"]),
+      commitCountIsLowerBound: z.boolean(),
+      provenance: ReportRepositoryProvenanceSchema.nullable(),
+    }),
+  ),
+  deploymentVerifications: z.array(
+    DeploymentVerificationSchema.pick({
+      id: true,
+      url: true,
+      verifiedAt: true,
+      httpStatus: true,
+      hasSsl: true,
+    }).extend({
+      status: z.enum([
+        "verified_reachability",
+        "observed_failure",
+        "unavailable",
+      ]),
+    }),
+  ),
+});
+
+export const CandidateReportSchema = CandidateAssessmentReportSchema.pick({
+  candidateProfileId: true,
+  targetRole: true,
+}).extend({
+  latestScore: ReportScoreSchema.nullable(),
+  difference: CandidateScoreDifferenceSchema.nullable(),
+  history: z.array(scoreHistoryItem),
+  feedbackReport: FeedbackReportSchema.extend({
+    source: z.enum(["openai", "deterministic", "unknown"]),
+    advisory: z.literal(true),
+  }).nullable(),
+  codeAnalysisReports: z.array(
+    CodeAnalysisReportSchema.extend({ advisory: z.literal(true) }),
+  ),
+  evidence: CandidateReportEvidenceSchema,
+});

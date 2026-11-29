@@ -6,6 +6,11 @@ import { authRouter } from "./routes/auth";
 import { webhooksRouter } from "./routes/webhooks";
 import { candidateRouter } from "./routes/candidate";
 import { adminRouter } from "./routes/admin";
+import {
+  createAssessmentReportsRouter,
+  publicScorecardRouter,
+} from "./routes/assessmentReports";
+import { createRecruiterResumeRouter } from "./routes/candidateResumes";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -21,6 +26,9 @@ app.use(
 );
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/candidate", candidateRouter);
+app.use("/api/v1/report", createAssessmentReportsRouter());
+app.use("/api/v1/public/scorecards", publicScorecardRouter);
+app.use("/api/v1/recruiter", createRecruiterResumeRouter());
 app.use("/api/v1/admin", adminRouter);
 app.use("/api/v1/webhooks", webhooksRouter);
 app.get("/health", (_request, response) => {

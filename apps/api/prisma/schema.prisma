@@ -48,6 +48,8 @@ enum ConsentPurpose {
   recruiter_discovery
   recruiter_outreach
   contact_sharing
+  scorecard_sharing
+  resume_sharing
 }
 
 enum CollectionStatus {
@@ -112,6 +114,8 @@ model CandidateProfile {
   candidateScores         CandidateScore[]
   feedbackReports         FeedbackReport[]
   pipelineEntries         PipelineEntry[]
+  scorecardShare          ScorecardShare?
+  resume                  CandidateResume?
 }
 
 model RecruiterProfile {
@@ -284,6 +288,7 @@ model CandidateScore {
   candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
   collectionRun      CollectionRun    @relation(fields: [collectionRunId], references: [id], onDelete: Cascade)
   feedbackReport     FeedbackReport?
+  scorecardShares    ScorecardShare[]
 
   @@index([candidateProfileId, role])
   @@index([overallScore])
@@ -307,6 +312,27 @@ model FeedbackReport {
   candidateScore     CandidateScore   @relation(fields: [candidateScoreId], references: [id], onDelete: Cascade)
 
   @@index([candidateProfileId])
+}
+
+model ScorecardShare {
+  candidateProfileId String           @id
+  candidateScoreId   String
+  tokenHash          String           @unique
+  expiresAt          DateTime
+  createdAt          DateTime         @default(now())
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  candidateScore     CandidateScore   @relation(fields: [candidateScoreId], references: [id], onDelete: Cascade)
+
+  @@index([candidateScoreId])
+}
+
+model CandidateResume {
+  id                 String           @id @default(uuid())
+  candidateProfileId String           @unique
+  content            Bytes
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
 }
 
 model JobPosting {

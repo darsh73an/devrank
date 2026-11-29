@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 20
+**Current Day:** Day 23
 
 **Overall Status:** In Progress
 
@@ -28,9 +28,9 @@
 | 18 | Redis & BullMQ Background Pipeline | COMPLETED |
 | 19 | Candidate Pipeline Trigger & Status Polling APIs | COMPLETED |
 | 20 | Redis External API & Repo Analysis Caching | COMPLETED |
-| 21 | Grounded AI Feedback Report Service | NOT STARTED | 
-| 22 | Prompt-Injection-Safe AI Code Analysis Service | NOT STARTED | 
-| 23 | Candidate Report, Evidence Inspection, Shareable Scorecards & Secure Resume APIs | NOT STARTED |
+| 21 | Grounded AI Feedback Report Service | COMPLETED |
+| 22 | Prompt-Injection-Safe AI Code Analysis Service | COMPLETED |
+| 23 | Candidate Report, Evidence Inspection, Shareable Scorecards & Secure Resume APIs | COMPLETED |
 | 24 | Recruiter Job Postings, Discovery & CSV Export APIs | NOT STARTED | 
 | 25 | Recruiter Comparison, Interview Stages & Outcome Calibration APIs | NOT STARTED | 
 | 26 | Next.js App Foundation, Clerk Auth & Role Layouts | NOT STARTED | 
@@ -47,9 +47,52 @@
 - **Secure Resume APIs (Day 23, planned):** Add candidate-owned PDF upload, server-side validation, private storage, and deletion. Recruiter access requires explicit, revocable resume-sharing permission. Resumes provide supplementary professional context only and have no direct impact on numerical scores. Candidates can skip the upload without penalty.
 - **Candidate Onboarding (Day 27, planned):** Add skippable PDF resume upload and live project link steps after ownership verification and before consent. Integrate Day 23 validation and deletion, with resume sharing off by default. The journey continues through evaluation, scorecard, AI feedback, and opt-in recruiter discovery. [Planned candidate journey](PLAN.md#planned-candidate-journey)
 
+## Planned Day 30 Engineering Benchmarks
+
+| Benchmark | Planned target | Measured result |
+| --- | --- | --- |
+| Redis caching | At least 80% fewer external API calls in a warm-cache workload compared with an equivalent cold-cache workload | Pending Day 30 |
+| Evaluation concurrency | Zero duplicate evaluation jobs when 100 concurrent requests attempt to evaluate the same candidate | Pending Day 30 |
+
+Day 30 will record the reproducible commands and setup steps, the actual call and job counts, and the test conditions used to assess both targets. [Day 30 release audit](PLAN.md#day-30--end-to-end-integration-security--final-release-audit)
+
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
+
+## Day 23 — Candidate Reports, Shareable Scorecards & Secure Resume APIs
+- **Status:** COMPLETED
+- **Built:** Added owner-only report and evidence APIs with stored score history, provenance, coverage, and labeled advisory findings. Added expiring scorecard links pinned to immutable snapshots, SHA-256 token storage, and immediate revocation. Added private PostgreSQL resume storage with bounded PDF validation, authenticated attachment downloads, and transactional deletion. Recruiter downloads require both separate resume consent and an open job-pipeline relationship. Resume operations are separate from scoring and OpenAI.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (439 passed, including 10 new API integration cases)
+  - `npm run build`: PASS
+  - Prisma schema validation and local migration deployment: PASS
+- **Notes / Blockers:** None. PDF checks cover structure and known active features. Malware scanning, at-rest storage controls, and backup retention are described in [ARCHITECTURE.md](docs/ARCHITECTURE.md#private-pdf-resumes).
+
+## Day 22 — Prompt-Injection-Safe AI Code Analysis Service
+- **Status:** COMPLETED
+- **Built:** Added bounded sampling of commit-verified source and test files in the existing GitHub scanner. The OpenAI request contains only structural observations and opaque file references. The worker validates each reference, renders advisory findings with commit-pinned citations, and uses deterministic fallback when needed. The existing BullMQ run stores reports after consent and account checks. Redis caches validated selections by candidate, account, repository revision, evidence hash, and model, prompt, and schema versions. The deterministic scorer retains control of scores and readiness.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (429 passed, including 16 new offline cases)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. Provider tests used offline fixtures. The review is static and limited to sampled patterns.
+
+## Day 21 — Grounded AI Feedback Report Service
+- **Status:** COMPLETED
+- **Built:** Integrated OpenAI Structured Outputs into the existing BullMQ feedback phase. The model selects findings from a sanitized score snapshot. The worker validates each reference and renders cited role summaries, strengths, gaps, and improvement steps. Scoring and readiness remain deterministic. The Day 17 cache scopes AI reports by candidate, role, evidence hash, model, prompt version, and schema version. The worker checks consent before each request and before persistence. Missing credentials, provider failures, and invalid responses use the deterministic fallback.
+- **Verification:**
+  - `npm run typecheck`: PASS
+  - `npm run lint`: PASS
+  - `npm run format:check`: PASS
+  - `npm test`: PASS (413 passed, including 21 new offline cases)
+  - `npm run build`: PASS
+- **Notes / Blockers:** None. The OpenAI transport was verified with offline fixtures. PostgreSQL and Redis backed the integration tests.
 
 ## Day 20 — Redis External API & Repo Analysis Caching
 - **Status:** COMPLETED

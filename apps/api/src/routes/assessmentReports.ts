@@ -1,0 +1,134 @@
+import { Router, type RequestHandler } from "express";
+import {
+  ApiSuccessResponseSchema,
+  CandidateReportEvidenceSchema,
+  CandidateReportQuerySchema,
+  CandidateReportSchema,
+  CreateScorecardShareSchema,
+  PublicScorecardSchema,
+  ScorecardShareSchema,
+} from "@devrank/contracts";
+import {
+  requireAuth,
+  requireOnboardingComplete,
+  requireRole,
+} from "../middleware/auth";
+import {
+  getCandidateEvidence,
+  getCandidateReport,
+} from "../services/candidateReports";
+import {
+  getPublicScorecard,
+  publishScorecard,
+  revokeScorecard,
+} from "../services/scorecardShares";
+
+const reportResponse = ApiSuccessResponseSchema(CandidateReportSchema);
+const evidenceResponse = ApiSuccessResponseSchema(
+  CandidateReportEvidenceSchema,
+);
+const shareResponse = ApiSuccessResponseSchema(ScorecardShareSchema);
+const scorecardResponse = ApiSuccessResponseSchema(PublicScorecardSchema);
+
+export const privateResponse: RequestHandler = (_req, res, next) => {
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+  next();
+};
+
+export function createAssessmentReportsRouter(
+  auth: RequestHandler = requireAuth,
+) {
+  const router = Router();
+  router.get(
+    "/",
+    privateResponse,
+    auth,
+    requireOnboardingComplete,
+    requireRole("candidate"),
+    async (req, res, next) => {
+      try {
+        const data = await getCandidateReport(
+          req.authUser!.id,
+          CandidateReportQuerySchema.parse(req.query),
+        );
+        res.json(
+          reportResponse.parse({
+            success: true,
+            data,
+            requestId: req.requestId,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+  return router;
+}
+
+export const candidateEvidence: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await getCandidateEvidence(
+      req.authUser!.id,
+      CandidateReportQuerySchema.parse(req.query),
+    );
+    res.json(
+      evidenceResponse.parse({ success: true, data, requestId: req.requestId }),
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const candidateScorecardRouter = Router();
+candidateScorecardRouter.post("/share", async (req, res, next) => {
+  try {
+    const data = await publishScorecard(
+      req.authUser!.id,
+      CreateScorecardShareSchema.parse(req.body ?? {}),
+    );
+    res
+      .status(201)
+      .json(
+        shareResponse.parse({ success: true, data, requestId: req.requestId }),
+      );
+  } catch (error) {
+    next(error);
+  }
+});
+candidateScorecardRouter.delete("/share", async (req, res, next) => {
+  try {
+    await revokeScorecard(req.authUser!.id);
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+export const publicScorecardRouter = Router();
+publicScorecardRouter.use(privateResponse, (_req, res, next) => {
+  res.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  next();
+});
+publicScorecardRouter.get(["/", "/:token"], async (req, res, next) => {
+  try {
+    const data = await getPublicScorecard(req.params.token);
+    res.json(
+      scorecardResponse.parse({
+        success: true,
+        data,
+        requestId: req.requestId,
+      }),
+    );
+  } catch (error) {
+    next(error);
+  }
+});
+// Express can reject malformed percent-encoding before entering the route.
+publicScorecardRouter.use(((error, _req, _res, next) => {
+  next(
+    error instanceof URIError
+      ? Object.assign(new Error("Scorecard not found"), { status: 404 })
+      : error,
+  );
+}) satisfies import("express").ErrorRequestHandler);

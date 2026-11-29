@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  CandidateEvidenceSummarySchema,
   CandidateScoreSchema,
   DeploymentVerificationSchema,
   FeedbackReportSchema,
@@ -20,6 +19,8 @@ import {
   deterministicFeedbackSchema,
   FALLBACK_MODEL_VERSION,
 } from "./feedback";
+import { buildFeedbackCatalog, readGroundedCache } from "./feedbackGrounding";
+import type { OpenAIFeedback } from "./openAIFeedback";
 
 async function lockConsentingCandidate(
   tx: Prisma.TransactionClient,
@@ -236,75 +237,143 @@ export function scoreCollectionRun(
   });
 }
 
-/** Reuse fallback feedback across equivalent candidate snapshots and attach it to this score. */
-export function getCandidateFeedback(
+/** Reuse candidate-scoped feedback across equivalent immutable snapshots. */
+export async function getCandidateFeedback(
   client: PrismaClient,
   candidateProfileId: string,
   candidateScoreId: string,
-  assertActive?: (tx: Prisma.TransactionClient) => Promise<void>,
+  options: {
+    assertActive?: (tx: Prisma.TransactionClient) => Promise<void>;
+    collectionRunId?: string;
+    openAI?: OpenAIFeedback;
+    signal?: AbortSignal;
+  } = {},
 ) {
-  return client.$transaction(async (tx) => {
+  const { assertActive, collectionRunId, openAI, signal } = options;
+  async function checkAccess(tx: Prisma.TransactionClient) {
     await lockConsentingCandidate(tx, candidateProfileId);
     await assertActive?.(tx);
-    const score = await tx.candidateScore.findFirst({
-      where: { id: candidateScoreId, candidateProfileId },
-      select: { role: true, evidenceSummary: true, feedbackReport: true },
-    });
-    if (!score) throw new Error("Score not found for candidate");
-    type Report = NonNullable<typeof score.feedbackReport>;
-    const reportDto = (row: Report) => ({
-      ...row,
-      generatedAt: row.generatedAt.toISOString(),
-      createdAt: row.createdAt.toISOString(),
-    });
-    if (score.feedbackReport) {
+    signal?.throwIfAborted();
+  }
+
+  const generatedReport = await resolve(false);
+  if ("report" in generatedReport) return generatedReport.report;
+  // Keep the candidate row unlocked during network I/O so withdrawal can proceed.
+  const generated = await openAI?.generate(
+    generatedReport.catalog,
+    () => client.$transaction(checkAccess),
+    signal,
+  );
+  const persisted = await resolve(true, generated);
+  if ("report" in persisted) return persisted.report;
+  throw new Error("Feedback was not persisted");
+
+  function resolve(
+    persistFallback: boolean,
+    generated?: Awaited<ReturnType<OpenAIFeedback["generate"]>>,
+  ) {
+    return client.$transaction(async (tx) => {
+      await checkAccess(tx);
+      const row = await tx.candidateScore.findFirst({
+        where: { id: candidateScoreId, candidateProfileId, collectionRunId },
+        include: { feedbackReport: true },
+      });
+      if (!row) throw new Error("Score not found for candidate and run");
+      const score = readSnapshot(row);
+      type Report = NonNullable<typeof row.feedbackReport>;
+      const reportDto = (item: Report) => ({
+        ...item,
+        generatedAt: item.generatedAt.toISOString(),
+        createdAt: item.createdAt.toISOString(),
+      });
       if (
-        score.feedbackReport.candidateProfileId !== candidateProfileId ||
-        score.feedbackReport.role !== score.role
+        row.feedbackReport &&
+        (row.feedbackReport.candidateProfileId !== candidateProfileId ||
+          row.feedbackReport.role !== score.role)
       )
         throw new Error("Feedback report does not match its score");
-      const attached = FeedbackReportSchema.safeParse(
-        reportDto(score.feedbackReport),
-      );
-      if (attached.success) return attached.data;
-    }
-    const { feedbackEvidence, feedbackKey } =
-      CandidateEvidenceSummarySchema.parse(score.evidenceSummary);
-    const evidence = buildFeedbackEvidence(feedbackEvidence);
-    if (typeof feedbackKey !== "string" || !/^[a-f0-9]{64}$/.test(feedbackKey))
-      throw new Error("Score is missing its feedback cache key");
+      const attached = row.feedbackReport
+        ? FeedbackReportSchema.safeParse(reportDto(row.feedbackReport)).data
+        : undefined;
+      if (!openAI && attached?.modelVersion === FALLBACK_MODEL_VERSION)
+        return { report: attached };
 
-    const cached = await tx.feedbackReport.findFirst({
-      where: {
-        candidateProfileId,
-        role: score.role,
-        modelVersion: FALLBACK_MODEL_VERSION,
-        candidateScore: {
-          candidateProfileId,
-          role: score.role,
-          evidenceSummary: { path: ["feedbackKey"], equals: feedbackKey },
-        },
-      },
-      orderBy: [{ generatedAt: "desc" }, { id: "desc" }],
-    });
-    const parsedCache = deterministicFeedbackSchema.safeParse(cached);
-    const content = parsedCache.success
-      ? parsedCache.data
-      : buildDeterministicFeedback(evidence);
-    const report = { ...content, modelVersion: FALLBACK_MODEL_VERSION };
-    return FeedbackReportSchema.parse(
-      reportDto(
-        await tx.feedbackReport.upsert({
-          where: { candidateScoreId },
-          update: report,
-          create: {
-            ...report,
+      const { feedbackEvidence, feedbackKey: storedKey } =
+        score.evidenceSummary;
+      const evidence = buildFeedbackEvidence(feedbackEvidence);
+      if (typeof storedKey !== "string" || !/^[a-f0-9]{64}$/.test(storedKey))
+        throw new Error("Score is missing its feedback cache key");
+      const feedbackKey = storedKey;
+      if (evidence.role !== score.role)
+        throw new Error("Feedback evidence does not match its score");
+
+      function findCached(modelVersion: string) {
+        return tx.feedbackReport.findFirst({
+          where: {
             candidateProfileId,
-            candidateScoreId,
+            candidateScoreId: { not: candidateScoreId },
             role: score.role,
+            modelVersion,
+            candidateScore: {
+              candidateProfileId,
+              role: score.role,
+              evidenceSummary: { path: ["feedbackKey"], equals: feedbackKey },
+            },
           },
-        }),
-      ),
-    );
-  });
+          orderBy: [{ generatedAt: "desc" }, { id: "desc" }],
+        });
+      }
+
+      async function save(
+        content: ReturnType<typeof buildDeterministicFeedback>,
+        modelVersion: string,
+      ) {
+        await assertActive?.(tx);
+        const report = { ...content, modelVersion };
+        return {
+          report: FeedbackReportSchema.parse(
+            reportDto(
+              await tx.feedbackReport.upsert({
+                where: { candidateScoreId },
+                update: { ...report, generatedAt: new Date() },
+                create: {
+                  ...report,
+                  candidateProfileId,
+                  candidateScoreId,
+                  role: score.role,
+                },
+              }),
+            ),
+          ),
+        };
+      }
+
+      if (openAI) {
+        const catalog = buildFeedbackCatalog(evidence);
+        if (
+          attached?.modelVersion === openAI.modelVersion &&
+          readGroundedCache(catalog, attached)
+        )
+          return { report: attached };
+        const cached = readGroundedCache(
+          catalog,
+          await findCached(openAI.modelVersion),
+        );
+        const grounded =
+          cached ?? (generated && readGroundedCache(catalog, generated));
+        if (grounded) return save(grounded, openAI.modelVersion);
+        if (!persistFallback && catalog.findings.length) return { catalog };
+      }
+
+      if (attached?.modelVersion === FALLBACK_MODEL_VERSION)
+        return { report: attached };
+      const fallback = deterministicFeedbackSchema.safeParse(
+        await findCached(FALLBACK_MODEL_VERSION),
+      );
+      return save(
+        fallback.data ?? buildDeterministicFeedback(evidence),
+        FALLBACK_MODEL_VERSION,
+      );
+    });
+  }
 }

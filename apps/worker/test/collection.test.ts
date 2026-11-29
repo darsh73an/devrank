@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { CodeAnalysisReportSchema } from "@devrank/contracts";
 import { setTimeout as delay } from "node:timers/promises";
 import Redis from "ioredis";
 import {
@@ -12,6 +13,7 @@ import {
 } from "vitest";
 import { seedDatabase } from "../../api/prisma/seed";
 import { pool, prisma } from "../../api/src/db";
+import { createCodeAnalysis } from "../src/code-analysis/review";
 import type { EvidenceCacheTtls } from "../src/collection/cache";
 import {
   collectionConfig,
@@ -25,6 +27,7 @@ import {
 } from "../src/collection/queue";
 import { readCollectionState } from "../src/collection/state";
 import type { Prisma } from "../src/prisma";
+import { createOpenAIFeedback } from "../src/scoring/openAIFeedback";
 
 const redisUrl = process.env.REDIS_URL ?? "redis://127.0.0.1:56379";
 const date = "2026-11-28T12:00:00.000Z";
@@ -73,6 +76,8 @@ async function setup(
   async function start(
     overrides: CollectionTransports = transports,
     cacheUrl?: string,
+    openAI?: ReturnType<typeof createOpenAIFeedback>,
+    codeAnalysis?: ReturnType<typeof createCodeAnalysis>,
   ) {
     const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
     const control = new Redis(redisUrl, {
@@ -98,6 +103,8 @@ async function setup(
       cacheTtls,
       config,
       transports: overrides,
+      openAI,
+      codeAnalysis,
       onError,
     });
     cleanups.push(async () => {
@@ -281,6 +288,223 @@ const githubRateLimit = () =>
   });
 
 describe("BullMQ collection with PostgreSQL and Redis", () => {
+  function codeResponse() {
+    return Response.json({
+      status: "completed",
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          content: [
+            {
+              type: "output_text",
+              text: JSON.stringify({
+                findings: [
+                  { file: "f1", observation: "api_routes" },
+                  { file: "f1", observation: "imports" },
+                ],
+              }),
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  it("stores commit-pinned advisory findings and scopes code analysis reuse to candidate and commit", async () => {
+    let commit = "b".repeat(40);
+    const github = githubProject({
+      commitAvailable: true,
+      currentCommit: () => commit,
+    });
+    const outbound = vi.fn<typeof fetch>(async () => codeResponse());
+    const runtime = await setup({ github });
+    await runtime.start(
+      undefined,
+      undefined,
+      undefined,
+      createCodeAnalysis({ OPENAI_API_KEY: "fixture-key" }, outbound),
+    );
+    const id = await candidate({ platformAccounts: [githubAccount] });
+
+    async function collect(candidateId: string) {
+      const run = await createRun(candidateId);
+      await runtime.enqueue(run.id);
+      const { run: completed, state } = await terminal(run.id);
+      const records = readCollectionState(
+        completed.metadata,
+        completed.status,
+      ).record;
+      const [report] = CodeAnalysisReportSchema.array().parse(
+        records.codeAnalysisReports,
+      );
+      const repository = await prisma.repositoryEvidence.findUniqueOrThrow({
+        where: { id: report.repositoryEvidenceId },
+      });
+      expect(repository).toMatchObject({
+        candidateProfileId: candidateId,
+        collectionRunId: run.id,
+      });
+      return { report, scoreId: state.scoreId! };
+    }
+
+    const first = await collect(id);
+    expect(first.report).toMatchObject({
+      source: "openai",
+      commitSha: commit,
+      filesAnalyzed: 1,
+      findings: [
+        expect.objectContaining({
+          category: "implementation",
+          file: {
+            path: "src/server.ts",
+            blobSha: expect.stringMatching(/^[a-f0-9]{40}$/),
+          },
+        }),
+        expect.objectContaining({ category: "architecture" }),
+      ],
+    });
+    const second = await collect(id);
+    expect(second.report.findings).toEqual(first.report.findings);
+    expect(second.report.repositoryEvidenceId).not.toBe(
+      first.report.repositoryEvidenceId,
+    );
+    expect(outbound).toHaveBeenCalledTimes(1);
+    const other = await candidate({ platformAccounts: [githubAccount] });
+    await collect(other);
+    expect(outbound).toHaveBeenCalledTimes(2);
+    commit = "c".repeat(40);
+    expect((await collect(id)).report.commitSha).toBe(commit);
+    expect(outbound).toHaveBeenCalledTimes(3);
+  });
+
+  it("preserves the stored numerical score and readiness through advisory fallback", async () => {
+    const github = githubProject({ commitAvailable: true });
+    const id = await candidate({ platformAccounts: [githubAccount] });
+    const run = await createRun(id);
+    const outbound = vi.fn<typeof fetch>(async () => {
+      const score = await prisma.candidateScore.findFirstOrThrow({
+        where: { candidateProfileId: id, collectionRunId: run.id },
+      });
+      before = score;
+      return new Response(null, { status: 503 });
+    });
+    let before:
+      | Awaited<ReturnType<typeof prisma.candidateScore.findFirstOrThrow>>
+      | undefined;
+    const runtime = await setup({ github });
+    await runtime.start(
+      undefined,
+      undefined,
+      undefined,
+      createCodeAnalysis(
+        { OPENAI_API_KEY: "fixture-key", OPENAI_MAX_RETRIES: "0" },
+        outbound,
+      ),
+    );
+    await runtime.enqueue(run.id);
+    const { run: completed, state } = await terminal(run.id);
+    expect(outbound).toHaveBeenCalledTimes(1);
+    expect(before?.evidenceSummary).toHaveProperty("readiness");
+    expect(
+      await prisma.candidateScore.findUnique({ where: { id: state.scoreId! } }),
+    ).toEqual(before);
+    const { record } = readCollectionState(
+      completed.metadata,
+      completed.status,
+    );
+    expect(
+      CodeAnalysisReportSchema.array().parse(record.codeAnalysisReports)[0]
+        .source,
+    ).toBe("deterministic");
+  });
+
+  it("discards repository analysis if collection consent is withdrawn during review", async () => {
+    const github = githubProject();
+    const id = await candidate({ platformAccounts: [githubAccount] });
+    const outbound = vi.fn<typeof fetch>(async () => {
+      await prisma.candidateConsent.updateMany({
+        where: { candidateProfileId: id, purpose: "data_collection" },
+        data: { granted: false },
+      });
+      return codeResponse();
+    });
+    const runtime = await setup({ github });
+    await runtime.start(
+      undefined,
+      undefined,
+      undefined,
+      createCodeAnalysis({ OPENAI_API_KEY: "fixture-key" }, outbound),
+    );
+    const run = await createRun(id);
+    await runtime.enqueue(run.id);
+    const { run: completed, state } = await terminal(run.id, "failed");
+    expect(outbound).toHaveBeenCalledTimes(1);
+    expect(state.lastFailure?.code).toBe("consent_required");
+    expect(
+      readCollectionState(completed.metadata, completed.status).record,
+    ).not.toHaveProperty("codeAnalysisReports");
+  });
+
+  it("persists grounded feedback from the score checkpoint and completes the existing job", async () => {
+    const runtime = await setup();
+    const transport = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify({
+                  summary: "gap-projectDepth",
+                  strengths: [],
+                  gaps: ["gap-projectDepth"],
+                  actionPlan: ["gap-projectDepth"],
+                }),
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await runtime.start(
+      {},
+      undefined,
+      createOpenAIFeedback({ OPENAI_API_KEY: "test-key" }, transport),
+    );
+    const id = await candidate();
+    const run = await createRun(id);
+    await runtime.enqueue(run.id);
+    const { state } = await terminal(run.id);
+    const scores = await prisma.candidateScore.findMany({
+      where: { candidateProfileId: id, collectionRunId: run.id },
+      include: { feedbackReport: true },
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(scores).toHaveLength(1);
+    expect(scores[0]).toMatchObject({
+      id: state.scoreId,
+      overallScore: 0,
+      isInsufficientData: true,
+      evidenceSummary: { readiness: "Insufficient Data" },
+      feedbackReport: {
+        candidateScoreId: state.scoreId,
+        modelVersion: expect.stringMatching(/^openai:/),
+        summary: expect.stringContaining(
+          "Software Development Engineer assessment.",
+        ),
+        groundingCitations: [
+          expect.objectContaining({
+            label: "[gap-projectDepth] Project Depth",
+          }),
+        ],
+      },
+    });
+  });
+
   it("recovers a pending PostgreSQL run whose Redis job was lost", async () => {
     const runtime = await setup();
     const id = await candidate();
