@@ -77,9 +77,9 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
       <dialog
         ref={dialog}
         aria-labelledby="evidence-title"
-        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-2xl overflow-y-auto border-l border-slate-200 bg-white p-0 text-slate-900 backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-2xl overflow-y-auto border-l border-line bg-surface p-0 text-foreground backdrop:bg-scrim/50"
       >
-        <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
+        <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
           <h2 id="evidence-title" className="text-lg font-semibold">
             Evidence for this assessment
           </h2>
@@ -113,7 +113,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
             {evidence.platformSnapshots.map((snapshot) => (
               <article
                 key={snapshot.id}
-                className="space-y-1 rounded-md border border-slate-200 px-3 py-2 dark:border-slate-700"
+                className="space-y-1 rounded-md border border-line px-3 py-2"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className="text-sm">
@@ -145,7 +145,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
               .map((observation) => (
                 <article
                   key={`${observation.platform}-${observation.origin}`}
-                  className="space-y-1 rounded-md border border-slate-200 px-3 py-2 dark:border-slate-700"
+                  className="space-y-1 rounded-md border border-line px-3 py-2"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="text-sm">
@@ -179,7 +179,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
               return (
                 <details
                   key={id}
-                  className="rounded-md border border-slate-200 px-3 py-2 dark:border-slate-700"
+                  className="rounded-md border border-line px-3 py-2"
                 >
                   <summary className="cursor-pointer break-all text-sm font-medium">
                     {repoFullName}{" "}
@@ -203,7 +203,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                       )}
                     </p>
                     {provenance?.files.length ? (
-                      <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                      <ul className="divide-y divide-line-muted text-sm">
                         {provenance.files.map(
                           ({ path, signal, basis, blobSha }, index) => {
                             const href = githubFile(
@@ -265,7 +265,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                 ({ id, url, status, verifiedAt, httpStatus }) => (
                   <li
                     key={id}
-                    className="rounded-md border border-slate-200 px-3 py-2 dark:border-slate-700"
+                    className="rounded-md border border-line px-3 py-2"
                   >
                     <p className="break-all text-sm font-medium">{url}</p>
                     <p className={`text-xs ${muted}`}>

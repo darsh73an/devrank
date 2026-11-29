@@ -46,7 +46,7 @@ export function CalibrationView({ data }: { data: Calibration }) {
                 Policy {cohort.scoringRuleHash.slice(0, 12)}
               </p>
               <Table label={`Calibration for ${roleLabel(cohort.role)}`}>
-                <thead className="bg-slate-50 dark:bg-slate-800">
+                <thead className="bg-surface-muted">
                   <tr>
                     {["Metric", "Candidates", "Correlation"].map((label) => (
                       <th className={tableHeader} key={label} scope="col">
@@ -55,7 +55,7 @@ export function CalibrationView({ data }: { data: Calibration }) {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                <tbody className="divide-y divide-line">
                   {cohort.metrics.map((metric) => (
                     <tr key={metric.key}>
                       <th scope="row" className={`${cell} text-left`}>

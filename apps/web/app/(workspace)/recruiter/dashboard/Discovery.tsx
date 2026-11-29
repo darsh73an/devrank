@@ -112,7 +112,7 @@ function DiscoveryFilters({
         </Field>
       </div>
       <details
-        className="rounded-md border border-slate-200 px-3 py-2 dark:border-slate-700"
+        className="rounded-md border border-line px-3 py-2"
         open={
           [
             "targetRole",
@@ -351,7 +351,7 @@ export function Dossier({
       <h3 className="text-sm font-semibold">Component scores</h3>
       {candidate.components.length ? (
         <Table label="Candidate component scores">
-          <thead className="bg-slate-50 dark:bg-slate-800">
+          <thead className="bg-surface-muted">
             <tr>
               <th scope="col" className={tableHeader}>
                 Component
@@ -361,7 +361,7 @@ export function Dossier({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+          <tbody className="divide-y divide-line">
             {candidate.components.map((entry) => (
               <tr key={entry.key}>
                 <th scope="row" className={`${cell} text-left`}>
@@ -443,7 +443,7 @@ export function ComparisonView({ result }: { result: Comparison }) {
         </Badge>
       </div>
       <Table label="Side-by-side candidate comparison">
-        <thead className="bg-slate-50 dark:bg-slate-800">
+        <thead className="bg-surface-muted">
           <tr>
             <th className={tableHeader} scope="col">
               Assessment
@@ -464,7 +464,7 @@ export function ComparisonView({ result }: { result: Comparison }) {
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+        <tbody className="divide-y divide-line">
           <tr>
             <th scope="row" className={`${cell} text-left`}>
               Developer Score
@@ -715,7 +715,7 @@ export function DiscoveryView({
             <ActionMessage message={operation.message} />
             {items.length ? (
               <Table label="Matching candidates">
-                <thead className="bg-slate-50 dark:bg-slate-800">
+                <thead className="bg-surface-muted">
                   <tr>
                     {job && (
                       <th className={tableHeader} scope="col">
@@ -735,7 +735,7 @@ export function DiscoveryView({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                <tbody className="divide-y divide-line">
                   {items.map((item) => {
                     const id = item.candidateProfileId;
                     const name = candidateName(item);
@@ -745,7 +745,7 @@ export function DiscoveryView({
                           <td className={cell}>
                             <input
                               type="checkbox"
-                              className="size-4 accent-blue-600"
+                              className="size-4 accent-accent"
                               aria-label={`Select ${name} for comparison`}
                               checked={selected.includes(id)}
                               disabled={

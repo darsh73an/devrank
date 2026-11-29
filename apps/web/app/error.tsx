@@ -16,10 +16,7 @@ export default function ErrorPage() {
       </Alert>
       <div className="flex items-center gap-4">
         <Button onClick={() => window.location.reload()}>Try again</Button>
-        <Link
-          href="/"
-          className="text-sm font-medium text-blue-700 dark:text-blue-300"
-        >
+        <Link href="/" className="text-sm font-medium text-accent">
           Back to home
         </Link>
       </div>

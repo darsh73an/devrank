@@ -244,7 +244,7 @@ export function JobEditor({ job: initial }: { job?: JobPosting }) {
                 className="flex items-center gap-1.5 text-sm"
               >
                 <input
-                  className="accent-blue-600"
+                  className="accent-accent"
                   type="checkbox"
                   name="acceptedReadiness"
                   value={readiness}
@@ -258,7 +258,7 @@ export function JobEditor({ job: initial }: { job?: JobPosting }) {
         <div className="flex flex-wrap gap-3">
           <label className="flex items-center gap-1.5 text-sm">
             <input
-              className="accent-blue-600"
+              className="accent-accent"
               name="isRemote"
               type="checkbox"
               defaultChecked={job?.isRemote}
@@ -267,7 +267,7 @@ export function JobEditor({ job: initial }: { job?: JobPosting }) {
           </label>
           <label className="flex items-center gap-1.5 text-sm">
             <input
-              className="accent-blue-600"
+              className="accent-accent"
               name="blindReview"
               type="checkbox"
               defaultChecked={job?.blindReview ?? true}
@@ -293,7 +293,7 @@ export function JobEditor({ job: initial }: { job?: JobPosting }) {
         </div>
       </form>
       {confirmClose && job && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 p-2 text-sm dark:border-slate-700">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-line p-2 text-sm">
           <span>Close this listing and end pipeline updates?</span>
           <Button
             type="button"
@@ -389,7 +389,7 @@ export function JobsView({
         </form>
         {items.length ? (
           <Table label="Owned jobs">
-            <thead className="bg-slate-50 dark:bg-slate-800">
+            <thead className="bg-surface-muted">
               <tr>
                 {["Listing", "Status", "Review", "Workflow"].map((item) => (
                   <th key={item} scope="col" className={tableHeader}>
@@ -398,15 +398,11 @@ export function JobsView({
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+            <tbody className="divide-y divide-line">
               {items.map((listing) => (
                 <tr
                   key={listing.id}
-                  className={
-                    job?.id === listing.id
-                      ? "bg-blue-50 dark:bg-blue-950/40"
-                      : ""
-                  }
+                  className={job?.id === listing.id ? "bg-accent-subtle" : ""}
                 >
                   <th scope="row" className={`${cell} min-w-32 text-left`}>
                     <Link

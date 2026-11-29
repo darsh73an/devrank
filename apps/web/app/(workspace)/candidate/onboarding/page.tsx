@@ -42,7 +42,7 @@ export default async function CandidateOnboardingPage({
         <h1 className="text-2xl">Evaluation setup</h1>
         <Alert variant="error">{error.message}</Alert>
         <Link
-          className="text-sm font-medium text-blue-700 dark:text-blue-300"
+          className="text-sm font-medium text-accent"
           href="/candidate/onboarding"
         >
           Reload evaluation setup

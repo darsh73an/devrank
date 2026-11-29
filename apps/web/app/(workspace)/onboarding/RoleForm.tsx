@@ -31,7 +31,7 @@ export function RoleForm() {
         {roles.map(({ value, label, description }) => (
           <label
             key={value}
-            className="flex cursor-pointer items-start gap-3 rounded-md border border-slate-300 p-3 has-checked:border-blue-600 has-checked:bg-blue-50 dark:border-slate-700 dark:has-checked:border-blue-500 dark:has-checked:bg-blue-950"
+            className="flex cursor-pointer items-start gap-3 rounded-md border border-control p-3 has-checked:border-accent has-checked:bg-accent-subtle"
           >
             <input
               type="radio"
@@ -40,11 +40,11 @@ export function RoleForm() {
               checked={role === value}
               onChange={() => setRole(value)}
               required
-              className="mt-1 accent-blue-600"
+              className="mt-1 accent-accent"
             />
             <span>
               <span className="block text-sm font-semibold">{label}</span>
-              <span className="block text-sm text-slate-600 dark:text-slate-400">
+              <span className="block text-sm text-foreground-muted">
                 {description}
               </span>
             </span>
@@ -67,7 +67,7 @@ export function RoleForm() {
               onChange={(event) => setInvitation(event.target.value)}
               required
               maxLength={256}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"
+              className="w-full rounded-md border border-control px-3 py-2 text-sm"
             />
           </div>
         )}

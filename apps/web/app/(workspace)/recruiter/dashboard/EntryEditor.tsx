@@ -288,7 +288,7 @@ export function EntryEditor({
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">Stage audit history</h3>
         {entry.history.length ? (
-          <ol className="divide-y divide-slate-200 dark:divide-slate-700">
+          <ol className="divide-y divide-line">
             {entry.history.map(({ from, to, at, decision }, index) => (
               <li
                 key={`${at}-${index}`}

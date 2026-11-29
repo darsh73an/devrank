@@ -13,13 +13,13 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<Variant, string> = {
   primary:
-    "bg-blue-600 text-white hover:bg-blue-700 focus-visible:ring-blue-600 border border-transparent",
+    "bg-accent text-accent-foreground hover:bg-accent-hover border border-transparent",
   secondary:
-    "bg-transparent text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950 border border-blue-600 dark:border-blue-400",
+    "bg-transparent text-accent hover:bg-accent-subtle border border-accent",
   ghost:
-    "bg-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent",
+    "bg-transparent text-foreground hover:bg-surface-muted border border-transparent",
   danger:
-    "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-600 border border-transparent",
+    "bg-destructive text-destructive-foreground hover:bg-destructive-hover border border-transparent",
 };
 
 const sizeStyles: Record<Size, string> = {
@@ -44,7 +44,6 @@ export function Button({
       aria-disabled={disabled || loading}
       className={clsx(
         "inline-flex items-center justify-center gap-2 font-medium transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
         "disabled:opacity-50 disabled:cursor-not-allowed",
         variantStyles[variant],
         sizeStyles[size],

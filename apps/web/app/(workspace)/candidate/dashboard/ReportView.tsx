@@ -166,7 +166,7 @@ function Feedback({ report }: { report: Report }) {
                 <h3 className="text-sm font-semibold">
                   Recommended improvements
                 </h3>
-                <ol className="divide-y divide-slate-200 dark:divide-slate-700">
+                <ol className="divide-y divide-line">
                   {feedback.actionPlan.map(
                     (
                       {
@@ -268,7 +268,7 @@ function CodeAnalysis({ report }: { report: Report }) {
           return (
             <details
               key={analysis.repositoryEvidenceId}
-              className="rounded-md border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"
+              className="rounded-md border border-line px-3 py-2 text-sm"
             >
               <summary className="cursor-pointer break-all font-medium">
                 {name ?? "Repository analysis"}{" "}
@@ -398,7 +398,7 @@ export function ReportView({
                 ` · Data Trust ${signed(diff.dataTrustScoreDelta * 100)} pp`}
             </p>
           )}
-          <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+          <ul className="divide-y divide-line">
             {score.componentBreakdown.map((component) => {
               const value = component.rawScore;
               const delta = diff?.components.find(
@@ -478,7 +478,7 @@ export function ReportView({
               available.
             </p>
           )}
-          <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+          <ul className="divide-y divide-line">
             {report.history.map(
               ({ id, role, scoredAt, overallScore, readiness }) => (
                 <li

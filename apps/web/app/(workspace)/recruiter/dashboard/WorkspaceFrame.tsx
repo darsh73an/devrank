@@ -30,7 +30,7 @@ export function WorkspaceFrame({
       </header>
       <nav
         aria-label="Recruiter dashboard views"
-        className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2 dark:border-slate-700"
+        className="flex flex-wrap gap-1.5 border-b border-line pb-2"
       >
         {tabs.map((tab) => (
           <Link
@@ -45,7 +45,7 @@ export function WorkspaceFrame({
                   ? blindReview
                   : undefined,
             })}
-            className="rounded-md px-2.5 py-1.5 text-sm font-medium hover:bg-slate-100 aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-800 dark:hover:bg-slate-800 dark:aria-[current=page]:bg-blue-950 dark:aria-[current=page]:text-blue-300"
+            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-foreground-muted hover:bg-surface-muted hover:text-foreground aria-[current=page]:bg-accent-subtle aria-[current=page]:text-accent"
           >
             {tabTitles[tab]}
           </Link>

@@ -50,7 +50,7 @@ export function DashboardEvaluation({
           <h2 className="text-sm font-semibold">Evaluation activity</h2>
           {evaluation.latestRun && (
             <time
-              className="text-xs text-slate-600 dark:text-slate-400"
+              className="text-xs text-foreground-muted"
               dateTime={evaluation.latestRun.createdAt}
             >
               {reportDate(evaluation.latestRun.createdAt)}
@@ -61,10 +61,7 @@ export function DashboardEvaluation({
           (operation.message.error ? (
             <Alert variant="error">{operation.message.text}</Alert>
           ) : (
-            <p
-              role="status"
-              className="text-sm text-green-700 dark:text-green-400"
-            >
+            <p role="status" className="text-sm text-positive">
               {operation.message.text}
             </p>
           ))}

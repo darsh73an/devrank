@@ -87,7 +87,7 @@ export function PipelineView({
         </p>
         {items.length ? (
           <Table label="Interview pipeline">
-            <thead className="bg-slate-50 dark:bg-slate-800">
+            <thead className="bg-surface-muted">
               <tr>
                 {["Candidate", "Stage", "Rating", "Updated"].map((label) => (
                   <th className={tableHeader} key={label} scope="col">
@@ -96,15 +96,11 @@ export function PipelineView({
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+            <tbody className="divide-y divide-line">
               {items.map((item) => (
                 <tr
                   key={item.id}
-                  className={
-                    item.id === entry?.id
-                      ? "bg-blue-50 dark:bg-blue-950/40"
-                      : ""
-                  }
+                  className={item.id === entry?.id ? "bg-accent-subtle" : ""}
                 >
                   <th className={`${cell} min-w-32 text-left`} scope="row">
                     <Link

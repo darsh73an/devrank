@@ -4,6 +4,29 @@ import { ThemeProvider } from "../lib/theme";
 import { clerkConfigured, clerkRoutes } from "../lib/auth-config";
 import "./globals.css";
 
+const clerkAppearance = {
+  cssLayerName: "clerk",
+  variables: {
+    colorPrimary: "var(--color-brand)",
+    colorPrimaryForeground: "var(--color-brand-foreground)",
+    colorBackground: "var(--color-bg-subtle)",
+    colorForeground: "var(--color-text)",
+    colorMuted: "var(--color-bg-muted)",
+    colorMutedForeground: "var(--color-text-muted)",
+    colorNeutral: "var(--color-text)",
+    colorBorder: "var(--color-border)",
+    colorInput: "var(--color-bg)",
+    colorInputForeground: "var(--color-text)",
+    colorRing: "var(--color-brand)",
+    colorModalBackdrop: "var(--color-overlay)",
+    colorSuccess: "var(--color-success)",
+    colorWarning: "var(--color-warning)",
+    colorDanger: "var(--color-error)",
+  },
+} satisfies NonNullable<
+  React.ComponentProps<typeof ClerkProvider>["appearance"]
+>;
+
 export const metadata: Metadata = {
   title: {
     default: "DevRank",
@@ -24,7 +47,11 @@ export default function RootLayout({
           Skip to main content
         </a>
         {clerkConfigured ? (
-          <ClerkProvider {...clerkRoutes} afterSignOutUrl="/">
+          <ClerkProvider
+            {...clerkRoutes}
+            afterSignOutUrl="/"
+            appearance={clerkAppearance}
+          >
             {content}
           </ClerkProvider>
         ) : (

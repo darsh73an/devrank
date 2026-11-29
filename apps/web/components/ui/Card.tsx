@@ -20,10 +20,7 @@ interface CardContentProps {
 export function Card({ className, children, as: Tag = "div" }: CardProps) {
   return (
     <Tag
-      className={clsx(
-        "rounded-lg border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700",
-        className,
-      )}
+      className={clsx("rounded-lg border bg-surface border-line", className)}
     >
       {children}
     </Tag>
@@ -32,12 +29,7 @@ export function Card({ className, children, as: Tag = "div" }: CardProps) {
 
 export function CardHeader({ className, children }: CardHeaderProps) {
   return (
-    <div
-      className={clsx(
-        "px-6 py-4 border-b border-slate-200 dark:border-slate-700",
-        className,
-      )}
-    >
+    <div className={clsx("px-6 py-4 border-b border-line", className)}>
       {children}
     </div>
   );

@@ -19,7 +19,7 @@ const variantConfig: Record<
 > = {
   info: {
     container:
-      "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300",
+      "border-informational-line bg-informational-subtle text-informational",
     icon: (
       <svg
         className="h-4 w-4 shrink-0 mt-0.5"
@@ -38,8 +38,7 @@ const variantConfig: Record<
     ),
   },
   success: {
-    container:
-      "border-green-200 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-950 dark:text-green-300",
+    container: "border-positive-line bg-positive-subtle text-positive",
     icon: (
       <svg
         className="h-4 w-4 shrink-0 mt-0.5"
@@ -58,8 +57,7 @@ const variantConfig: Record<
     ),
   },
   warning: {
-    container:
-      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300",
+    container: "border-caution-line bg-caution-subtle text-caution",
     icon: (
       <svg
         className="h-4 w-4 shrink-0 mt-0.5"
@@ -78,8 +76,7 @@ const variantConfig: Record<
     ),
   },
   error: {
-    container:
-      "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-300",
+    container: "border-negative-line bg-negative-subtle text-negative",
     icon: (
       <svg
         className="h-4 w-4 shrink-0 mt-0.5"

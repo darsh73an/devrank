@@ -16,18 +16,18 @@ export default async function CandidateProfile() {
       <h1 className="text-2xl">Candidate profile</h1>
       <Link
         href="/candidate/onboarding?step=profile"
-        className="inline-block text-sm font-medium text-blue-700 dark:text-blue-300"
+        className="inline-block text-sm font-medium text-accent"
       >
         Edit candidate profile
       </Link>
-      <dl className="divide-y divide-slate-200 rounded-md border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+      <dl className="divide-y divide-line rounded-md border border-line">
         {fields.map(([label, value]) => (
           <div
             key={label}
             className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[9rem_1fr]"
           >
             <dt className="font-medium">{label}</dt>
-            <dd className="break-words text-slate-600 dark:text-slate-400">
+            <dd className="break-words text-foreground-muted">
               {value ?? "Not provided"}
             </dd>
           </div>

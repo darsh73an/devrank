@@ -19,7 +19,7 @@ import { type Query, workspaceUrl } from "./queries";
 
 export { linkStyle, muted, percent, reportDate, scoreText };
 export const input =
-  "min-w-0 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-950";
+  "min-w-0 w-full rounded-md border border-control bg-canvas px-2.5 py-1.5 text-sm";
 export const tableHeader = "px-3 py-2 text-left text-xs font-semibold";
 export const cell = "px-3 py-2.5 align-top text-sm";
 export const roleLabel = (role: DeveloperRole | null) =>
@@ -69,7 +69,7 @@ export function ActionMessage({
   return message.error ? (
     <Alert variant="error">{message.text}</Alert>
   ) : (
-    <p role="status" className="text-sm text-green-700 dark:text-green-400">
+    <p role="status" className="text-sm text-positive">
       {message.text}
     </p>
   );
@@ -86,7 +86,7 @@ export function Table({
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="overflow-x-auto rounded-md border border-slate-200 dark:border-slate-700"
+      className="overflow-x-auto rounded-md border border-line"
     >
       <table className="w-full border-collapse">{children}</table>
     </div>

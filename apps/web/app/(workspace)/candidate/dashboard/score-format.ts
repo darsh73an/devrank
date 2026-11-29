@@ -9,9 +9,9 @@ export const dashboardUrl = (role?: DeveloperRole, scoreId?: string) => {
   return query ? `${dashboardPath}?${query}` : dashboardPath;
 };
 
-export const muted = "text-slate-600 dark:text-slate-400";
+export const muted = "text-foreground-muted";
 export const linkStyle =
-  "font-medium text-blue-700 underline-offset-4 hover:underline dark:text-blue-300";
+  "font-medium text-accent underline underline-offset-4 hover:text-accent-hover";
 export const scoreText = (value: number) =>
   value.toLocaleString("en", { maximumFractionDigits: 2 });
 export const percent = (ratio: number) => `${scoreText(ratio * 100)}%`;

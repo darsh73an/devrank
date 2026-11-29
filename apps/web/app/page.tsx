@@ -127,13 +127,11 @@ export default async function HomePage() {
         {/* Hero */}
         <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
           <div className="max-w-2xl">
-            <h1 className="text-4xl sm:text-5xl font-bold text-slate-900 dark:text-white leading-tight">
+            <h1 className="text-4xl sm:text-5xl font-bold text-foreground leading-tight">
               Evaluate developer skills.{" "}
-              <span className="text-blue-600 dark:text-blue-400">
-                Discover talent.
-              </span>
+              <span className="text-accent">Discover talent.</span>
             </h1>
-            <p className="mt-4 text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="mt-4 text-base text-foreground-muted leading-relaxed">
               DevRank assesses developers across four role targets using
               verified coding profiles, GitHub evidence, and repository signals
               — with deterministic scores and optional AI-powered explanations.
@@ -141,14 +139,14 @@ export default async function HomePage() {
             <div className="mt-5 flex flex-wrap gap-3">
               <Link
                 href={signedIn ? "/workspace" : "/sign-up"}
-                className="inline-flex items-center rounded-md px-5 py-2.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                className="inline-flex items-center rounded-md px-5 py-2.5 text-sm font-medium bg-accent text-accent-foreground hover:bg-accent-hover transition-colors"
               >
                 {signedIn ? "Open workspace" : "Get started"}
               </Link>
               {!signedIn && (
                 <Link
                   href="/sign-in"
-                  className="inline-flex items-center rounded-md px-5 py-2.5 text-sm font-medium border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  className="inline-flex items-center rounded-md px-5 py-2.5 text-sm font-medium border border-control text-foreground hover:bg-surface-muted transition-colors"
                 >
                   Sign in
                 </Link>
@@ -160,17 +158,17 @@ export default async function HomePage() {
         {/* Roles */}
         <section
           aria-labelledby="roles-heading"
-          className="border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 py-10"
+          className="border-t border-line bg-surface-muted/35 py-10"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mb-5">
               <h2
                 id="roles-heading"
-                className="text-2xl font-bold text-slate-900 dark:text-white"
+                className="text-2xl font-bold text-foreground"
               >
                 Four developer role targets
               </h2>
-              <p className="mt-2 text-slate-600 dark:text-slate-400 text-sm">
+              <p className="mt-2 text-foreground-muted text-sm">
                 Each role uses a distinct scoring profile based on the evidence
                 relevant to that work.
               </p>
@@ -179,15 +177,15 @@ export default async function HomePage() {
               {ROLES.map((role) => (
                 <div
                   key={role.key}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4"
+                  className="rounded-lg border border-line bg-surface p-4"
                 >
-                  <div className="mb-3 inline-flex items-center rounded px-2 py-0.5 text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                  <div className="mb-3 inline-flex items-center rounded px-2 py-0.5 text-xs font-mono font-semibold bg-surface-muted text-foreground-muted">
                     {role.key}
                   </div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-2">
+                  <h3 className="text-sm font-semibold text-foreground mb-2">
                     {role.label}
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mb-3 leading-relaxed">
+                  <p className="text-xs text-foreground-muted mb-3 leading-relaxed">
                     {role.description}
                   </p>
                 </div>
@@ -201,20 +199,18 @@ export default async function HomePage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <h2
               id="features-heading"
-              className="text-2xl font-bold text-slate-900 dark:text-white mb-5"
+              className="text-2xl font-bold text-foreground mb-5"
             >
               Built for trust and accuracy
             </h2>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {FEATURES.map((f) => (
                 <div key={f.title} className="flex flex-col gap-3">
-                  <div className="text-blue-600 dark:text-blue-400">
-                    {f.icon}
-                  </div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  <div className="text-accent">{f.icon}</div>
+                  <h3 className="text-sm font-semibold text-foreground">
                     {f.title}
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-sm text-foreground-muted leading-relaxed">
                     {f.description}
                   </p>
                 </div>
@@ -224,13 +220,13 @@ export default async function HomePage() {
         </section>
 
         {/* Footer */}
-        <footer className="border-t border-slate-200 dark:border-slate-700 py-8">
+        <footer className="border-t border-line py-8">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-foreground-muted">
               © {new Date().getFullYear()} DevRank. Developer evaluation
               platform.
             </p>
-            <p className="text-xs text-slate-400 dark:text-slate-500">
+            <p className="text-xs text-foreground-subtle">
               Developer assessment and recruitment.
             </p>
           </div>

@@ -1,47 +1,96 @@
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-canvas: var(--color-bg);
+  --color-surface: var(--color-bg-subtle);
+  --color-surface-muted: var(--color-bg-muted);
+  --color-line: var(--color-border);
+  --color-line-muted: var(--color-border-muted);
+  --color-control: var(--color-border-control);
+  --color-foreground: var(--color-text);
+  --color-foreground-muted: var(--color-text-muted);
+  --color-foreground-subtle: var(--color-text-subtle);
+  --color-accent: var(--color-brand);
+  --color-accent-hover: var(--color-brand-hover);
+  --color-accent-subtle: var(--color-brand-subtle);
+  --color-accent-foreground: var(--color-brand-foreground);
+  --color-positive: var(--color-success);
+  --color-positive-subtle: var(--color-success-subtle);
+  --color-positive-line: var(--color-success-border);
+  --color-caution: var(--color-warning);
+  --color-caution-subtle: var(--color-warning-subtle);
+  --color-caution-line: var(--color-warning-border);
+  --color-negative: var(--color-error);
+  --color-negative-subtle: var(--color-error-subtle);
+  --color-negative-line: var(--color-error-border);
+  --color-informational: var(--color-info);
+  --color-informational-subtle: var(--color-info-subtle);
+  --color-informational-line: var(--color-info-border);
+  --color-destructive: #b91c1c;
+  --color-destructive-hover: #991b1b;
+  --color-destructive-foreground: #ffffff;
+  --color-scrim: var(--color-overlay);
+}
 
 @layer base {
   :root {
-    --color-bg: #ffffff;
-    --color-bg-subtle: #f8fafc;
-    --color-bg-muted: #f1f5f9;
-    --color-border: #e2e8f0;
-    --color-border-muted: #f1f5f9;
-    --color-text: #0f172a;
-    --color-text-muted: #64748b;
-    --color-text-subtle: #94a3b8;
     color-scheme: light;
-    --color-brand: #2563eb;
-    --color-brand-hover: #1d4ed8;
-    --color-brand-subtle: #eff6ff;
-    --color-success: #22c55e;
+    --color-bg: #fafaf9;
+    --color-bg-subtle: #ffffff;
+    --color-bg-muted: #f0f1ee;
+    --color-border: #dedfd9;
+    --color-border-muted: #e9eae5;
+    --color-border-control: #83847c;
+    --color-overlay: #101113;
+    --color-text: #18191b;
+    --color-text-muted: #52525b;
+    --color-text-subtle: #606067;
+    --color-brand: #426512;
+    --color-brand-hover: #314c0c;
+    --color-brand-subtle: #eef7da;
+    --color-brand-foreground: #ffffff;
+    --color-success: #166534;
     --color-success-subtle: #f0fdf4;
-    --color-warning: #f59e0b;
+    --color-success-border: #bbf7d0;
+    --color-warning: #92400e;
     --color-warning-subtle: #fffbeb;
-    --color-error: #ef4444;
+    --color-warning-border: #fde68a;
+    --color-error: #991b1b;
     --color-error-subtle: #fef2f2;
+    --color-error-border: #fecaca;
+    --color-info: #1e40af;
+    --color-info-subtle: #eff6ff;
+    --color-info-border: #bfdbfe;
   }
 
-  .dark {
+  :root.dark {
     color-scheme: dark;
-    --color-bg: #0f172a;
-    --color-bg-subtle: #1e293b;
-    --color-bg-muted: #334155;
-    --color-border: #334155;
-    --color-border-muted: #1e293b;
-    --color-text: #f8fafc;
-    --color-text-muted: #94a3b8;
-    --color-text-subtle: #64748b;
-    --color-brand: #60a5fa;
-    --color-brand-hover: #93c5fd;
-    --color-brand-subtle: #172554;
-    --color-success: #4ade80;
-    --color-success-subtle: #052e16;
-    --color-warning: #fbbf24;
-    --color-warning-subtle: #1c1917;
-    --color-error: #f87171;
-    --color-error-subtle: #1f0808;
+    --color-bg: #101113;
+    --color-bg-subtle: #1c1e22;
+    --color-bg-muted: #24262b;
+    --color-border: #303238;
+    --color-border-muted: #292b30;
+    --color-border-control: #70717a;
+    --color-text: #f4f4f5;
+    --color-text-muted: #a1a1aa;
+    --color-text-subtle: #95959f;
+    --color-brand: #a3e635;
+    --color-brand-hover: #84cc16;
+    --color-brand-subtle: #253219;
+    --color-brand-foreground: #101113;
+    --color-success: #86efac;
+    --color-success-subtle: #12291e;
+    --color-success-border: #28513b;
+    --color-warning: #fcd34d;
+    --color-warning-subtle: #2c2414;
+    --color-warning-border: #594722;
+    --color-error: #fca5a5;
+    --color-error-subtle: #301c20;
+    --color-error-border: #633438;
+    --color-info: #93c5fd;
+    --color-info-subtle: #19273b;
+    --color-info-border: #2e486a;
   }
 
   *,
@@ -51,6 +100,7 @@
   }
 
   html {
+    scrollbar-color: var(--color-border-control) var(--color-bg);
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -98,6 +148,11 @@
     border-radius: 4px;
   }
 
+  ::selection {
+    background-color: var(--color-brand);
+    color: var(--color-brand-foreground);
+  }
+
   /* Skip link for accessibility */
   .skip-link {
     position: absolute;
@@ -116,7 +171,44 @@
 }
 
 @layer components {
-  .score-meter {
+  .cl-footer {
+    background: var(--color-bg-muted);
+  }
+
+  .cl-formFieldInput,
+  .cl-socialButtonsBlockButton {
+    border: 1px solid var(--color-border-control);
+    box-shadow: none;
+  }
+
+  .cl-formFieldInput[aria-invalid="true"] {
+    border-color: var(--color-error);
+  }
+
+  .cl-socialButtonsBlockButton:hover {
+    background-color: var(--color-bg-muted);
+  }
+
+  .cl-formButtonPrimary {
+    background-image: none;
+    box-shadow: none;
+  }
+
+  .cl-formButtonPrimary:enabled:hover {
+    background-color: var(--color-brand-hover);
+  }
+
+  :is(
+    .cl-formButtonPrimary,
+    .cl-formFieldInput,
+    .cl-socialButtonsBlockButton
+  ):focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .score-meter,
+  .evaluation-progress {
     appearance: none;
     overflow: hidden;
     border: 0;
@@ -135,5 +227,24 @@
 
   .score-meter::-webkit-meter-optimum-value {
     background: var(--color-brand);
+  }
+
+  .evaluation-progress::-moz-progress-bar {
+    background: var(--color-brand);
+  }
+
+  .evaluation-progress::-webkit-progress-bar {
+    background: var(--color-bg-muted);
+  }
+
+  .evaluation-progress::-webkit-progress-value {
+    background: var(--color-brand);
+  }
+
+  @media (forced-colors: active) {
+    .score-meter,
+    .evaluation-progress {
+      appearance: auto;
+    }
   }
 }

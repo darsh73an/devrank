@@ -96,7 +96,7 @@ export default async function CandidateDashboard({
                 key={value}
                 href={dashboardUrl(value)}
                 aria-current={actualRole === value ? "page" : undefined}
-                className="rounded-md border border-slate-200 px-2.5 py-1.5 text-sm font-medium hover:bg-slate-100 aria-[current=page]:border-blue-300 aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-800 dark:border-slate-700 dark:hover:bg-slate-800 dark:aria-[current=page]:bg-blue-950 dark:aria-[current=page]:text-blue-300"
+                className="rounded-md border border-line px-2.5 py-1.5 text-sm font-medium text-foreground-muted hover:bg-surface-muted hover:text-foreground aria-[current=page]:border-accent aria-[current=page]:bg-accent-subtle aria-[current=page]:text-accent"
               >
                 {DEVELOPER_ROLE_METADATA[value].shortLabel}
               </Link>

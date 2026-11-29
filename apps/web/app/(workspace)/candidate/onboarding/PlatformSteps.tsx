@@ -22,7 +22,7 @@ import { manualFields, manualInput } from "./forms";
 import { type Operation, useOperation } from "../../../../lib/use-operation";
 
 export const inputClass =
-  "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100";
+  "w-full rounded-md border border-control bg-canvas px-3 py-2 text-sm text-foreground";
 const platformLabel = (platform: Platform) =>
   PLATFORM_METADATA[platform].displayName;
 
@@ -46,7 +46,7 @@ export function ManualStatsDialog({
       ref={dialog}
       onClose={onClose}
       aria-labelledby="manual-stats-title"
-      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg border border-slate-300 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg border border-line bg-surface p-5 text-foreground shadow-lg backdrop:bg-scrim/60"
     >
       <form
         className="space-y-4"
@@ -74,7 +74,7 @@ export function ManualStatsDialog({
         <h3 id="manual-stats-title" className="text-lg font-semibold">
           {platformLabel(account.platform)} manual stats
         </h3>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-sm text-foreground-muted">
           Enter the totals shown on your profile. DevRank records this data as
           self-reported.
         </p>
@@ -152,7 +152,7 @@ export function PlatformSteps({
   return (
     <div className="space-y-4">
       {verification ? (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-sm text-foreground-muted">
           When you request a check, DevRank reads your public profile for a
           token or checks links from your verified GitHub profile or profile
           README. You can continue with unverified accounts.
@@ -217,12 +217,12 @@ export function PlatformSteps({
         </form>
       )}
       {!accounts.length && (
-        <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
+        <p className="rounded-md border border-dashed border-line p-4 text-sm text-foreground-muted">
           No accounts linked. You can add them now or continue and return later.
         </p>
       )}
       {accounts.length > 0 && (
-        <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+        <ul className="divide-y divide-line rounded-md border border-line">
           {accounts.map((account) => {
             const {
               platform,
@@ -253,7 +253,7 @@ export function PlatformSteps({
                       )}
                       target="_blank"
                       rel="noreferrer"
-                      className="break-all text-sm text-blue-700 hover:underline dark:text-blue-300"
+                      className="break-all text-sm text-accent hover:underline"
                     >
                       {account.handle}
                     </a>
@@ -283,10 +283,10 @@ export function PlatformSteps({
                       {currentToken && (
                         <div className="space-y-1 text-sm">
                           <p>{instructions}</p>
-                          <code className="block break-all rounded bg-slate-100 p-2 dark:bg-slate-800">
+                          <code className="block break-all rounded bg-surface-muted p-2">
                             {currentToken}
                           </code>
-                          <p className="text-xs text-slate-600 dark:text-slate-400">
+                          <p className="text-xs text-foreground-muted">
                             Expires at{" "}
                             {new Date(verificationExpiresAt!)
                               .toISOString()
@@ -345,7 +345,7 @@ export function PlatformSteps({
                       </Button>
                     </div>
                   ) : (
-                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                    <p className="text-sm text-foreground-muted">
                       This platform uses verification through a link on your
                       verified GitHub profile or profile README.
                     </p>

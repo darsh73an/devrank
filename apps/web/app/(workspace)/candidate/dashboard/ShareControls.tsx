@@ -179,7 +179,7 @@ export function ShareControls({
                 readOnly
                 value={url}
                 onFocus={(event) => event.currentTarget.select()}
-                className="min-w-0 rounded-md border border-slate-300 bg-transparent px-2 py-1.5 text-sm dark:border-slate-600"
+                className="min-w-0 rounded-md border border-control bg-transparent px-2 py-1.5 text-sm"
               />
             </label>
             <div className="flex flex-wrap items-center gap-2">

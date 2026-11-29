@@ -151,13 +151,13 @@ export function Evaluation({
         </Alert>
       )}
       {!latestRun && (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-sm text-foreground-muted">
           No evaluation submitted yet. You can close this page after submitting
           and return to check the result.
         </p>
       )}
       {latestRun && (
-        <div className="space-y-3 rounded-md border border-slate-200 p-4 dark:border-slate-700">
+        <div className="space-y-3 rounded-md border border-line p-4">
           <div
             className="flex items-center justify-between gap-2"
             role="status"
@@ -178,7 +178,7 @@ export function Evaluation({
             </span>
           </div>
           <progress
-            className="block h-2 w-full accent-blue-600"
+            className="evaluation-progress block h-2 w-full"
             aria-label="Evaluation progress"
             value={progressPercentage}
             max={100}
@@ -192,7 +192,7 @@ export function Evaluation({
         </div>
       )}
       {showEvents && evaluation.logs.length > 0 && (
-        <details className="rounded-md border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+        <details className="rounded-md border border-line px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">
             Collection activity
           </summary>
@@ -200,7 +200,7 @@ export function Evaluation({
             {evaluation.logs.slice(-12).map((entry, index) => (
               <li
                 key={`${entry.timestamp}-${index}`}
-                className="text-slate-600 dark:text-slate-400"
+                className="text-foreground-muted"
               >
                 <time
                   dateTime={entry.timestamp}

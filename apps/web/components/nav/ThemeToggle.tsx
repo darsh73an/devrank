@@ -14,7 +14,7 @@ export function ThemeToggle() {
           ? "Switch to light theme"
           : "Switch to dark theme"
       }
-      className="rounded-md p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 transition-colors"
+      className="rounded-md p-2 text-foreground-muted hover:bg-surface-muted transition-colors"
     >
       {resolvedTheme === "dark" ? (
         <svg

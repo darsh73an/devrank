@@ -146,7 +146,7 @@ export function Wizard({
           }}
         >
           <fieldset className="grid gap-2 sm:grid-cols-2">
-            <legend className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+            <legend className="mb-3 text-sm text-foreground-muted">
               Choose the role that best matches the work you want assessed.
             </legend>
             {DeveloperRoleSchema.options.map((role) => {
@@ -154,10 +154,10 @@ export function Wizard({
               return (
                 <label
                   key={role}
-                  className="flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 p-3 has-checked:border-blue-500 has-checked:bg-blue-50 dark:border-slate-700 dark:has-checked:bg-blue-950"
+                  className="flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 has-checked:border-accent has-checked:bg-accent-subtle"
                 >
                   <input
-                    className="mt-1 accent-blue-600"
+                    className="mt-1 accent-accent"
                     type="radio"
                     name="targetRole"
                     value={role}
@@ -168,7 +168,7 @@ export function Wizard({
                     <span className="block text-sm font-semibold">
                       {info.shortLabel}
                     </span>
-                    <span className="block text-sm text-slate-600 dark:text-slate-400">
+                    <span className="block text-sm text-foreground-muted">
                       {info.description}
                     </span>
                   </span>
@@ -197,7 +197,7 @@ export function Wizard({
             saveAndContinue(parsed.data);
           }}
         >
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-foreground-muted">
             These optional details describe your experience and work.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -276,7 +276,7 @@ export function Wizard({
     case "resume":
       content = (
         <>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-foreground-muted">
             Your PDF is private by default. It provides context for eligible
             recruiters if you grant access. Skipping it has no effect on your
             score.
@@ -286,7 +286,7 @@ export function Wizard({
               <Badge variant="success">PDF stored</Badge>
               <a
                 href="/candidate/onboarding/resume"
-                className="rounded px-2 py-1 text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
+                className="rounded px-2 py-1 text-sm font-medium text-accent hover:underline"
               >
                 Download PDF
               </a>
@@ -306,9 +306,7 @@ export function Wizard({
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              No resume uploaded.
-            </p>
+            <p className="text-sm text-foreground-muted">No resume uploaded.</p>
           )}
           <form
             className="space-y-3"
@@ -378,7 +376,7 @@ export function Wizard({
             saveAndContinue(parsed.data);
           }}
         >
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-foreground-muted">
             Add up to five public links. With data collection permission,
             DevRank can check whether these deployments are reachable.
           </p>
@@ -414,7 +412,7 @@ export function Wizard({
     case "consent":
       content = (
         <>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-foreground-muted">
             You can grant or revoke each permission independently. Evaluation
             uses public coding activity, selected GitHub repository signals,
             deployment reachability, and any self-reported stats you add. These
@@ -422,7 +420,7 @@ export function Wizard({
             receives selected, sanitized assessment signals to help generate
             feedback.
           </p>
-          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+          <ul className="divide-y divide-line rounded-md border border-line">
             {ConsentPurposeSchema.options.map((purpose) => {
               const info = CONSENT_PURPOSE_METADATA[purpose];
               const granted = consents.permissions[purpose];
@@ -438,7 +436,7 @@ export function Wizard({
                         {granted ? "Granted" : "Off"}
                       </Badge>
                     </p>
-                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                    <p className="text-sm text-foreground-muted">
                       {info.description}{" "}
                       {info.requiredForEvaluation &&
                         "Required to submit an evaluation."}
@@ -492,7 +490,7 @@ export function Wizard({
     <section className="mx-auto max-w-5xl space-y-5">
       <header>
         <h1 className="text-2xl">Evaluation setup</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-1 text-sm text-foreground-muted">
           Set up a developer assessment. Your saved changes are available when
           you return.
         </p>
@@ -514,7 +512,7 @@ export function Wizard({
                     (!profile.targetRole && position > 0)
                   }
                   onClick={() => navigate(item)}
-                  className="w-full rounded-md px-2 py-2 text-left text-sm font-medium hover:bg-slate-100 aria-[current=step]:bg-blue-50 aria-[current=step]:text-blue-800 disabled:opacity-50 dark:hover:bg-slate-800 dark:aria-[current=step]:bg-blue-950 dark:aria-[current=step]:text-blue-300"
+                  className="w-full rounded-md px-2 py-2 text-left text-sm font-medium hover:bg-surface-muted aria-[current=step]:bg-accent-subtle aria-[current=step]:text-accent disabled:opacity-50"
                 >
                   {stepLabels[item]}
                 </button>
@@ -533,10 +531,7 @@ export function Wizard({
               (operation.message.error ? (
                 <Alert variant="error">{operation.message.text}</Alert>
               ) : (
-                <p
-                  role="status"
-                  className="text-sm text-green-700 dark:text-green-400"
-                >
+                <p role="status" className="text-sm text-positive">
                   {operation.message.text}
                 </p>
               ))}
