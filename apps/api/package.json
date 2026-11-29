@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
+    "./structured-response": {
+      "types": "./src/ai/structuredResponse.ts",
+      "development": "./src/ai/structuredResponse.ts",
+      "default": "./dist/ai/structuredResponse.js"
+    },
+    "./http": {
+      "types": "./src/ai/http.ts",
+      "development": "./src/ai/http.ts",
+      "default": "./dist/ai/http.js"
+    },
     "./collection": {
       "types": "./src/collection/index.ts",
       "development": "./src/collection/index.ts",

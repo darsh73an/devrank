@@ -1,6 +1,14 @@
 import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
+  UpdateRecruiterPipelineSchema,
+  ShortlistCandidateSchema,
+  RecruiterPipelineEntrySchema,
+  RecruiterDecisionSchema,
+  RecruiterCalibrationSchema,
+  PaginationQuerySchema,
+  CompareCandidatesSchema,
+  CandidateComparisonSchema,
   CandidateDiscoveryQuerySchema,
   CreateJobPostingSchema,
   IdSchema,
@@ -14,6 +22,13 @@ import {
   requireOnboardingComplete,
   requireRole,
 } from "../middleware/auth";
+import { compareCandidates } from "../services/recruiterComparison";
+import { getRecruiterCalibration } from "../services/recruiterCalibration";
+import {
+  listPipeline,
+  shortlistCandidate,
+  updatePipeline,
+} from "../services/recruiterPipeline";
 import { discoverCandidates } from "../services/recruiterDiscovery";
 import {
   createJob,
@@ -30,6 +45,19 @@ const candidateResponse = ApiSuccessResponseSchema(RecruiterCandidateSchema);
 const candidatesResponse = ApiSuccessResponseSchema(
   RecruiterCandidateSchema.array(),
 );
+const comparisonResponse = ApiSuccessResponseSchema(CandidateComparisonSchema);
+const calibrationResponse = ApiSuccessResponseSchema(
+  RecruiterCalibrationSchema,
+);
+const entryResponse = ApiSuccessResponseSchema(RecruiterPipelineEntrySchema);
+const pipelineResponse = ApiSuccessResponseSchema(
+  RecruiterPipelineEntrySchema.array(),
+);
+const decisions = {
+  interview: "interview",
+  accept: "hired",
+  reject: "rejected",
+} as const;
 const discoveryQuery = CandidateDiscoveryQuerySchema.strict();
 
 function csvCell(value: unknown) {
@@ -228,6 +256,164 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
         candidateResponse.parse({
           success: true,
           data: data[0],
+          requestId: req.requestId,
+        }),
+      );
+    }),
+  );
+  router.post(
+    "/compare",
+    ...guards,
+    owned(async (profile, req, res) => {
+      const data = await compareCandidates(
+        profile,
+        CompareCandidatesSchema.parse(req.body),
+      );
+      res.json(
+        comparisonResponse.parse({
+          success: true,
+          data,
+          requestId: req.requestId,
+        }),
+      );
+    }),
+  );
+  router.post(
+    "/jobs/:id/pipeline",
+    ...guards,
+    owned(async (profile, req, res) => {
+      const { data, created } = await shortlistCandidate(
+        profile,
+        req.authUser!.id,
+        IdSchema.parse(req.params.id),
+        ShortlistCandidateSchema.parse(req.body),
+      );
+      res.status(created ? 201 : 200).json(
+        entryResponse.parse({
+          success: true,
+          data,
+          requestId: req.requestId,
+        }),
+      );
+    }),
+  );
+  router.patch(
+    "/jobs/:id/pipeline/:candidateId",
+    ...guards,
+    owned(async (profile, req, res) => {
+      const data = await updatePipeline(
+        profile,
+        req.authUser!.id,
+        IdSchema.parse(req.params.id),
+        IdSchema.parse(req.params.candidateId),
+        UpdateRecruiterPipelineSchema.parse(req.body),
+      );
+      res.json(
+        entryResponse.parse({ success: true, data, requestId: req.requestId }),
+      );
+    }),
+  );
+  router.post(
+    "/candidates/:id/decision",
+    ...guards,
+    owned(async (profile, req, res) => {
+      const { jobId, decision, ...feedback } = RecruiterDecisionSchema.parse(
+        req.body,
+      );
+      const data = await updatePipeline(
+        profile,
+        req.authUser!.id,
+        jobId,
+        IdSchema.parse(req.params.id),
+        { ...feedback, stage: decisions[decision] },
+        decision,
+      );
+      res.json(
+        entryResponse.parse({ success: true, data, requestId: req.requestId }),
+      );
+    }),
+  );
+  router.get(
+    "/jobs/:id/pipeline",
+    ...guards,
+    owned(async (profile, req, res) => {
+      const query = PaginationQuerySchema.extend({
+        page: PaginationQuerySchema.shape.page.refine((page) => page <= 10_000),
+        blindReview: CandidateDiscoveryQuerySchema.shape.blindReview,
+      })
+        .strict()
+        .parse(req.query);
+      const result = await listPipeline({
+        recruiterProfileId: profile,
+        actorUserId: req.authUser!.id,
+        jobId: IdSchema.parse(req.params.id),
+        ...query,
+      });
+      res.json(
+        pipelineResponse.parse({
+          success: true,
+          ...result,
+          requestId: req.requestId,
+        }),
+      );
+    }),
+  );
+  router.get(
+    "/jobs/:id/pipeline/export.csv",
+    ...guards,
+    owned(async (profile, req, res) => {
+      const query = discoveryQuery.pick({ blindReview: true }).parse(req.query);
+      const { data, meta } = await listPipeline({
+        recruiterProfileId: profile,
+        actorUserId: req.authUser!.id,
+        jobId: IdSchema.parse(req.params.id),
+        page: 1,
+        limit: 500,
+        exportCsv: true,
+        ...query,
+      });
+      const rows = [
+        [
+          "candidateReference",
+          "name",
+          "stage",
+          "recruiterRating",
+          "hiredOutcome",
+          "shortlistedAt",
+          "updatedAt",
+        ],
+        ...data.map((item) => [
+          item.candidateProfileId,
+          item.name,
+          item.stage,
+          item.recruiterRating,
+          item.hiredOutcome,
+          item.createdAt,
+          item.updatedAt,
+        ]),
+      ];
+      res.set({
+        "X-Content-Type-Options": "nosniff",
+        "X-Export-Truncated": String(meta.total > data.length),
+      });
+      res
+        .attachment("pipeline.csv")
+        .type("text/csv")
+        .send(
+          rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n",
+        );
+    }),
+  );
+  router.get(
+    "/calibration",
+    ...guards,
+    owned(async (profile, req, res) => {
+      discoveryQuery.pick({}).parse(req.query);
+      const data = await getRecruiterCalibration(profile);
+      res.json(
+        calibrationResponse.parse({
+          success: true,
+          data,
           requestId: req.requestId,
         }),
       );

@@ -290,6 +290,7 @@ model CandidateScore {
   collectionRun      CollectionRun    @relation(fields: [collectionRunId], references: [id], onDelete: Cascade)
   feedbackReport     FeedbackReport?
   scorecardShares    ScorecardShare[]
+  pipelineEntries    PipelineEntry[]
 
   @@index([candidateProfileId, role])
   @@index([overallScore])
@@ -365,6 +366,8 @@ model PipelineEntry {
   candidateProfileId String
   stage              PipelineStage    @default(shortlisted)
   notes              String?
+  interviewFeedback  String?
+  candidateScoreId   String?
   recruiterRating    Int?
   hiredOutcome       Boolean?
   updatedByUserId    String?
@@ -373,10 +376,12 @@ model PipelineEntry {
   jobPosting         JobPosting       @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
   candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
   updatedBy          User?            @relation("PipelineEntryUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  candidateScore     CandidateScore?  @relation(fields: [candidateScoreId], references: [id], onDelete: SetNull)
 
   @@unique([jobPostingId, candidateProfileId])
   @@index([candidateProfileId])
   @@index([updatedByUserId])
+  @@index([candidateScoreId])
 }
 
 model AuditLog {

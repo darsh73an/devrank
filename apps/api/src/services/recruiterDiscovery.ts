@@ -8,13 +8,14 @@ import {
   PlatformSchema,
   RecruiterCandidateSchema,
   type CandidateDiscoveryQuery,
+  type ConsentPurpose,
   type DeveloperRole,
   type ExperienceLevel,
 } from "@devrank/contracts";
 import { jobNotFound } from "./recruiterJobs";
 
 // All callers bind the candidate through the profile alias.
-function currentGrant(purpose: string) {
+export function currentGrant(purpose: ConsentPurpose) {
   return Prisma.sql`(
     SELECT consent."granted" FROM "CandidateConsent" consent
     WHERE consent."candidateProfileId" = profile."id"
@@ -71,7 +72,7 @@ const technicalSignals = [
   ]),
 ] as const;
 
-const componentKeys = new Set([
+export const componentKeys = new Set([
   "codingProfile",
   "projectDepth",
   "githubActivity",
@@ -87,6 +88,33 @@ const skillRows = Prisma.join(
       Prisma.sql`(${label}::text, ${field}::text, ${signal}::text)`,
   ),
 );
+export function candidateReference(jobId: string | undefined, blind: boolean) {
+  return blind
+    ? Prisma.sql`'br_' || encode(sha256(convert_to(${jobId ?? ""} || ':' || profile."id" || ':' || viewer."blindReviewKey"::text, 'UTF8')), 'hex')`
+    : Prisma.sql`profile."id"`;
+}
+
+export const latestRoleScore = Prisma.sql`
+        LEFT JOIN LATERAL (
+          SELECT snapshot.* FROM "CandidateScore" snapshot JOIN "CollectionRun" run ON run.id = snapshot."collectionRunId" AND run."candidateProfileId" = profile.id
+          WHERE snapshot."candidateProfileId" = profile.id AND snapshot.role = profile."targetRole"
+          ORDER BY snapshot."scoredAt" DESC, snapshot.id DESC LIMIT 1
+        ) score ON true
+`;
+export const verifiedSkills = Prisma.sql`
+        LEFT JOIN LATERAL (
+          SELECT array_agg(DISTINCT signal.label ORDER BY signal.label) AS skills
+          FROM "RepositoryEvidence" repo JOIN (VALUES ${skillRows}) signal(label, field, value)
+            ON jsonb_typeof(repo."detectedSignals" -> signal.field) = 'array'
+            AND (repo."detectedSignals" -> signal.field) ? signal.value
+          WHERE repo."candidateProfileId" = profile.id AND repo."collectionRunId" = score."collectionRunId"
+            AND (score."evidenceSummary" #> '{provenance,repositoryEvidenceIds}') ? repo.id
+            AND NOT repo."isFork" AND NOT repo."isDuplicate"
+            AND repo."detectedSignals" #>> '{provenance,source}' = 'github_rest'
+            AND repo."detectedSignals" #>> '{provenance,commitSha}' ~ '^[a-fA-F0-9]{40}$'
+            AND repo."detectedSignals" #>> '{provenance,treeSha}' ~ '^[a-fA-F0-9]{40}$'
+        ) derived ON true
+`;
 const exportLimit = 500;
 
 type DiscoveryRow = {
@@ -181,9 +209,7 @@ export function discoverCandidates(options: {
       if (query.jobId && !job) throw jobNotFound();
       const blind = job?.blindReview || (query.blindReview ?? !job);
       const canViewContact = !blind && !!candidateId && !exportCsv;
-      const alias = blind
-        ? Prisma.sql`'br_' || encode(sha256(convert_to(${query.jobId ?? ""} || ':' || profile."id" || ':' || viewer."blindReviewKey"::text, 'UTF8')), 'hex')`
-        : Prisma.sql`profile."id"`;
+      const alias = candidateReference(query.jobId, blind);
       const limit = exportCsv ? exportLimit : candidateId ? 1 : query.limit;
       const offset = exportCsv || candidateId ? 0 : (query.page - 1) * limit;
       const filters = [Prisma.sql`true`];
@@ -237,23 +263,8 @@ export function discoverCandidates(options: {
           ${candidateId ? Prisma.sql`score."componentBreakdown"` : Prisma.sql`'[]'::jsonb`} AS components
         FROM "CandidateProfile" profile JOIN "User" owner ON owner.id = profile."userId"
         JOIN "RecruiterProfile" viewer ON viewer.id = ${recruiterProfileId}
-        LEFT JOIN LATERAL (
-          SELECT snapshot.* FROM "CandidateScore" snapshot JOIN "CollectionRun" run ON run.id = snapshot."collectionRunId" AND run."candidateProfileId" = profile.id
-          WHERE snapshot."candidateProfileId" = profile.id AND snapshot.role = profile."targetRole"
-          ORDER BY snapshot."scoredAt" DESC, snapshot.id DESC LIMIT 1
-        ) score ON true
-        LEFT JOIN LATERAL (
-          SELECT array_agg(DISTINCT signal.label ORDER BY signal.label) AS skills
-          FROM "RepositoryEvidence" repo JOIN (VALUES ${skillRows}) signal(label, field, value)
-            ON jsonb_typeof(repo."detectedSignals" -> signal.field) = 'array'
-            AND (repo."detectedSignals" -> signal.field) ? signal.value
-          WHERE repo."candidateProfileId" = profile.id AND repo."collectionRunId" = score."collectionRunId"
-            AND (score."evidenceSummary" #> '{provenance,repositoryEvidenceIds}') ? repo.id
-            AND NOT repo."isFork" AND NOT repo."isDuplicate"
-            AND repo."detectedSignals" #>> '{provenance,source}' = 'github_rest'
-            AND repo."detectedSignals" #>> '{provenance,commitSha}' ~ '^[a-fA-F0-9]{40}$'
-            AND repo."detectedSignals" #>> '{provenance,treeSha}' ~ '^[a-fA-F0-9]{40}$'
-        ) derived ON true
+        ${latestRoleScore}
+        ${verifiedSkills}
         WHERE owner.role = 'candidate' AND ${currentGrant("recruiter_discovery")}
           ${candidateId ? Prisma.sql`AND ${alias} = ${candidateId}` : Prisma.empty}
           ${job ? Prisma.sql`AND profile."targetRole" = CAST(${job.targetRole} AS "DeveloperRole")` : Prisma.empty}

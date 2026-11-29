@@ -1,7 +1,16 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { pool, prisma } from "../src/db";
 import { createRequireAuth } from "../src/middleware/auth";
 import { errorHandler } from "../src/middleware/errorHandler";
@@ -524,5 +533,627 @@ describe("recruiter API", () => {
       .set(headers())
       .query({ blindReview: false })
       .expect(404);
+  });
+});
+
+const scorePolicy = {
+  scoringVersion: 1,
+  scoringRuleVersion: 3,
+  scoringRuleHash: "f".repeat(64),
+};
+const consentPath = "/api/v1/candidate/consents";
+const consent = (label: string, purpose: string, granted: boolean) =>
+  request(app)
+    .put(consentPath)
+    .set(headers(label))
+    .send({ consents: [{ purpose, granted }] });
+
+async function reviewCandidate(
+  label: string,
+  targetRole: "full_stack" | "backend" = "full_stack",
+) {
+  return prisma.candidateProfile.create({
+    data: {
+      targetRole,
+      user: {
+        create: {
+          clerkUserId: actor(label),
+          role: "candidate",
+          name: ' =Private "Name"',
+          email: `secret-${label}-${prefix}@example.test`,
+        },
+      },
+      consents: {
+        create: [
+          { purpose: "recruiter_discovery", granted: true, policyVersion: "1" },
+          { purpose: "recruiter_outreach", granted: true, policyVersion: "1" },
+        ],
+      },
+    },
+  });
+}
+
+async function reviewScore(
+  candidateProfileId: string,
+  value: number,
+  {
+    role = "full_stack",
+    policy = scorePolicy,
+    status = "observed",
+    lowerBound = false,
+    insufficient = false,
+    scoredAt = new Date("2026-11-20"),
+  }: {
+    role?: "full_stack" | "backend";
+    policy?: typeof scorePolicy;
+    status?: "observed" | "missing" | "unavailable";
+    lowerBound?: boolean;
+    insufficient?: boolean;
+    scoredAt?: Date;
+  } = {},
+) {
+  const run = await prisma.collectionRun.create({
+    data: { candidateProfileId, status: "done" },
+  });
+  const repo = await prisma.repositoryEvidence.create({
+    data: {
+      candidateProfileId,
+      collectionRunId: run.id,
+      repoFullName: "private/example",
+      repoUrl: "https://github.com/private/example",
+      qualityScore: 30,
+      detectedSignals: {
+        signals: ["api_routes"],
+        frontendFrameworks: ["React", secret],
+        provenance: { source: "github_rest", commitSha: sha, treeSha: sha },
+      },
+    },
+  });
+  return prisma.candidateScore.create({
+    data: {
+      candidateProfileId,
+      collectionRunId: run.id,
+      role,
+      scoredAt,
+      overallScore: value,
+      confidenceLevel: "high",
+      dataTrustScore: 0.9,
+      isInsufficientData: insufficient,
+      componentBreakdown: [
+        {
+          key: "apiProjects",
+          label: secret,
+          notes: secret,
+          weight: 1,
+          effectiveWeight: 1,
+          rawScore: value,
+          weightedScore: value,
+          isRequired: true,
+          isAvailable: status === "observed",
+        },
+      ],
+      evidenceSummary: {
+        ...policy,
+        readiness: "Ready",
+        provenance: {
+          repositoryEvidenceIds: status === "observed" ? [repo.id] : [],
+        },
+        feedbackEvidence: {
+          components: [
+            { key: "apiProjects", status, isLowerBound: lowerBound },
+          ],
+          dataTrust: {
+            verifiedOwnershipPlatforms: status === "observed" ? ["github"] : [],
+            score: status === "observed" ? 0.9 : null,
+          },
+        },
+      },
+    },
+  });
+}
+
+const openJob = async (fields: Record<string, unknown> = {}, label = "one") =>
+  (await create({ status: "open", ...fields }, label).expect(201)).body.data
+    .id as string;
+const compare = (jobId: string, candidateIds: string[], label = "one") =>
+  request(app)
+    .post(`${base}/compare`)
+    .set(headers(label))
+    .send({ jobId, candidateIds, blindReview: false });
+const pipelinePath = (jobId: string) => `${jobs}/${jobId}/pipeline`;
+const shortlist = (
+  jobId: string,
+  candidateProfileId: string,
+  fields = {},
+  label = "one",
+) =>
+  request(app)
+    .post(pipelinePath(jobId))
+    .set(headers(label))
+    .send({ candidateProfileId, ...fields });
+const update = (
+  jobId: string,
+  reference: string,
+  stage: string,
+  fields = {},
+  label = "one",
+) =>
+  request(app)
+    .patch(`${pipelinePath(jobId)}/${reference}`)
+    .set(headers(label))
+    .send({ stage, ...fields });
+const decision = (
+  jobId: string,
+  reference: string,
+  decision: string,
+  fields = {},
+) =>
+  request(app)
+    .post(`${candidates}/${reference}/decision`)
+    .set(headers())
+    .send({ jobId, decision, ...fields });
+const calibration = (label = "one") =>
+  request(app).get(`${base}/calibration`).set(headers(label));
+
+describe("Day 25 recruiter review", () => {
+  beforeEach(() => vi.stubEnv("OPENAI_API_KEY", ""));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("compares the latest job-role snapshots in input order and projects only verified evidence", async () => {
+    const a = await reviewCandidate("compare-a");
+    const b = await reviewCandidate("compare-b");
+    await reviewScore(a.id, 16);
+    await reviewScore(a.id, 86, {
+      scoredAt: new Date("2026-11-21"),
+      lowerBound: true,
+    });
+    await reviewScore(a.id, 99, {
+      role: "backend",
+      scoredAt: new Date("2026-11-22"),
+    });
+    await reviewScore(b.id, 0);
+    const job = await openJob({ requiredSkills: ["React", "Docker"] });
+    const { body } = await compare(job, [b.id, a.id]).expect(200);
+    expect(body.data).toMatchObject({
+      jobId: job,
+      comparableScores: true,
+      role: "full_stack",
+      candidates: [
+        {
+          candidateProfileId: b.id,
+          overallScore: 0,
+          components: [{ rawScore: 0, status: "observed" }],
+        },
+        {
+          candidateProfileId: a.id,
+          overallScore: 86,
+          readiness: "Ready",
+          verifiedPlatforms: ["github"],
+          components: [{ rawScore: 86, isLowerBound: true, weightedScore: 86 }],
+          skillOverlap: { matched: ["React"], missing: ["Docker"] },
+        },
+      ],
+      summary: { source: "deterministic" },
+    });
+    expect(JSON.stringify(body)).not.toMatch(
+      /private\/example|@example\.test|private-repository-link-and-contact/,
+    );
+    await compare(job, [a.id, b.id], "two").expect(404);
+    await compare(job, [a.id, b.id], "compare-a").expect(403);
+    await compare(job, [a.id, a.id]).expect(400);
+  });
+
+  it("keeps missing, unavailable, insufficient and unassessed evidence distinct", async () => {
+    const people = await Promise.all(
+      ["missing", "unavailable", "unassessed"].map((s) =>
+        reviewCandidate(`compare-${s}`),
+      ),
+    );
+    await reviewScore(people[0].id, 0, {
+      status: "missing",
+      insufficient: true,
+    });
+    await reviewScore(people[1].id, 0, {
+      status: "unavailable",
+      insufficient: true,
+    });
+    const { body } = await compare(
+      await openJob(),
+      people.map(({ id }) => id),
+    ).expect(200);
+    expect(body.data.comparableScores).toBe(false);
+    expect(body.data.candidates).toMatchObject([
+      {
+        overallScore: null,
+        dataTrustScore: null,
+        readiness: "Insufficient Data",
+        components: [
+          { rawScore: null, weightedScore: null, status: "missing" },
+        ],
+      },
+      {
+        overallScore: null,
+        components: [{ rawScore: null, status: "unavailable" }],
+      },
+      { overallScore: null, readiness: null, scoredAt: null, components: [] },
+    ]);
+  });
+
+  it("rejects mismatched roles, scoring formulas, rule versions and fingerprints", async () => {
+    const a = await reviewCandidate("versions-a");
+    const b = await reviewCandidate("versions-b");
+    const wrongRole = await reviewCandidate("wrong-role", "backend");
+    const job = await openJob();
+    await reviewScore(a.id, 90);
+    await compare(job, [a.id, wrongRole.id]).expect(409);
+    const revisions = [
+      { ...scorePolicy, scoringVersion: 2 },
+      { ...scorePolicy, scoringRuleVersion: 4 },
+      { ...scorePolicy, scoringRuleHash: "0".repeat(64) },
+    ];
+    for (const [i, policy] of revisions.entries()) {
+      await reviewScore(b.id, 75, {
+        policy,
+        scoredAt: new Date(`2026-11-2${i}`),
+      });
+      await compare(job, [a.id, b.id]).expect(409);
+    }
+  });
+
+  it("enforces scoped blind references, redacts pipeline text and rechecks discovery consent", async () => {
+    const a = await reviewCandidate("blind-review-a");
+    const b = await reviewCandidate("blind-review-b");
+    const job = await openJob();
+    await shortlist(job, a.id, { notes: secret }).expect(201);
+    await request(app)
+      .patch(`${jobs}/${job}`)
+      .set(headers())
+      .send({ blindReview: true })
+      .expect(200);
+    const blind = await request(app)
+      .get(pipelinePath(job))
+      .set(headers())
+      .query({ blindReview: false })
+      .expect(200);
+    const ref = blind.body.data[0].candidateProfileId as string;
+    expect(blind.body.data[0]).toMatchObject({
+      name: null,
+      notes: null,
+      interviewFeedback: null,
+      blindReview: true,
+    });
+    expect(JSON.stringify(blind.body)).not.toContain(secret);
+    await compare(job, [a.id, b.id]).expect(404);
+    const recruiter = await recruiterRecord("one");
+    const bRef =
+      "br_" +
+      createHash("sha256")
+        .update(`${job}:${b.id}:${recruiter.blindReviewKey}`)
+        .digest("hex");
+    const otherJob = await openJob({ blindReview: true });
+    await compare(otherJob, [ref, bRef]).expect(404);
+    const result = await compare(job, [ref, bRef]).expect(200);
+    expect(result.body.data.candidates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          candidateProfileId: ref,
+          name: null,
+          canOutreach: false,
+        }),
+      ]),
+    );
+    await update(job, ref, "screening", { notes: secret }).expect(403);
+    await update(job, ref, "screening").expect(200);
+    await update(job, ref, "interview").expect(403);
+    await consent("blind-review-a", "recruiter_discovery", false).expect(200);
+    await compare(job, [ref, bRef]).expect(404);
+    await update(job, ref, "rejected").expect(404);
+    expect(
+      (await request(app).get(pipelinePath(job)).set(headers()).expect(200))
+        .body.data,
+    ).toEqual([]);
+  });
+
+  it("grounds AI selections and rechecks eligibility after the provider responds", async () => {
+    const a = await reviewCandidate("ai-review-a");
+    const b = await reviewCandidate("ai-review-b");
+    const job = await openJob({ requiredSkills: [secret] });
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    const provider = vi.fn(async (_url: string, options: RequestInit) => {
+      const submitted = String(options.body);
+      expect(submitted).not.toContain(a.id);
+      expect(submitted).not.toContain(secret);
+      expect(submitted).not.toContain("Private");
+      return Response.json({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify({ highlightIndexes: [1, 0] }),
+              },
+            ],
+          },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", provider);
+    expect(
+      (await compare(job, [a.id, b.id]).expect(200)).body.data.summary.source,
+    ).toBe("openai");
+    provider.mockResolvedValueOnce(
+      Response.json({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [
+              { type: "output_text", text: '{"highlightIndexes":[99]}' },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(
+      (await compare(job, [a.id, b.id]).expect(200)).body.data.summary.source,
+    ).toBe("deterministic");
+    provider.mockImplementationOnce(async () => {
+      await consent("ai-review-a", "recruiter_discovery", false).expect(200);
+      return Response.json({});
+    });
+    await compare(job, [a.id, b.id]).expect(404);
+    expect(provider).toHaveBeenCalledTimes(3);
+  });
+
+  it("shortlists once under concurrent requests and records allowed stages, feedback and decisions", async () => {
+    const a = await reviewCandidate("stages-a");
+    const original = await reviewScore(a.id, 80);
+    const job = await openJob();
+    const attempts = await Promise.all([
+      shortlist(job, a.id, { notes: secret }),
+      shortlist(job, a.id, { notes: secret }),
+    ]);
+    expect(attempts.map(({ status }) => status).sort()).toEqual([200, 201]);
+    const created = attempts[0].body.data;
+    expect(created.history).toEqual([
+      { from: null, to: "shortlisted", at: created.updatedAt },
+    ]);
+    await decision(job, a.id, "interview").expect(409);
+    await update(job, a.id, "screening", {
+      interviewFeedback: "Too early",
+    }).expect(409);
+    await update(job, a.id, "screening", {
+      expectedStage: "shortlisted",
+    }).expect(200);
+    await consent("stages-a", "recruiter_outreach", false).expect(200);
+    await decision(job, a.id, "interview").expect(403);
+    await consent("stages-a", "recruiter_outreach", true).expect(200);
+    await decision(job, a.id, "interview", {
+      expectedStage: "screening",
+    }).expect(200);
+    await update(job, a.id, "offer", {
+      interviewFeedback: "Explained trade-offs",
+      recruiterRating: 4,
+    }).expect(200);
+    const hired = (
+      await decision(job, a.id, "accept", { expectedStage: "offer" }).expect(
+        200,
+      )
+    ).body.data;
+    const duplicate = (
+      await decision(job, a.id, "accept", { expectedStage: "offer" }).expect(
+        200,
+      )
+    ).body.data;
+    expect(hired).toEqual(duplicate);
+    expect(hired.history.map(({ to }: { to: string }) => to)).toEqual([
+      "shortlisted",
+      "screening",
+      "interview",
+      "offer",
+      "hired",
+    ]);
+    expect(hired).toMatchObject({
+      recruiterRating: 4,
+      hiredOutcome: true,
+      interviewFeedback: "Explained trade-offs",
+      notes: secret,
+    });
+    await decision(job, a.id, "reject").expect(409);
+    await update(job, a.id, "screening").expect(409);
+    const events = await prisma.auditLog.findMany({
+      where: { entityId: hired.id },
+    });
+    expect(
+      events.filter(
+        ({ action }) => action === "recruiter.pipeline_stage_changed",
+      ),
+    ).toHaveLength(5);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          metadata: expect.objectContaining({ decision: "accept" }),
+        }),
+      ]),
+    );
+    expect(JSON.stringify(events)).not.toMatch(
+      /Explained trade-offs|private-repository-link-and-contact/,
+    );
+    expect(
+      (
+        await prisma.pipelineEntry.findUniqueOrThrow({
+          where: { id: hired.id },
+        })
+      ).candidateScoreId,
+    ).toBe(original.id);
+    expect(
+      await prisma.candidateScore.findUniqueOrThrow({
+        where: { id: original.id },
+      }),
+    ).toEqual(original);
+  });
+
+  it("isolates recruiter jobs and CSV, protects resume access and rejects changes to closed jobs", async () => {
+    const a = await reviewCandidate("pipeline-isolation");
+    const job = await openJob();
+    await shortlist(job, a.id, { notes: secret }, "two").expect(404);
+    await shortlist(job, a.id, { notes: secret }).expect(201);
+    const csv = (label = "one") =>
+      request(app)
+        .get(`${pipelinePath(job)}/export.csv`)
+        .set(headers(label));
+    await csv("two").expect(404);
+    const exported = await csv().expect(200);
+    expect(exported.text).toContain(`"' =Private ""Name"""`);
+    expect(exported.text).not.toMatch(
+      /@example\.test|private-repository-link-and-contact/,
+    );
+    expect(exported.headers["x-export-truncated"]).toBe("false");
+    await prisma.candidateResume.create({
+      data: { candidateProfileId: a.id, content: Uint8Array.from([1, 2, 3]) },
+    });
+    const resume = () =>
+      request(app)
+        .get(`${candidates}/${a.id}/resume`)
+        .set(headers())
+        .query({ jobId: job });
+    await resume().expect(404);
+    await consent("pipeline-isolation", "resume_sharing", true).expect(200);
+    await resume().expect(200);
+    await consent("pipeline-isolation", "resume_sharing", false).expect(200);
+    await resume().expect(404);
+    await request(app).get(pipelinePath(job)).set(headers("two")).expect(404);
+    await update(job, a.id, "screening", {}, "two").expect(404);
+    await request(app)
+      .patch(`${jobs}/${job}`)
+      .set(headers())
+      .send({ targetRole: "backend" })
+      .expect(409);
+    await consent("pipeline-isolation", "resume_sharing", true).expect(200);
+    await consent("pipeline-isolation", "recruiter_discovery", false).expect(
+      200,
+    );
+    await resume().expect(404);
+    await request(app).post(`${jobs}/${job}/close`).set(headers()).expect(200);
+    await update(job, a.id, "screening").expect(409);
+    expect((await csv().expect(200)).text).not.toContain(a.id);
+  });
+
+  it("calibrates pinned assessments against terminal interview outcomes with cohort and per-metric limits", async () => {
+    const job = await openJob({}, "two");
+    const snapshots = [];
+    for (let index = 0; index < 5; index++) {
+      const person = await reviewCandidate(`cal-${index}`);
+      const hired = index >= 3;
+      snapshots.push(
+        await reviewScore(person.id, hired ? 100 : 0, {
+          lowerBound: index === 0,
+        }),
+      );
+      await shortlist(job, person.id, { notes: secret }, "two").expect(201);
+      await update(job, person.id, "screening", {}, "two").expect(200);
+      await update(job, person.id, "interview", {}, "two").expect(200);
+      if (hired) await update(job, person.id, "offer", {}, "two").expect(200);
+      await update(
+        job,
+        person.id,
+        hired ? "hired" : "rejected",
+        { interviewFeedback: secret },
+        "two",
+      ).expect(200);
+      if (index === 3)
+        expect((await calibration("two").expect(200)).body.data).toMatchObject({
+          status: "insufficient_sample",
+          cohorts: [],
+        });
+      await reviewScore(person.id, hired ? 0 : 100, {
+        scoredAt: new Date("2026-11-28"),
+      });
+    }
+    const otherJob = await openJob({}, "two");
+    await shortlist(
+      otherJob,
+      snapshots[0].candidateProfileId,
+      {},
+      "two",
+    ).expect(201);
+    await update(
+      otherJob,
+      snapshots[0].candidateProfileId,
+      "rejected",
+      {},
+      "two",
+    ).expect(200);
+
+    const { body } = await calibration("two").expect(200);
+    expect(body.data).toEqual({
+      minimumSampleSize: 5,
+      status: "available",
+      cohorts: [
+        {
+          role: "full_stack",
+          ...scorePolicy,
+          metrics: [
+            {
+              key: "overallScore",
+              sampleSize: 5,
+              correlation: expect.closeTo(1, 10),
+            },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(body)).not.toContain(secret);
+    expect((await calibration().expect(200)).body.data.cohorts).toEqual([]);
+    for (const snapshot of snapshots)
+      expect(
+        await prisma.candidateScore.findUniqueOrThrow({
+          where: { id: snapshot.id },
+        }),
+      ).toEqual(snapshot);
+    const extra = await reviewCandidate("cal-extra");
+    await reviewScore(extra.id, 0);
+    await shortlist(job, extra.id, {}, "two").expect(201);
+    await update(job, extra.id, "screening", {}, "two").expect(200);
+    await update(job, extra.id, "interview", {}, "two").expect(200);
+    await update(job, extra.id, "rejected", {}, "two").expect(200);
+    const differentRule = await reviewCandidate("cal-new-rule");
+    await reviewScore(differentRule.id, 100, {
+      policy: { ...scorePolicy, scoringRuleVersion: 4 },
+    });
+    await shortlist(job, differentRule.id, {}, "two").expect(201);
+    await update(job, differentRule.id, "screening", {}, "two").expect(200);
+    await update(job, differentRule.id, "interview", {}, "two").expect(200);
+    await update(job, differentRule.id, "rejected", {}, "two").expect(200);
+    expect((await calibration("two").expect(200)).body.data.cohorts).toEqual([
+      {
+        role: "full_stack",
+        ...scorePolicy,
+        metrics: [
+          {
+            key: "apiProjects",
+            sampleSize: 5,
+            correlation: expect.closeTo(1, 10),
+          },
+          {
+            key: "overallScore",
+            sampleSize: 6,
+            correlation: expect.closeTo(1, 10),
+          },
+        ],
+      },
+    ]);
+    await consent("cal-4", "recruiter_discovery", false).expect(200);
+    expect((await calibration("two").expect(200)).body.data).toMatchObject({
+      status: "insufficient_sample",
+      cohorts: [],
+    });
   });
 });

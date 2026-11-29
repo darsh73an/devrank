@@ -108,6 +108,11 @@ export function getRecruiterResume(
     });
     if (
       !entry ||
+      !(await candidateConsentGranted(
+        tx,
+        candidateProfileId,
+        "recruiter_discovery",
+      )) ||
       !(await candidateConsentGranted(tx, candidateProfileId, "resume_sharing"))
     )
       throw notFound();

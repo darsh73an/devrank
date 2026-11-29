@@ -34,7 +34,7 @@ const provenanceSchema = z.object({
 });
 
 const count = z.number().int().nonnegative();
-const coverageSchema = z.object({
+export const coverageSchema = z.object({
   components: z
     .array(
       z.object({
@@ -48,7 +48,10 @@ const coverageSchema = z.object({
   platformShortfall: count.nullish(),
   repositoryShortfall: count.nullish(),
   dataTrust: z
-    .object({ verifiedOwnershipPlatforms: z.array(PlatformSchema) })
+    .object({
+      verifiedOwnershipPlatforms: z.array(PlatformSchema),
+      score: z.number().min(0).max(1).nullable().optional(),
+    })
     .optional(),
   coding: z
     .array(

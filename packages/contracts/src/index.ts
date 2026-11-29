@@ -10,3 +10,4 @@ export * from "./candidateReport";
 export * from "./jobs";
 export * from "./pipeline";
 export * from "./admin";
+export * from "./recruiterReview";

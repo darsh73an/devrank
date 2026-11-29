@@ -82,6 +82,20 @@ export async function listJobs(
   };
 }
 
+export async function lockOwnedJob(
+  tx: Prisma.TransactionClient,
+  recruiterProfileId: string,
+  id: string,
+) {
+  const [row] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "JobPosting"
+    WHERE id = ${id} AND "recruiterProfileId" = ${recruiterProfileId}
+    FOR UPDATE
+  `;
+  if (!row) throw jobNotFound();
+  return tx.jobPosting.findUniqueOrThrow({ where: { id } });
+}
+
 export async function editJob(
   recruiterProfileId: string,
   id: string,
@@ -89,17 +103,24 @@ export async function editJob(
   closing = false,
 ) {
   return prisma.$transaction(async (tx) => {
-    const where = { id, recruiterProfileId };
-    const result = await tx.jobPosting.updateMany({
-      where: { ...where, status: { not: "closed" } },
-      data: input,
-    });
-    const job = await tx.jobPosting.findUnique({ where });
-    if (!job) throw jobNotFound();
-    if (!result.count && !closing)
+    const job = await lockOwnedJob(tx, recruiterProfileId, id);
+    if (job.status === "closed") {
+      if (closing) return serialize(job);
       throw Object.assign(new Error("Closed jobs cannot be edited"), {
         status: 409,
       });
-    return serialize(job);
+    }
+    if (
+      input.targetRole &&
+      input.targetRole !== job.targetRole &&
+      (await tx.pipelineEntry.count({ where: { jobPostingId: id } }))
+    )
+      throw Object.assign(
+        new Error("Jobs with pipeline entries keep their original role"),
+        { status: 409 },
+      );
+    return serialize(
+      await tx.jobPosting.update({ where: { id }, data: input }),
+    );
   });
 }

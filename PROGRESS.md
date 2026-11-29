@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 24
+**Current Day:** Day 25
 
 **Overall Status:** In Progress
 
@@ -32,7 +32,7 @@
 | 22 | Prompt-Injection-Safe AI Code Analysis Service | COMPLETED |
 | 23 | Candidate Report, Evidence Inspection, Shareable Scorecards & Secure Resume APIs | COMPLETED |
 | 24 | Recruiter Job Postings, Discovery & CSV Export APIs | COMPLETED |
-| 25 | Recruiter Comparison, Interview Stages & Outcome Calibration APIs | NOT STARTED | 
+| 25 | Recruiter Comparison, Interview Stages & Outcome Calibration APIs | COMPLETED |
 | 26 | Next.js App Foundation, Clerk Auth & Role Layouts | NOT STARTED | 
 | 27 | Candidate Onboarding, Verification, Resume Upload & Consent UI | NOT STARTED |
 | 28 | Candidate Collection Progress, Scorecard & Report UI | NOT STARTED | 
@@ -59,6 +59,18 @@ Day 30 will record the reproducible commands and setup steps, the actual call an
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
+
+## Day 25 — Recruiter Comparison, Interview Stages, Pipeline CSV Export & Calibration APIs
+- **Status:** COMPLETED
+- **Built:** Added job-scoped comparison with compatible assessment revisions, evidence coverage, verified skills, and grounded advisory highlights. Added shortlisting, audited pipeline transitions, private recruiter feedback, hiring decisions, and consent-filtered CSV exports. Calibration reads pinned assessments and terminal interview outcomes, groups by scoring policy, and suppresses metrics with too few distinct candidates or outcomes.
+- **Verification:**
+  - `npm run typecheck` passed.
+  - `npm run lint` passed.
+  - `npm run format:check` passed.
+  - `npm test` passed with 454 tests, including eight new recruiter integration tests.
+  - `npm run build` passed.
+  - Local Prisma migration deployment passed.
+- **Notes / Blockers:** No blockers. Existing entries without pinned snapshots do not contribute to calibration. Blind review masks direct identifiers, and consent revocation applies to subsequent reads. Previously downloaded data can still be retained by recipients.
 
 ## Day 24 — Recruiter Jobs, Discovery, Blind Review & CSV Export
 - **Status:** COMPLETED

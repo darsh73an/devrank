@@ -67,3 +67,9 @@ The existing deterministic feedback templates and cache cover a missing API key,
 Day 22 repository analysis runs after the immutable score snapshot is stored. The scorer uses the same repository signals and rules. Advisory findings and their commit-pinned citations are recorded with the collection run. [Advisory repository analysis](ARCHITECTURE.md#advisory-repository-analysis)
 
 Day 23 report and scorecard reads reuse stored results and historical differences. Resumes are supplemental private documents and stay outside the scoring, feedback, and code-analysis inputs. [Candidate reports and evidence](ARCHITECTURE.md#candidate-reports-and-evidence)
+
+## Recruiter outcome calibration
+
+Calibration uses the assessment available at shortlisting and a later audited hire or rejection after interview. It counts the most recent qualifying outcome per distinct candidate in each recruiter-owned role and scoring-policy cohort. Candidates must still grant discovery consent. A shortlist without a pinned assessment, an insufficient assessment, or an assessment without complete version metadata does not contribute.
+
+The API reports the Pearson correlation between each score and the binary hiring outcome, also known as point-biserial correlation. Each metric needs at least five distinct candidates, including at least two hires and two rejections, and score variation. Component correlations use fully observed raw scores, including measured zeroes. Cohorts with no reportable metrics are suppressed. Correlations describe the recruiter's observed interview outcomes and can reflect selection bias. Notes, interview feedback, and ratings are stored in the pipeline. Calibration leaves deterministic scores, readiness, weights, and historical snapshots unchanged.
