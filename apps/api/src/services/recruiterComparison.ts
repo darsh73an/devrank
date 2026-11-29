@@ -2,7 +2,6 @@ import {
   CandidateEvidenceSummarySchema,
   ComparisonCandidateSchema,
   ScoringRevisionSchema,
-  ScoreComponentItemSchema,
   type CompareCandidatesSchema,
 } from "@devrank/contracts";
 import { z } from "zod";
@@ -15,7 +14,7 @@ import { Prisma, type CandidateScore } from "../generated/prisma/client";
 import { coverageSchema, presentScore } from "./candidateReports";
 import {
   candidateReference,
-  componentKeys,
+  reviewComponents,
   currentGrant,
   latestRoleScore,
   verifiedSkills,
@@ -47,40 +46,7 @@ function project(row: ComparisonRow, blindReview: boolean, required: string[]) {
   ).data;
   const coverage = coverageSchema.safeParse(facts?.feedbackEvidence).data;
   const scoringRevision = ScoringRevisionSchema.safeParse(facts).data ?? null;
-  const stored =
-    ScoreComponentItemSchema.array().safeParse(row.componentBreakdown).data ??
-    [];
-  const components = stored
-    .filter(({ key }) => componentKeys.has(key))
-    .map(
-      ({
-        key,
-        isAvailable,
-        rawScore,
-        weightedScore,
-        weight,
-        effectiveWeight,
-        isRequired,
-      }) => {
-        const observation = coverage?.components.find(
-          (item) => item.key === key,
-        );
-        return {
-          key,
-          rawScore: isAvailable ? rawScore : null,
-          weightedScore: isAvailable ? weightedScore : null,
-          status: isAvailable
-            ? "observed"
-            : observation?.status === "missing"
-              ? "missing"
-              : "unavailable",
-          isLowerBound: isAvailable && (observation?.isLowerBound ?? false),
-          weight,
-          effectiveWeight,
-          isRequired,
-        };
-      },
-    );
+  const components = reviewComponents(row.componentBreakdown, facts);
   const skills = new Set(row.topSkills.map((skill) => skill.toLowerCase()));
   const assessment = row.id ? presentScore(row) : null;
   return ComparisonCandidateSchema.parse({

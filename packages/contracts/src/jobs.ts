@@ -12,6 +12,7 @@ import {
   ExperienceLevelSchema,
   PlatformSchema,
 } from "./roles";
+import { EvidenceCoverageSchema } from "./candidateReport";
 import { CandidateReadinessSchema, ConfidenceLevelSchema } from "./scoring";
 
 /**
@@ -183,6 +184,8 @@ export const RecruiterCandidateSchema = CandidateDiscoveryItemSchema.omit({
       key: z.string(),
       rawScore: z.number().min(0).max(100).nullable(),
       isRequired: z.boolean(),
+      status: EvidenceCoverageSchema,
+      isLowerBound: z.boolean(),
     }),
   ),
 });

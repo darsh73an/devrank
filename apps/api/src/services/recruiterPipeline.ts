@@ -1,5 +1,6 @@
 import {
   PipelineStageSchema,
+  RecruiterDecisionKindSchema,
   RecruiterPipelineEntrySchema,
   type PipelineStage,
   type ShortlistCandidateSchema,
@@ -26,6 +27,7 @@ const historyAction = "recruiter.pipeline_stage_changed";
 const historySchema = z.object({
   from: PipelineStageSchema.nullable(),
   to: PipelineStageSchema,
+  decision: RecruiterDecisionKindSchema.nullish(),
 });
 
 const nextStages: Record<PipelineStage, readonly PipelineStage[]> = {
@@ -37,15 +39,20 @@ const nextStages: Record<PipelineStage, readonly PipelineStage[]> = {
   rejected: [],
 };
 
+const requiresOutreach = (stage: PipelineStage) =>
+  stage === "interview" || stage === "offer";
+
 interface CandidateRow {
   id: string;
   reference: string;
   name: string | null;
+  canOutreach: boolean;
 }
 
 function candidateProjection(jobId: string, blind: boolean) {
   return Prisma.sql`profile.id, ${candidateReference(jobId, blind)} AS reference,
-    ${blind ? Prisma.sql`NULL::text` : Prisma.sql`owner.name`} AS name`;
+    ${blind ? Prisma.sql`NULL::text` : Prisma.sql`owner.name`} AS name,
+    ${blind ? Prisma.sql`false` : currentGrant("recruiter_outreach")} AS "canOutreach"`;
 }
 
 async function resolveCandidate(
@@ -77,7 +84,12 @@ async function resolveCandidate(
     !(await candidateConsentGranted(tx, candidate.id, "recruiter_discovery"))
   )
     throw candidateNotFound();
-  return candidate;
+  return {
+    ...candidate,
+    canOutreach:
+      !blind &&
+      (await candidateConsentGranted(tx, candidate.id, "recruiter_outreach")),
+  };
 }
 
 function project(
@@ -106,6 +118,7 @@ async function presentEntries(
   tx: Prisma.TransactionClient,
   entries: (PipelineEntry & { candidate: CandidateRow })[],
   blind: boolean,
+  canUpdate = true,
 ) {
   const events = await tx.auditLog.findMany({
     where: {
@@ -118,7 +131,7 @@ async function presentEntries(
   });
   const history = new Map<
     string,
-    { from: PipelineStage | null; to: PipelineStage; at: string }[]
+    (z.infer<typeof historySchema> & { at: string })[]
   >();
   for (const event of events) {
     const transition = historySchema.safeParse(event.metadata).data;
@@ -127,12 +140,23 @@ async function presentEntries(
     stages.push({ ...transition, at: event.createdAt.toISOString() });
     history.set(event.entityId, stages);
   }
-  return entries.map((entry) =>
-    RecruiterPipelineEntrySchema.parse({
+  return entries.map((entry) => {
+    const stages = history.get(entry.id) ?? [];
+    return RecruiterPipelineEntrySchema.parse({
       ...project(entry, entry.candidate, blind),
-      history: history.get(entry.id) ?? [],
-    }),
-  );
+      history: stages,
+      availableStages: canUpdate
+        ? nextStages[entry.stage].filter(
+            (stage) => !requiresOutreach(stage) || entry.candidate.canOutreach,
+          )
+        : [],
+      canEditInterviewFeedback:
+        canUpdate &&
+        !blind &&
+        (entry.stage === "interview" ||
+          stages.some(({ to }) => to === "interview")),
+    });
+  });
 }
 
 function auditStage(
@@ -289,16 +313,7 @@ export function updatePipeline(
         if (!interviewed)
           throw conflict("Interview feedback requires an interview stage");
       }
-      if (
-        moved &&
-        (stage === "interview" || stage === "offer") &&
-        (blind ||
-          !(await candidateConsentGranted(
-            tx,
-            candidate.id,
-            "recruiter_outreach",
-          )))
-      )
+      if (moved && requiresOutreach(stage) && !candidate.canOutreach)
         throw Object.assign(
           new Error("A named review and outreach consent are required"),
           { status: 403, code: "CONSENT_REQUIRED" },
@@ -411,6 +426,7 @@ export function listPipeline(options: {
           candidate,
         })),
         blind,
+        job.status === "open",
       );
       return {
         data,

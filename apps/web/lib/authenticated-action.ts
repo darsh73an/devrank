@@ -9,7 +9,7 @@ export type ActionResult<T> =
       retryAt?: string;
     };
 
-export async function runCandidateAction<T>(
+export async function runAuthenticatedAction<T>(
   operation: (token: string) => Promise<T>,
 ): Promise<ActionResult<T>> {
   const token = await getSessionToken();

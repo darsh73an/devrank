@@ -9,7 +9,7 @@ import {
   CardContent,
 } from "../../../../components/ui";
 import { saveConsents } from "../onboarding/actions";
-import { useOperation } from "../onboarding/operation";
+import { useOperation } from "../../../../lib/use-operation";
 import { createScorecardLink, deleteScorecardLink } from "./actions";
 import type { ShareStatus } from "./data";
 import { linkStyle, muted, reportDate } from "./score-format";

@@ -19,7 +19,7 @@ import {
   verifyCrossLinks,
 } from "./actions";
 import { manualFields, manualInput } from "./forms";
-import { type Operation, useOperation } from "./operation";
+import { type Operation, useOperation } from "../../../../lib/use-operation";
 
 export const inputClass =
   "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100";

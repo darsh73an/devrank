@@ -1,6 +1,7 @@
 import { prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
 import {
+  CandidateEvidenceSummarySchema,
   CandidateReadinessSchema,
   CandidateScoreSchema,
   ConfidenceLevelSchema,
@@ -12,6 +13,7 @@ import {
   type DeveloperRole,
   type ExperienceLevel,
 } from "@devrank/contracts";
+import { coverageSchema } from "./candidateReports";
 import { jobNotFound } from "./recruiterJobs";
 
 // All callers bind the candidate through the profile alias.
@@ -135,6 +137,7 @@ type DiscoveryRow = {
   canOutreach: boolean;
   canViewContact: boolean;
   components: unknown;
+  coverage: unknown;
 };
 
 const order = {
@@ -143,11 +146,43 @@ const order = {
   recent: Prisma.sql`"scoredAt" DESC NULLS LAST`,
 };
 
+export function reviewComponents(breakdown: unknown, evidenceSummary: unknown) {
+  const summary =
+    CandidateEvidenceSummarySchema.safeParse(evidenceSummary).data;
+  const coverage = coverageSchema.safeParse(summary?.feedbackEvidence).data;
+  return projectComponents(breakdown, coverage);
+}
+
+function projectComponents(
+  breakdown: unknown,
+  coverage: ReturnType<typeof coverageSchema.parse> | undefined,
+) {
+  const components =
+    CandidateScoreSchema.shape.componentBreakdown.safeParse(breakdown).data ??
+    [];
+  return components
+    .filter(({ key }) => componentKeys.has(key))
+    .map(({ notes: _notes, ...component }) => {
+      const observation = coverage?.components.find(
+        ({ key }) => key === component.key,
+      );
+      return {
+        ...component,
+        rawScore: component.isAvailable ? component.rawScore : null,
+        weightedScore: component.isAvailable ? component.weightedScore : null,
+        status: component.isAvailable
+          ? ("observed" as const)
+          : observation?.status === "missing"
+            ? ("missing" as const)
+            : ("unavailable" as const),
+        isLowerBound:
+          component.isAvailable && Boolean(observation?.isLowerBound),
+      };
+    });
+}
+
 function project(row: DiscoveryRow, blindReview: boolean, required: string[]) {
   const skills = new Set(row.topSkills.map((item) => item.toLowerCase()));
-  const components =
-    CandidateScoreSchema.shape.componentBreakdown.safeParse(row.components)
-      .data ?? [];
   return RecruiterCandidateSchema.parse({
     candidateProfileId: row.id,
     blindReview,
@@ -173,13 +208,10 @@ function project(row: DiscoveryRow, blindReview: boolean, required: string[]) {
       matched: required.filter((skill) => skills.has(skill.toLowerCase())),
       missing: required.filter((skill) => !skills.has(skill.toLowerCase())),
     },
-    components: components
-      .filter(({ key }) => componentKeys.has(key))
-      .map(({ key, isAvailable, rawScore, isRequired }) => ({
-        key,
-        rawScore: isAvailable ? rawScore : null,
-        isRequired,
-      })),
+    components: projectComponents(
+      row.components,
+      coverageSchema.safeParse(row.coverage).data,
+    ),
   });
 }
 
@@ -252,7 +284,8 @@ export function discoverCandidates(options: {
           ${canViewContact ? Prisma.sql`CASE WHEN ${currentGrant("contact_sharing")} THEN owner.email END` : Prisma.sql`NULL::text`} AS email,
           profile."targetRole", profile."experienceLevel",
           CASE WHEN NOT score."isInsufficientData" THEN score."overallScore" END AS "overallScore",
-          score."dataTrustScore", score."confidenceLevel", score."isInsufficientData", score."scoredAt" AT TIME ZONE 'UTC' AS "scoredAt",
+          CASE WHEN score."evidenceSummary" #> '{feedbackEvidence,dataTrust,score}' = 'null'::jsonb
+            THEN NULL ELSE score."dataTrustScore" END AS "dataTrustScore", score."confidenceLevel", score."isInsufficientData", score."scoredAt" AT TIME ZONE 'UTC' AS "scoredAt",
           CASE WHEN score."isInsufficientData" THEN 'Insufficient Data' ELSE score."evidenceSummary"->>'readiness' END AS readiness,
           CASE WHEN jsonb_typeof(score."evidenceSummary" #> '{feedbackEvidence,dataTrust,verifiedOwnershipPlatforms}') = 'array'
             THEN score."evidenceSummary" #> '{feedbackEvidence,dataTrust,verifiedOwnershipPlatforms}' ELSE '[]'::jsonb END AS "verifiedPlatforms",
@@ -260,7 +293,8 @@ export function discoverCandidates(options: {
           COALESCE(derived.skills, ARRAY[]::text[]) AS "topSkills",
           ${blind ? Prisma.sql`false` : currentGrant("recruiter_outreach")} AS "canOutreach",
           ${canViewContact ? currentGrant("contact_sharing") : Prisma.sql`false`} AS "canViewContact",
-          ${candidateId ? Prisma.sql`score."componentBreakdown"` : Prisma.sql`'[]'::jsonb`} AS components
+          ${candidateId ? Prisma.sql`score."componentBreakdown"` : Prisma.sql`'[]'::jsonb`} AS components,
+          ${candidateId ? Prisma.sql`score."evidenceSummary"->'feedbackEvidence'` : Prisma.sql`NULL::jsonb`} AS coverage
         FROM "CandidateProfile" profile JOIN "User" owner ON owner.id = profile."userId"
         JOIN "RecruiterProfile" viewer ON viewer.id = ${recruiterProfileId}
         ${latestRoleScore}

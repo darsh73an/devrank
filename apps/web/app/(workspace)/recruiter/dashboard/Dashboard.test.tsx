@@ -1,0 +1,311 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  closeJob,
+  compare,
+  decide,
+  saveJob,
+  shortlist,
+  updateEntry,
+} from "./actions";
+import { CalibrationView } from "./Calibration";
+import { DiscoveryView, Dossier } from "./Discovery";
+import { EntryEditor } from "./EntryEditor";
+import { JobEditor } from "./Jobs";
+import { discoveryParams, getWorkspaceQuery, searchString } from "./queries";
+import {
+  candidates,
+  comparison,
+  job,
+  meta,
+  pipelineEntry,
+} from "./workspace.fixture";
+
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("./actions", () => ({
+  closeJob: vi.fn(),
+  compare: vi.fn(),
+  decide: vi.fn(),
+  saveJob: vi.fn(),
+  shortlist: vi.fn(),
+  updateEntry: vi.fn(),
+}));
+
+let container: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(() => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+const button = (name: string) =>
+  [...container.querySelectorAll("button")].find(
+    (item) => item.textContent?.trim() === name,
+  );
+const field = <T extends Element>(name: string) =>
+  container.querySelector<T>(`[name="${name}"]`)!;
+async function click(name: string) {
+  const target = button(name);
+  if (!target) throw new Error(`Missing button ${name}`);
+  await act(async () => {
+    target.click();
+  });
+}
+
+it("creates, edits and closes a listing using the shared job contract", async () => {
+  vi.mocked(saveJob)
+    .mockResolvedValueOnce({ data: job })
+    .mockResolvedValueOnce({ data: { ...job, title: "Platform APIs" } });
+  vi.mocked(closeJob).mockResolvedValue({ data: { ...job, status: "closed" } });
+  await act(() => root.render(<JobEditor />));
+  field<HTMLInputElement>("title").value = "Backend Engineer";
+  field<HTMLTextAreaElement>("description").value = "Build reliable APIs.";
+  field<HTMLSelectElement>("targetRole").value = "backend";
+  field<HTMLInputElement>("minScore").value = "0";
+  field<HTMLInputElement>("requiredSkills").value =
+    "API development, Docker, Docker";
+  await click("Create job");
+  expect(saveJob).toHaveBeenCalledWith(
+    null,
+    expect.objectContaining({
+      title: "Backend Engineer",
+      minScore: 0,
+      requiredSkills: ["API development", "Docker"],
+      blindReview: true,
+    }),
+  );
+  expect(container.textContent).toContain("Job created.");
+  field<HTMLInputElement>("title").value = "Platform APIs";
+  await click("Save changes");
+  expect(saveJob).toHaveBeenCalledWith(
+    job.id,
+    expect.objectContaining({ title: "Platform APIs" }),
+  );
+  await click("Close listing");
+  expect(closeJob).not.toHaveBeenCalled();
+  await click("Confirm close");
+  expect(closeJob).toHaveBeenCalledWith(job.id);
+  expect(container.textContent).toContain("Job closed.");
+  expect(button("Save changes")).toBeUndefined();
+});
+
+it("serializes recruiter filters and page context without forwarding workspace-only parameters", () => {
+  const parsed = getWorkspaceQuery({
+    tab: "discovery",
+    job: job.id,
+    candidate: "br_123",
+    page: "3",
+    search: "  Docker ",
+    minScore: "0",
+    blindReview: "false",
+    skills: "Docker, React",
+    sort: "trust",
+    other: "unrelated",
+  });
+  expect(parsed.discovery.data).toMatchObject({
+    jobId: job.id,
+    page: 3,
+    search: "Docker",
+    minScore: 0,
+    blindReview: false,
+    skills: ["Docker", "React"],
+    sort: "trust",
+  });
+  const api = searchString(
+    discoveryParams(parsed.filters, parsed.job, parsed.page),
+  );
+  expect(Object.fromEntries(new URLSearchParams(api))).toEqual({
+    jobId: job.id,
+    page: "3",
+    limit: "15",
+    search: "Docker",
+    minScore: "0",
+    blindReview: "false",
+    skills: "Docker, React",
+    sort: "trust",
+  });
+  expect(getWorkspaceQuery({ minScore: "-10" }).discovery.success).toBe(false);
+});
+
+it("requests a job-scoped comparison and renders missing, unavailable and observed zero only after success", async () => {
+  vi.mocked(compare)
+    .mockResolvedValueOnce({
+      status: 409,
+      error: "Candidate assessments use incompatible scoring rules",
+    })
+    .mockResolvedValueOnce({ data: comparison });
+  await act(() =>
+    root.render(
+      <DiscoveryView
+        job={job}
+        blind
+        filters={{}}
+        items={candidates}
+        meta={meta}
+      />,
+    ),
+  );
+  expect(button("Compare selected")?.disabled).toBe(true);
+  const choices = [
+    ...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+  ];
+  await act(() => choices[0].click());
+  await act(() => choices[1].click());
+  await click("Compare selected");
+  expect(compare).toHaveBeenCalledWith({
+    jobId: job.id,
+    candidateIds: [
+      candidates[0].candidateProfileId,
+      candidates[1].candidateProfileId,
+    ],
+    blindReview: true,
+  });
+  expect(container.querySelector("[role=alert]")?.textContent).toContain(
+    "incompatible scoring rules",
+  );
+  expect(
+    container.querySelector('[aria-label="Side-by-side candidate comparison"]'),
+  ).toBeNull();
+  await click("Compare selected");
+  const table = container.querySelector(
+    '[aria-label="Side-by-side candidate comparison"]',
+  );
+  for (const label of ["Missing", "Unavailable", "Observed zero", "Formula 2"])
+    expect(table?.textContent).toContain(label);
+  expect(container.textContent).toContain("Rules-based evidence highlights");
+});
+
+it("hides identity and contact details in blind dossiers and clears the view after revocation", async () => {
+  vi.mocked(shortlist).mockResolvedValue({
+    status: 404,
+    error: "Candidate not found",
+  });
+  const data = {
+    ...candidates[0],
+    canViewContact: true,
+    name: "Hidden Person",
+    email: "hidden@example.test",
+  };
+  await act(() =>
+    root.render(
+      <Dossier
+        candidate={data}
+        job={job}
+        returnUrl="/recruiter/dashboard?tab=discovery"
+      />,
+    ),
+  );
+  expect(container.textContent).not.toContain("Hidden Person");
+  expect(container.querySelector("a[href^='mailto:']")).toBeNull();
+  await click("Shortlist candidate");
+  expect(shortlist).toHaveBeenCalledWith(job.id, {
+    candidateProfileId: data.candidateProfileId,
+    blindReview: true,
+  });
+  expect(container.textContent).toContain("Candidate not found");
+  expect(container.textContent).not.toContain("Component scores");
+});
+
+it("uses the displayed stage on a decision and exposes authorized feedback and audit history", async () => {
+  vi.mocked(decide).mockResolvedValue({
+    data: {
+      ...pipelineEntry,
+      stage: "interview",
+      canEditInterviewFeedback: true,
+      availableStages: ["offer", "rejected"],
+      history: [
+        ...pipelineEntry.history,
+        {
+          from: "screening",
+          to: "interview",
+          at: pipelineEntry.updatedAt,
+          decision: "interview",
+        },
+      ],
+    },
+  });
+  await act(() =>
+    root.render(
+      <EntryEditor
+        job={job}
+        initial={pipelineEntry}
+        returnUrl="/recruiter/dashboard?tab=pipeline"
+      />,
+    ),
+  );
+  expect(container.querySelector("[name=interviewFeedback]")).toBeNull();
+  await click("Record interview decision");
+  expect(decide).toHaveBeenCalledWith(pipelineEntry.candidateProfileId, {
+    jobId: job.id,
+    decision: "interview",
+    blindReview: false,
+    expectedStage: "screening",
+  });
+  expect(container.textContent).toContain("Interview decision");
+  expect(container.querySelector("[name=interviewFeedback]")).toBeTruthy();
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("keeps blind pipeline changes free of private text and reports a stale stage", async () => {
+  const entry = {
+    ...pipelineEntry,
+    blindReview: true,
+    availableStages: ["rejected" as const],
+  };
+  vi.mocked(updateEntry).mockResolvedValue({
+    status: 409,
+    error: "Pipeline stage changed",
+  });
+  await act(() =>
+    root.render(
+      <EntryEditor
+        job={job}
+        initial={entry}
+        returnUrl="/recruiter/dashboard?tab=pipeline"
+      />,
+    ),
+  );
+  expect(container.querySelector("[name=notes]")).toBeNull();
+  expect(container.querySelector("a[href*='resume']")).toBeNull();
+  expect(container.textContent).not.toContain(pipelineEntry.notes);
+  expect(button("Record interview decision")).toBeUndefined();
+  await click("Save private review");
+  expect(updateEntry).toHaveBeenCalledWith(job.id, entry.candidateProfileId, {
+    recruiterRating: 4,
+    expectedStage: "screening",
+    blindReview: true,
+  });
+  expect(container.querySelector("[role=alert]")?.textContent).toContain(
+    "Pipeline stage changed",
+  );
+});
+
+it("shows calibration minimums and leaves suppressed metrics absent", async () => {
+  await act(() =>
+    root.render(
+      <CalibrationView
+        data={{
+          minimumSampleSize: 5,
+          status: "insufficient_sample",
+          cohorts: [],
+        }}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain("at least 5 distinct");
+  expect(container.textContent).toContain(
+    "No cohorts meet the reporting threshold",
+  );
+  expect(container.querySelector("table")).toBeNull();
+});

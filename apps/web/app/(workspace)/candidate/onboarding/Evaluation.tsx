@@ -8,7 +8,7 @@ import {
 } from "@devrank/contracts";
 import { Alert, Badge, Button } from "../../../../components/ui";
 import { readEvaluation, startEvaluation } from "./actions";
-import type { Operation } from "./operation";
+import type { Operation } from "../../../../lib/use-operation";
 
 const statusLabels = {
   pending: "Queued",

@@ -84,9 +84,15 @@ export const UpdateRecruiterPipelineSchema = UpdatePipelineEntrySchema.omit({
     ),
   );
 
+export const RecruiterDecisionKindSchema = z.enum([
+  "interview",
+  "accept",
+  "reject",
+]);
+
 export const RecruiterDecisionSchema = z.strictObject({
   jobId: IdSchema,
-  decision: z.enum(["interview", "accept", "reject"]),
+  decision: RecruiterDecisionKindSchema,
   notes: UpdatePipelineEntrySchema.shape.notes,
   recruiterRating: UpdatePipelineEntrySchema.shape.recruiterRating,
   interviewFeedback: privateFeedback,
@@ -98,11 +104,14 @@ export const RecruiterPipelineEntrySchema = PipelineEntrySchema.extend({
   name: z.string().nullable(),
   blindReview: z.boolean(),
   interviewFeedback: z.string().nullable(),
+  availableStages: z.array(PipelineStageSchema),
+  canEditInterviewFeedback: z.boolean(),
   history: z.array(
     z.object({
       from: PipelineStageSchema.nullable(),
       to: PipelineStageSchema,
       at: IsoDateTimeSchema,
+      decision: RecruiterDecisionKindSchema.nullable().optional(),
     }),
   ),
 });

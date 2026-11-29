@@ -47,7 +47,7 @@ import {
   steps,
   validateResume,
 } from "./forms";
-import { useOperation } from "./operation";
+import { useOperation } from "../../../../lib/use-operation";
 import { inputClass, ManualStatsDialog, PlatformSteps } from "./PlatformSteps";
 
 export function Wizard({

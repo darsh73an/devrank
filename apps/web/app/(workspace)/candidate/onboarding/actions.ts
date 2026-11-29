@@ -9,7 +9,7 @@ import {
   type UpdateCandidateProfile,
 } from "@devrank/contracts";
 import { apiFetch, ApiClientError, requestApi } from "../../../../lib/api";
-import { runCandidateAction as run } from "../../../../lib/candidate-action";
+import { runAuthenticatedAction as run } from "../../../../lib/authenticated-action";
 import {
   accountResponse,
   accountsResponse,

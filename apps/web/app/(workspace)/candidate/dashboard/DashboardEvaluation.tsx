@@ -8,7 +8,7 @@ import type {
 } from "@devrank/contracts";
 import { Alert, Card, CardContent } from "../../../../components/ui";
 import { Evaluation } from "../onboarding/Evaluation";
-import { useOperation } from "../onboarding/operation";
+import { useOperation } from "../../../../lib/use-operation";
 import { ManualStatsDialog } from "../onboarding/PlatformSteps";
 import { linkStyle, reportDate } from "./score-format";
 

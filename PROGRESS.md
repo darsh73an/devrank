@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 28
+**Current Day:** Day 29
 
 **Overall Status:** In Progress
 
@@ -36,7 +36,7 @@
 | 26 | Next.js App Foundation, Clerk Auth & Role Layouts | IMPLEMENTATION COMPLETE · LIVE VERIFICATION PENDING |
 | 27 | Candidate Onboarding, Verification, Resume Upload & Consent UI | IN PROGRESS |
 | 28 | Candidate Collection Progress, Scorecard & Report UI | IN PROGRESS |
-| 29 | Recruiter Job Postings, Discovery, Comparison & Pipeline UI | NOT STARTED | 
+| 29 | Recruiter Job Postings, Discovery, Comparison & Pipeline UI | IN PROGRESS |
 | 30 | End-to-End Integration, Security & Final Release Audit | NOT STARTED | 
 
 ### Agreed Roadmap Upgrades (Days 6–27)
@@ -59,6 +59,14 @@ Day 30 will record the reproducible commands and setup steps, the actual call an
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
+
+## Day 29 — Recruiter Job Postings, Discovery, Comparison & Pipeline UI
+
+- **Status:** Implementation complete. Signed-in browser verification with a configured Clerk recruiter remains pending.
+- **Built:** Added owned job management, scoped discovery and dossiers, same-role comparisons with stored evidence coverage and advisory highlights, shortlisting, pipeline stages and decisions, private review, audit history, and eligible calibration cohorts. CSV and resume downloads forward the current session and job context to the existing authorization checks. The API returns allowed pipeline actions and explicit score coverage for dossiers.
+- **Checks:** The Day 28 baseline passed all 486 tests. Day 29 passed typecheck, lint, formatting, production build, and all 498 tests. Coverage includes recruiter ownership, current consent, blind review, incompatible comparisons, stage changes, and scoped downloads.
+- **Browser verification:** Firefox confirmed production sign-in redirects for the recruiter dashboard, discovery, CSV, and resume routes. A separate dashboard fixture verified keyboard filters and comparison, job changes, shortlisting, hiring and feedback, blind review, and the calibration empty state. All four fixture views passed at 390, 820, and 1280 px in both themes.
+- **Pending:** Verify the full signed-in recruiter workflow against a configured Clerk instance using an invited recruiter and consented candidates. Include private resume access, consent withdrawal, CSV export, and recorded decisions. Day 26 through Day 28 live verification requirements remain pending.
 
 ## Day 28 — Candidate Collection Progress, Scorecard & Report UI
 

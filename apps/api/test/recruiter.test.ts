@@ -355,7 +355,13 @@ describe("recruiter API", () => {
       .query({ jobId: id, blindReview: false })
       .expect(200);
     expect(detail.body.data.components).toEqual([
-      { key: "apiProjects", rawScore: 80, isRequired: true },
+      {
+        key: "apiProjects",
+        rawScore: 80,
+        isRequired: true,
+        status: "observed",
+        isLowerBound: false,
+      },
     ]);
     for (const value of [
       owner.id,
@@ -923,7 +929,7 @@ describe("Day 25 recruiter review", () => {
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 201]);
     const created = attempts[0].body.data;
     expect(created.history).toEqual([
-      { from: null, to: "shortlisted", at: created.updatedAt },
+      { from: null, to: "shortlisted", at: created.updatedAt, decision: null },
     ]);
     await decision(job, a.id, "interview").expect(409);
     await update(job, a.id, "screening", {
@@ -998,6 +1004,105 @@ describe("Day 25 recruiter review", () => {
         where: { id: original.id },
       }),
     ).toEqual(original);
+  });
+
+  it("projects only the current permitted pipeline actions for an owned, consented entry", async () => {
+    const user = await reviewCandidate("day29-capabilities");
+    const job = await openJob();
+    const listing = (query: Record<string, boolean> = {}, actor = "one") =>
+      request(app).get(pipelinePath(job)).set(headers(actor)).query(query);
+    await shortlist(job, user.id).expect(201);
+    await update(job, user.id, "screening").expect(200);
+    expect((await listing().expect(200)).body.data[0]).toMatchObject({
+      availableStages: ["interview", "rejected"],
+      canEditInterviewFeedback: false,
+    });
+    expect(
+      (await listing({ blindReview: true }).expect(200)).body.data[0],
+    ).toMatchObject({
+      availableStages: ["rejected"],
+      canEditInterviewFeedback: false,
+      blindReview: true,
+      name: null,
+    });
+    await listing({}, "two").expect(404);
+    await consent("day29-capabilities", "recruiter_outreach", false).expect(
+      200,
+    );
+    expect((await listing().expect(200)).body.data[0].availableStages).toEqual([
+      "rejected",
+    ]);
+    await decision(job, user.id, "interview", {
+      expectedStage: "screening",
+    }).expect(403);
+    await consent("day29-capabilities", "recruiter_outreach", true).expect(200);
+    const interviewed = await decision(job, user.id, "interview", {
+      expectedStage: "screening",
+    }).expect(200);
+    expect(interviewed.body.data).toMatchObject({
+      canEditInterviewFeedback: true,
+      history: expect.arrayContaining([
+        expect.objectContaining({ to: "interview", decision: "interview" }),
+      ]),
+    });
+    await request(app).post(`${jobs}/${job}/close`).set(headers()).expect(200);
+    expect((await listing().expect(200)).body.data[0]).toMatchObject({
+      availableStages: [],
+      canEditInterviewFeedback: false,
+    });
+    await consent("day29-capabilities", "recruiter_discovery", false).expect(
+      200,
+    );
+    expect((await listing().expect(200)).body.data).toEqual([]);
+  });
+
+  it("projects dossier coverage and trust without exposing a blind candidate's identity", async () => {
+    const a = await reviewCandidate("day29-dossier-missing");
+    const b = await reviewCandidate("day29-dossier-zero");
+    const c = await reviewCandidate("day29-dossier-unavailable");
+    await reviewScore(a.id, 0, { status: "missing", insufficient: true });
+    await reviewScore(b.id, 0);
+    await reviewScore(c.id, 0, { status: "unavailable", insufficient: true });
+    const job = await openJob({ blindReview: true });
+    const { body } = await getCandidates({ jobId: job, limit: 100 }).expect(
+      200,
+    );
+    const recruiter = await recruiterRecord("one");
+    const ref = (id: string) =>
+      "br_" +
+      createHash("sha256")
+        .update(`${job}:${id}:${recruiter.blindReviewKey}`)
+        .digest("hex");
+    const detail = (id: string) =>
+      request(app)
+        .get(`${candidates}/${ref(id)}`)
+        .set(headers())
+        .query({ jobId: job, blindReview: false });
+    expect(
+      body.data.some(
+        (item: { candidateProfileId: string }) =>
+          item.candidateProfileId === ref(a.id),
+      ),
+    ).toBe(true);
+    for (const [candidateId, status, rawScore] of [
+      [a.id, "missing", null],
+      [b.id, "observed", 0],
+      [c.id, "unavailable", null],
+    ] as const) {
+      const dossier = await detail(candidateId).expect(200);
+      expect(dossier.body.data).toMatchObject({
+        name: null,
+        email: null,
+        blindReview: true,
+        components: [{ status, rawScore }],
+      });
+      if (rawScore === null)
+        expect(dossier.body.data.dataTrustScore).toBeNull();
+    }
+    await consent("day29-dossier-missing", "recruiter_discovery", false).expect(
+      200,
+    );
+    await detail(a.id).expect(404);
   });
 
   it("isolates recruiter jobs and CSV, protects resume access and rejects changes to closed jobs", async () => {
