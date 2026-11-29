@@ -36,6 +36,7 @@ export function Evaluation({
   accounts,
   onManual,
   onConsent,
+  showEvents = false,
 }: {
   evaluation: CollectionStatusResponse;
   onEvaluation: (evaluation: CollectionStatusResponse) => void;
@@ -44,6 +45,7 @@ export function Evaluation({
   accounts: PlatformAccount[];
   onManual: (account: PlatformAccount) => void;
   onConsent: () => void;
+  showEvents?: boolean;
 }) {
   const {
     collectionStatus: status,
@@ -52,6 +54,7 @@ export function Evaluation({
   } = evaluation;
   const active = !!latestRun && status !== "done" && status !== "failed";
   const [pollError, setPollError] = useState("");
+  const [expired, setExpired] = useState(false);
   const [retryAt, setRetryAt] = useState<string>();
 
   async function refresh() {
@@ -60,8 +63,10 @@ export function Evaluation({
       if ("data" in result) {
         onEvaluation(result.data);
         setPollError("");
+        setExpired(false);
       } else {
         setPollError(result.error);
+        setExpired(result.status === 401);
       }
     } catch {
       setPollError("Status is temporarily unavailable. Try refreshing.");
@@ -69,7 +74,7 @@ export function Evaluation({
   }
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || expired) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
@@ -81,6 +86,10 @@ export function Evaluation({
           setPollError("");
         } else {
           setPollError(result.error);
+          if (result.status === 401) {
+            setExpired(true);
+            return;
+          }
         }
       } catch {
         if (cancelled) return;
@@ -93,7 +102,7 @@ export function Evaluation({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [active, onEvaluation]);
+  }, [active, expired, onEvaluation]);
 
   useEffect(() => {
     if (!retryAt) return;
@@ -118,7 +127,10 @@ export function Evaluation({
       setPollError("");
       return "Evaluation submitted.";
     });
-    if (result && "error" in result) setRetryAt(result.retryAt);
+    if (result && "error" in result) {
+      setRetryAt(result.retryAt);
+      if (result.status === 401) setExpired(true);
+    }
     if (!result || "error" in result) await refresh();
   }
 
@@ -179,6 +191,31 @@ export function Evaluation({
           )}
         </div>
       )}
+      {showEvents && evaluation.logs.length > 0 && (
+        <details className="rounded-md border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+          <summary className="cursor-pointer font-medium">
+            Collection activity
+          </summary>
+          <ol className="mt-2 space-y-1">
+            {evaluation.logs.slice(-12).map((entry, index) => (
+              <li
+                key={`${entry.timestamp}-${index}`}
+                className="text-slate-600 dark:text-slate-400"
+              >
+                <time
+                  dateTime={entry.timestamp}
+                  className="mr-2 text-xs tabular-nums"
+                >
+                  {entry.timestamp.slice(11, 16)} UTC
+                </time>
+                {entry.message}
+                {entry.platform &&
+                  ` ${PLATFORM_METADATA[entry.platform].displayName}`}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       {evaluation.manualFallbackPlatforms.length > 0 && (
         <Alert variant="warning" title="Some platform data was unavailable">
           <p>
@@ -210,7 +247,16 @@ export function Evaluation({
           </ul>
         </Alert>
       )}
-      {pollError && <Alert variant="error">{pollError}</Alert>}
+      {pollError && (
+        <Alert variant="error">
+          {pollError}
+          {expired && (
+            <a href="/sign-in" className="ml-2 font-medium underline">
+              Sign in
+            </a>
+          )}
+        </Alert>
+      )}
       {retryAt && (
         <p className="text-sm" role="status">
           Try again after{" "}
@@ -222,7 +268,7 @@ export function Evaluation({
           <Button
             type="button"
             loading={operation.busy}
-            disabled={!consent || Boolean(retryAt)}
+            disabled={!consent || expired || Boolean(retryAt)}
             onClick={() => void submit()}
           >
             {status === "failed"

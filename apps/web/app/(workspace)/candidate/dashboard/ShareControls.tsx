@@ -1,0 +1,218 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+} from "../../../../components/ui";
+import { saveConsents } from "../onboarding/actions";
+import { useOperation } from "../onboarding/operation";
+import { createScorecardLink, deleteScorecardLink } from "./actions";
+import type { ShareStatus } from "./data";
+import { linkStyle, muted, reportDate } from "./score-format";
+
+export function ShareControls({
+  scoreId,
+  allowed,
+  initialStatus,
+}: {
+  scoreId?: string;
+  allowed: boolean;
+  initialStatus: ShareStatus;
+}) {
+  const [permission, setPermission] = useState(allowed);
+  const [activeLink, setActiveLink] = useState(initialStatus.activeLink);
+  const [url, setUrl] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
+  const [expiredSession, setExpiredSession] = useState(false);
+  const operation = useOperation();
+
+  useEffect(() => {
+    if (!activeLink) return;
+    const timer = setTimeout(
+      () => {
+        setActiveLink(null);
+        setUrl("");
+        setCopyMessage("");
+      },
+      Math.max(0, Date.parse(activeLink.expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [activeLink]);
+
+  async function changePermission() {
+    const result = await operation.execute(
+      () =>
+        saveConsents({
+          consents: [{ purpose: "scorecard_sharing", granted: !permission }],
+        }),
+      (state) => {
+        const granted = state.permissions.scorecard_sharing;
+        setPermission(granted);
+        if (!granted) clearLink();
+        return granted
+          ? "Scorecard sharing enabled."
+          : "Scorecard sharing disabled. Any active link was revoked.";
+      },
+    );
+    setExpiredSession(
+      Boolean(result && "error" in result && result.status === 401),
+    );
+  }
+
+  function clearLink() {
+    setActiveLink(null);
+    setUrl("");
+    setCopyMessage("");
+  }
+
+  return (
+    <Card as="section">
+      <CardContent className="space-y-3 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Public scorecard</h2>
+          <Badge variant={activeLink ? "success" : "default"}>
+            {activeLink ? "Link active" : "No active link"}
+          </Badge>
+        </div>
+        <p className={`text-sm ${muted}`}>
+          Anyone with the link can view the chosen snapshot’s score, readiness
+          and data trust. The link expires and can be revoked.
+        </p>
+        {activeLink && (
+          <p className={`text-xs ${muted}`}>
+            {activeLink.scoreId === scoreId
+              ? "Sharing this snapshot."
+              : "Sharing another snapshot."}{" "}
+            Expires{" "}
+            <time dateTime={activeLink.expiresAt}>
+              {reportDate(activeLink.expiresAt)}
+            </time>
+            .
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            type="button"
+            disabled={operation.busy || expiredSession}
+            variant="ghost"
+            onClick={() => void changePermission()}
+          >
+            {permission ? "Disable public sharing" : "Enable public sharing"}
+          </Button>
+          {permission && scoreId && (
+            <Button
+              size="sm"
+              type="button"
+              disabled={operation.busy || expiredSession}
+              onClick={async () => {
+                const result = await operation.execute(
+                  () => createScorecardLink({ scoreId }),
+                  (link) => {
+                    setActiveLink({ scoreId, expiresAt: link.expiresAt });
+                    setUrl(
+                      new URL(
+                        `/scorecards/${link.token}`,
+                        window.location.origin,
+                      ).href,
+                    );
+                    setCopyMessage("");
+                    return "Public link created. Copy it to share this snapshot.";
+                  },
+                );
+                setExpiredSession(
+                  Boolean(result && "error" in result && result.status === 401),
+                );
+              }}
+            >
+              {activeLink ? "Replace active link" : "Create link"}
+            </Button>
+          )}
+          {activeLink && (
+            <Button
+              size="sm"
+              type="button"
+              variant="secondary"
+              disabled={operation.busy || expiredSession}
+              onClick={async () => {
+                const result = await operation.execute(
+                  deleteScorecardLink,
+                  () => {
+                    clearLink();
+                    return "Public link revoked.";
+                  },
+                );
+                setExpiredSession(
+                  Boolean(result && "error" in result && result.status === 401),
+                );
+              }}
+            >
+              Revoke link
+            </Button>
+          )}
+        </div>
+        {operation.message?.error ? (
+          <Alert variant="error">
+            {operation.message.text}{" "}
+            {expiredSession && (
+              <a className={linkStyle} href="/sign-in">
+                Sign in
+              </a>
+            )}
+          </Alert>
+        ) : (
+          operation.message && (
+            <p role="status" className={`text-sm ${muted}`}>
+              {operation.message.text}
+            </p>
+          )
+        )}
+        {url && (
+          <div className="space-y-2">
+            <label className="grid gap-1 text-xs font-medium">
+              Share URL
+              <input
+                readOnly
+                value={url}
+                onFocus={(event) => event.currentTarget.select()}
+                className="min-w-0 rounded-md border border-slate-300 bg-transparent px-2 py-1.5 text-sm dark:border-slate-600"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    setCopyMessage("Link copied.");
+                  } catch {
+                    setCopyMessage("Select the URL above to copy it.");
+                  }
+                }}
+              >
+                Copy link
+              </Button>
+              <a
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className={`text-sm ${linkStyle}`}
+              >
+                Open scorecard
+              </a>
+            </div>
+            <p role="status" className={`text-xs ${muted}`}>
+              {copyMessage}
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

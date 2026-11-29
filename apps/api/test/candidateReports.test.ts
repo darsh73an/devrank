@@ -4,6 +4,7 @@ import {
   CandidateReportSchema,
   PublicScorecardSchema,
   ScorecardShareSchema,
+  ScorecardShareStatusSchema,
 } from "@devrank/contracts";
 import express from "express";
 import { PDFDocument } from "pdf-lib";
@@ -563,6 +564,74 @@ describe("public scorecards", () => {
     await browse().get(next.path).expect(200);
     await browse().delete(sharePath).set(headers("share")).expect(204);
     await browse().get(next.path).expect(404);
+  });
+
+  it("reports active link metadata only to the owner and clears it after consent withdrawal", async () => {
+    const label = "expiry";
+    const owner = await candidate(label);
+    const score = await makeScore(
+      owner.id,
+      (await makeRun(owner.id)).id,
+      77,
+      new Date("2026-11-20"),
+    );
+    const status = (user: string) => browse().get(sharePath).set(headers(user));
+    await browse().get(sharePath).expect(401);
+    await status("reviewer").expect(403);
+    await consent(label, "scorecard_sharing").expect(200);
+    const link = ScorecardShareSchema.parse(
+      (await share(label, { scoreId: score.id }).expect(201)).body.data,
+    );
+    const own = await status(label).expect(200);
+    expect(own.headers["cache-control"]).toBe("no-store");
+    expect(ScorecardShareStatusSchema.parse(own.body.data)).toEqual({
+      activeLink: { scoreId: score.id, expiresAt: link.expiresAt },
+    });
+    expect(own.body.data).toEqual({
+      activeLink: { scoreId: score.id, expiresAt: link.expiresAt },
+    });
+    expect(own.text).not.toContain(link.token);
+    expect((await status("other").expect(200)).body.data).toEqual({
+      activeLink: null,
+    });
+    await consent(label, "scorecard_sharing", false).expect(200);
+    expect((await status(label).expect(200)).body.data).toEqual({
+      activeLink: null,
+    });
+    await browse().get(link.path).expect(404);
+  });
+
+  it("preserves unavailable trust and observed zero across private reports and public scorecards", async () => {
+    const label = "expiry";
+    const owner = await candidate(label);
+    const score = await makeScore(
+      owner.id,
+      (await makeRun(owner.id)).id,
+      0,
+      new Date("2026-11-22"),
+      {
+        feedbackEvidence: {
+          dataTrust: { verifiedOwnershipPlatforms: [], score: null },
+        },
+      },
+    );
+    const result = await browse()
+      .get("/api/v1/report")
+      .query({ scoreId: score.id })
+      .set(headers(label))
+      .expect(200);
+    expect(result.body.data.latestScore).toMatchObject({
+      overallScore: 0,
+      dataTrustScore: null,
+    });
+    await consent(label, "scorecard_sharing").expect(200);
+    const link = ScorecardShareSchema.parse(
+      (await share(label, { scoreId: score.id }).expect(201)).body.data,
+    );
+    expect((await browse().get(link.path).expect(200)).body.data).toMatchObject(
+      { overallScore: 0, dataTrustScore: null },
+    );
+    await browse().delete(sharePath).set(headers(label)).expect(204);
   });
 
   it("returns the same not-found response for expired, malformed, guessed and withdrawn links", async () => {

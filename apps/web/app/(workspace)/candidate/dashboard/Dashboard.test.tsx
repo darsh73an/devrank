@@ -1,0 +1,257 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type {
+  CollectionStatusResponse,
+  PlatformAccount,
+} from "@devrank/contracts";
+import { readEvaluation, saveConsents } from "../onboarding/actions";
+import { DashboardEvaluation } from "./DashboardEvaluation";
+import { createScorecardLink, deleteScorecardLink } from "./actions";
+import { ReportView } from "./ReportView";
+import { ShareControls } from "./ShareControls";
+import { githubFile } from "./score-format";
+import { assessmentFixture, evaluationFixture } from "./report.fixture";
+
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
+}));
+vi.mock("../onboarding/actions", () => ({
+  readEvaluation: vi.fn(),
+  saveConsents: vi.fn(),
+  startEvaluation: vi.fn(),
+  updateManualStats: vi.fn(),
+  issueChallenge: vi.fn(),
+  linkAccount: vi.fn(),
+  unlinkAccount: vi.fn(),
+  verifyAccount: vi.fn(),
+  verifyCrossLinks: vi.fn(),
+}));
+vi.mock("./actions", () => ({
+  createScorecardLink: vi.fn(),
+  deleteScorecardLink: vi.fn(),
+}));
+
+let container: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function click(label: string) {
+  const match = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent?.trim() === label,
+  );
+  if (!match) throw new Error(`Missing ${label}`);
+  await act(async () => {
+    match.click();
+  });
+}
+
+it("renders the stored result, measured zero and distinct coverage states with pinned citations", async () => {
+  await act(() => root.render(<ReportView report={assessmentFixture} />));
+  expect(container.textContent).toContain("67.5");
+  expect(container.textContent).toContain("Observed zero");
+  expect(container.textContent).toContain("Lower bound");
+  expect(container.textContent).toContain("Missing");
+  expect(container.textContent).toContain("Unavailable");
+  expect(container.textContent).toContain("AI-generated");
+  expect(container.textContent).toContain("Rules-based advisory");
+  expect(container.textContent).toContain("Developer Score +7.5 points");
+  expect(container.textContent).not.toContain("Data Trust 0 pp");
+  const meters = container.querySelectorAll("meter");
+  const zero = [...meters].find(
+    (meter) => meter.getAttribute("aria-label") === "Testing and Docker",
+  );
+  expect(zero?.value).toBe(0);
+  expect(
+    container.querySelector('meter[aria-label="Database Evidence"]'),
+  ).toBeNull();
+  expect(
+    container.querySelector(
+      'a[href="/candidate/dashboard?role=backend&scoreId=prior"]',
+    ),
+  ).toBeTruthy();
+  const href = `https://github.com/example/service/blob/${"a".repeat(40)}/src/routes%20users.ts`;
+  expect(
+    [...container.querySelectorAll("a")].filter((link) => link.href === href),
+  ).toHaveLength(2);
+  expect(
+    githubFile("example/service", "a".repeat(40), "../private"),
+  ).toBeUndefined();
+});
+
+it("keeps unavailable score and trust out of numerical meters and labels absent feedback", async () => {
+  const score = assessmentFixture.latestScore!;
+  await act(() =>
+    root.render(
+      <ReportView
+        report={{
+          ...assessmentFixture,
+          latestScore: {
+            ...score,
+            overallScore: null,
+            dataTrustScore: null,
+            readiness: "Insufficient Data",
+            isInsufficientData: true,
+          },
+          feedbackReport: null,
+        }}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain("Insufficient Data");
+  expect(container.textContent).toContain("No trust ratio is available");
+  expect(container.textContent).toContain("Advisory feedback is unavailable");
+  expect(
+    container.querySelector('meter[aria-label="Developer Score"]'),
+  ).toBeNull();
+  expect(
+    container.querySelector('meter[aria-label="Data Trust Score"]'),
+  ).toBeNull();
+});
+
+it("pins the chosen snapshot, keeps the bearer URL in the current view, and revokes the link", async () => {
+  const token = "a".repeat(43);
+  vi.mocked(createScorecardLink).mockResolvedValue({
+    data: {
+      token,
+      path: `/api/v1/public/scorecards/${token}`,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    },
+  });
+  vi.mocked(deleteScorecardLink).mockResolvedValue({ data: true });
+  await act(() =>
+    root.render(
+      <ShareControls
+        scoreId="prior"
+        allowed
+        initialStatus={{ activeLink: null }}
+      />,
+    ),
+  );
+  await click("Create link");
+  expect(createScorecardLink).toHaveBeenCalledWith({ scoreId: "prior" });
+  expect(container.querySelector("input")?.value).toBe(
+    `${window.location.origin}/scorecards/${token}`,
+  );
+  expect(container.textContent).toContain("Sharing this snapshot");
+  await click("Revoke link");
+  expect(deleteScorecardLink).toHaveBeenCalledOnce();
+  expect(container.querySelector("input")).toBeNull();
+  expect(container.textContent).toContain("No active link");
+});
+
+it("starts with independent sharing consent and grants permission without publishing", async () => {
+  vi.mocked(saveConsents).mockResolvedValue({
+    data: {
+      candidateProfileId: "candidate",
+      policyVersion: "1.0.0",
+      records: [],
+      permissions: {
+        scorecard_sharing: true,
+        recruiter_discovery: false,
+        recruiter_outreach: false,
+        resume_sharing: false,
+        data_collection: false,
+        contact_sharing: false,
+      },
+    },
+  });
+  await act(() =>
+    root.render(
+      <ShareControls
+        scoreId="prior"
+        allowed={false}
+        initialStatus={{ activeLink: null }}
+      />,
+    ),
+  );
+  expect(container.textContent).not.toContain("Create link");
+  await click("Enable public sharing");
+  expect(saveConsents).toHaveBeenCalledWith({
+    consents: [{ purpose: "scorecard_sharing", granted: true }],
+  });
+  expect(container.textContent).toContain("Create link");
+  expect(createScorecardLink).not.toHaveBeenCalled();
+});
+
+it("polls the active run, refreshes the stored report on completion and prompts for manual fallback", async () => {
+  vi.useFakeTimers();
+  const date = evaluationFixture.latestRun.createdAt;
+  const state: CollectionStatusResponse = {
+    ...evaluationFixture,
+    logs: [...evaluationFixture.logs],
+    manualFallbackPlatforms: [],
+  };
+  const account: PlatformAccount = {
+    id: "platform",
+    candidateProfileId: "candidate",
+    platform: "leetcode",
+    collectionMethod: "auto_fetched",
+    handle: "candidate",
+    profileUrl: null,
+    isVerified: false,
+    verificationToken: null,
+    verificationExpiresAt: null,
+    verifiedAt: null,
+    manualStats: null,
+    lastSyncedAt: null,
+    createdAt: date,
+    updatedAt: date,
+  };
+  vi.mocked(readEvaluation).mockResolvedValue({
+    data: {
+      ...state,
+      collectionStatus: "done",
+      progressPercentage: 100,
+      manualFallbackPlatforms: ["leetcode"],
+      latestRun: { ...evaluationFixture.latestRun, status: "done" },
+    },
+  });
+  await act(() =>
+    root.render(
+      <DashboardEvaluation initial={state} accounts={[account]} consent />,
+    ),
+  );
+  expect(container.querySelector("progress")?.value).toBe(30);
+  expect(container.textContent).toContain("Collection activity");
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(container.querySelector("progress")?.value).toBe(100);
+  expect(container.textContent).toContain("Add LeetCode stats");
+  expect(container.textContent).toContain("Start a new evaluation");
+});
+
+it("stops polling after an expired session and offers sign-in", async () => {
+  vi.useFakeTimers();
+  const state: CollectionStatusResponse = {
+    ...evaluationFixture,
+    logs: [...evaluationFixture.logs],
+    manualFallbackPlatforms: [],
+  };
+  vi.mocked(readEvaluation).mockResolvedValue({
+    status: 401,
+    error: "Your session expired.",
+  });
+  await act(() =>
+    root.render(<DashboardEvaluation initial={state} accounts={[]} consent />),
+  );
+  await act(() => vi.advanceTimersByTimeAsync(12000));
+  expect(readEvaluation).toHaveBeenCalledOnce();
+  expect(container.querySelector('a[href="/sign-in"]')?.textContent).toBe(
+    "Sign in",
+  );
+});

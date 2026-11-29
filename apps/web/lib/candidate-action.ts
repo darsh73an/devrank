@@ -1,0 +1,29 @@
+import { ApiClientError } from "./api";
+import { getSessionToken } from "./session";
+
+export type ActionResult<T> =
+  | { data: T }
+  | {
+      error: string;
+      status: number;
+      retryAt?: string;
+    };
+
+export async function runCandidateAction<T>(
+  operation: (token: string) => Promise<T>,
+): Promise<ActionResult<T>> {
+  const token = await getSessionToken();
+  try {
+    return { data: await operation(token) };
+  } catch (error) {
+    if (!(error instanceof ApiClientError)) throw error;
+    return {
+      error:
+        error.status === 401
+          ? "Your session expired. Sign in again to continue."
+          : error.message,
+      status: error.status,
+      retryAt: error.retryAt,
+    };
+  }
+}

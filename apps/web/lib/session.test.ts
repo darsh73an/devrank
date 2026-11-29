@@ -1,12 +1,18 @@
 import { auth } from "@clerk/nextjs/server";
 import type { AuthMeResponse } from "@devrank/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchMe } from "./api";
+import { ApiClientError, fetchMe } from "./api";
 import { requireRole } from "./session";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
-vi.mock("./auth-config", () => ({ clerkConfigured: true }));
-vi.mock("./api", () => ({ fetchMe: vi.fn() }));
+vi.mock("./auth-config", () => ({
+  clerkConfigured: true,
+  clerkRoutes: { signInUrl: "/sign-in" },
+}));
+vi.mock("./api", async (original) => ({
+  ...(await original<typeof import("./api")>()),
+  fetchMe: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
     throw new Error(path);
@@ -95,6 +101,13 @@ describe("workspace access", () => {
     } as typeof session);
     await expect(requireRole("candidate")).rejects.toThrow("/sign-in");
     expect(fetchMe).not.toHaveBeenCalled();
+  });
+
+  it("returns an expired API session to sign-in", async () => {
+    vi.mocked(fetchMe).mockRejectedValue(
+      new ApiClientError(401, "Expired token"),
+    );
+    await expect(requireRole("candidate")).rejects.toThrow("/sign-in");
   });
 
   it("fails closed if the API cannot verify the account", async () => {

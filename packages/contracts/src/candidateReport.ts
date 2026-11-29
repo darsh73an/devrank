@@ -37,7 +37,7 @@ export const CandidateScoreDifferenceSchema = z.object({
   priorScoreId: IdSchema,
   currentScoreId: IdSchema,
   overallScoreDelta: z.number().min(-100).max(100),
-  dataTrustScoreDelta: z.number().min(-1).max(1),
+  dataTrustScoreDelta: z.number().min(-1).max(1).nullable(),
   components: z.array(
     z.object({
       key: z.string(),
@@ -53,11 +53,11 @@ export const CandidateScoreDifferenceSchema = z.object({
 const assessmentFields = CandidateScoreSchema.pick({
   role: true,
   confidenceLevel: true,
-  dataTrustScore: true,
   scoredAt: true,
   isInsufficientData: true,
 }).extend({
   overallScore: CandidateScoreSchema.shape.overallScore.nullable(),
+  dataTrustScore: CandidateScoreSchema.shape.dataTrustScore.nullable(),
   readiness: CandidateReadinessSchema.nullable(),
 });
 
@@ -78,6 +78,12 @@ export const ScorecardShareSchema = z.object({
   token: ScorecardTokenSchema,
   path: z.string(),
   expiresAt: IsoDateTimeSchema,
+});
+
+export const ScorecardShareStatusSchema = z.object({
+  activeLink: z
+    .object({ scoreId: IdSchema, expiresAt: IsoDateTimeSchema })
+    .nullable(),
 });
 
 export const ResumeStatusSchema = z.object({

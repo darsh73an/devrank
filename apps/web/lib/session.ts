@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import type { AuthMeResponse } from "@devrank/contracts";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { fetchMe } from "./api";
+import { ApiClientError, fetchMe } from "./api";
 import { clerkConfigured, clerkRoutes } from "./auth-config";
 
 export type WorkspaceRole = "candidate" | "recruiter";
@@ -16,7 +16,16 @@ export const getSessionToken = cache(async () => {
   return token;
 });
 
-export const getAccount = cache(async () => fetchMe(await getSessionToken()));
+export const getAccount = cache(async () => {
+  const token = await getSessionToken();
+  try {
+    return await fetchMe(token);
+  } catch (error) {
+    if (error instanceof ApiClientError && error.status === 401)
+      redirect(clerkRoutes.signInUrl);
+    throw error;
+  }
+});
 
 export function workspacePath(account: AuthMeResponse) {
   if (!account.onboardingComplete) {

@@ -1,6 +1,6 @@
 # DevRank — 30-Day Execution Progress
 
-**Current Day:** Day 27
+**Current Day:** Day 28
 
 **Overall Status:** In Progress
 
@@ -35,7 +35,7 @@
 | 25 | Recruiter Comparison, Interview Stages & Outcome Calibration APIs | COMPLETED |
 | 26 | Next.js App Foundation, Clerk Auth & Role Layouts | IMPLEMENTATION COMPLETE · LIVE VERIFICATION PENDING |
 | 27 | Candidate Onboarding, Verification, Resume Upload & Consent UI | IN PROGRESS |
-| 28 | Candidate Collection Progress, Scorecard & Report UI | NOT STARTED | 
+| 28 | Candidate Collection Progress, Scorecard & Report UI | IN PROGRESS |
 | 29 | Recruiter Job Postings, Discovery, Comparison & Pipeline UI | NOT STARTED | 
 | 30 | End-to-End Integration, Security & Final Release Audit | NOT STARTED | 
 
@@ -59,6 +59,13 @@ Day 30 will record the reproducible commands and setup steps, the actual call an
 ## Daily Execution Logs
 
 *(Daily completion reports will be appended below as each day is verified.)*
+
+## Day 28 — Candidate Collection Progress, Scorecard & Report UI
+
+- **Status:** Implementation complete. Signed-in verification with a configured Clerk instance remains pending.
+- **Built:** The candidate dashboard shows role-based Developer and Data Trust Scores, readiness, component coverage, evidence and commit-pinned citations, advisory feedback and code analysis, and stored compatible comparisons. It tracks evaluation activity and prompts for manual fallback while preserving the existing consent, cooldown, and duplicate-submission controls. The dashboard can publish and revoke a public scorecard pinned to the selected snapshot. The authenticated status endpoint returns link metadata without its token.
+- **Verification:** The Day 27 baseline passed all 477 tests. Day 28 passed typecheck, lint, formatting, build, and all 486 tests. Firefox confirmed production sign-in redirects and tested public scorecard rendering and revocation against the API with a seeded local assessment. A separate dashboard fixture exercised the keyboard-accessible evidence drawer, share controls, polling and manual fallback, and both themes at 390, 820, and 1280 px.
+- **Pending:** Verify the authenticated dashboard, a live worker run, and candidate-driven publishing and revocation from the browser with a configured Clerk candidate. Day 26 and Day 27 live verification requirements still apply.
 
 ## Day 27 — Candidate Onboarding, Verification, Resume Upload & Consent UI
 

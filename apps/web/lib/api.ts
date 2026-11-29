@@ -21,13 +21,13 @@ export class ApiClientError extends Error {
 
 export async function apiFetch(
   path: string,
-  token: string,
+  token: string | undefined,
   init?: RequestInit,
 ) {
   const base = process.env.API_URL || "http://localhost:4000";
   try {
     const headers = new Headers(init?.headers);
-    headers.set("Authorization", `Bearer ${token}`);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
     return await fetch(new URL(path, base), {
       ...init,
       headers,
@@ -45,7 +45,7 @@ export async function apiFetch(
 
 export async function requestApi<T>(
   path: string,
-  token: string,
+  token: string | undefined,
   schema: {
     safeParse: (
       body: unknown,
@@ -97,7 +97,7 @@ export function fetchMe(token: string) {
   );
 }
 
-export function selectRole(token: string, input: SelectUserRole) {
+export function selectRole(token: string | undefined, input: SelectUserRole) {
   return requestApi(
     "/api/v1/auth/role",
     token,

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { ActionResult } from "./actions";
+import type { ActionResult } from "../../../../lib/candidate-action";
 
 export function useOperation() {
   const lock = useRef(false);

@@ -84,6 +84,30 @@ export function publishScorecard(
   });
 }
 
+export function getScorecardShareStatus(userId: string) {
+  return withCandidateProfile(userId, async (tx, candidateProfileId) => {
+    const link = await tx.scorecardShare.findFirst({
+      where: { candidateProfileId, expiresAt: { gt: new Date() } },
+      select: { expiresAt: true, candidateScoreId: true },
+    });
+    if (
+      !link ||
+      !(await candidateConsentGranted(
+        tx,
+        candidateProfileId,
+        "scorecard_sharing",
+      ))
+    )
+      return { activeLink: null };
+    return {
+      activeLink: {
+        scoreId: link.candidateScoreId,
+        expiresAt: link.expiresAt.toISOString(),
+      },
+    };
+  });
+}
+
 export function revokeScorecard(userId: string) {
   return withCandidateProfile(userId, async (tx, candidateProfileId) => {
     const result = await tx.scorecardShare.deleteMany({

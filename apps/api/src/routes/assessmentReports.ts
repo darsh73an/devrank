@@ -7,6 +7,7 @@ import {
   CreateScorecardShareSchema,
   PublicScorecardSchema,
   ScorecardShareSchema,
+  ScorecardShareStatusSchema,
 } from "@devrank/contracts";
 import {
   requireAuth,
@@ -19,6 +20,7 @@ import {
 } from "../services/candidateReports";
 import {
   getPublicScorecard,
+  getScorecardShareStatus,
   publishScorecard,
   revokeScorecard,
 } from "../services/scorecardShares";
@@ -28,6 +30,9 @@ const evidenceResponse = ApiSuccessResponseSchema(
   CandidateReportEvidenceSchema,
 );
 const shareResponse = ApiSuccessResponseSchema(ScorecardShareSchema);
+const shareStatusResponse = ApiSuccessResponseSchema(
+  ScorecardShareStatusSchema,
+);
 const scorecardResponse = ApiSuccessResponseSchema(PublicScorecardSchema);
 
 export const privateResponse: RequestHandler = (_req, res, next) => {
@@ -81,6 +86,20 @@ export const candidateEvidence: RequestHandler = async (req, res, next) => {
 };
 
 export const candidateScorecardRouter = Router();
+candidateScorecardRouter.get("/share", async (req, res, next) => {
+  try {
+    const data = await getScorecardShareStatus(req.authUser!.id);
+    res.json(
+      shareStatusResponse.parse({
+        success: true,
+        data,
+        requestId: req.requestId,
+      }),
+    );
+  } catch (error) {
+    next(error);
+  }
+});
 candidateScorecardRouter.post("/share", async (req, res, next) => {
   try {
     const data = await publishScorecard(

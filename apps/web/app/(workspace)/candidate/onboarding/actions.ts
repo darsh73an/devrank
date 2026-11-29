@@ -9,7 +9,7 @@ import {
   type UpdateCandidateProfile,
 } from "@devrank/contracts";
 import { apiFetch, ApiClientError, requestApi } from "../../../../lib/api";
-import { getSessionToken } from "../../../../lib/session";
+import { runCandidateAction as run } from "../../../../lib/candidate-action";
 import {
   accountResponse,
   accountsResponse,
@@ -23,30 +23,6 @@ import {
   uploadResponse,
 } from "./data";
 import { validateResume } from "./forms";
-
-export type ActionResult<T> =
-  | { data: T }
-  | {
-      error: string;
-      status: number;
-      retryAt?: string;
-    };
-
-async function run<T>(
-  operation: (token: string) => Promise<T>,
-): Promise<ActionResult<T>> {
-  const token = await getSessionToken();
-  try {
-    return { data: await operation(token) };
-  } catch (error) {
-    if (!(error instanceof ApiClientError)) throw error;
-    return {
-      error: error.message,
-      status: error.status,
-      retryAt: error.retryAt,
-    };
-  }
-}
 
 function platformPath(platform: Platform) {
   const parsed = PlatformSchema.safeParse(platform);

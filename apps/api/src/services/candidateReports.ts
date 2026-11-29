@@ -92,6 +92,10 @@ export function presentScore(
   const stored = CandidateEvidenceSummarySchema.safeParse(
     score.evidenceSummary,
   ).data;
+  const trust = coverageSchema.shape.dataTrust.safeParse(
+    z.object({ dataTrust: z.unknown() }).safeParse(stored?.feedbackEvidence)
+      .data?.dataTrust,
+  ).data;
   return {
     role: score.role,
     overallScore: score.isInsufficientData ? null : score.overallScore,
@@ -100,7 +104,7 @@ export function presentScore(
       ? ("Insufficient Data" as const)
       : (stored?.readiness ?? null),
     confidenceLevel: score.confidenceLevel,
-    dataTrustScore: score.dataTrustScore,
+    dataTrustScore: trust?.score === null ? null : score.dataTrustScore,
     scoredAt: score.scoredAt.toISOString(),
   };
 }
@@ -351,9 +355,18 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
           scoredAt: { lt: score.scoredAt },
           collectionRunId: { not: score.collectionRunId },
         },
-        select: { id: true },
+        select: scoreSummaryFields,
       });
-      if (prior) difference = rawDifference;
+      if (prior) {
+        difference = {
+          ...rawDifference,
+          dataTrustScoreDelta:
+            presentScore(prior).dataTrustScore === null ||
+            presentScore(score).dataTrustScore === null
+              ? null
+              : rawDifference.dataTrustScoreDelta,
+        };
+      }
     }
     const [feedback, run] = score
       ? await Promise.all([
