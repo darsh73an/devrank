@@ -92,19 +92,39 @@ export async function collectionCooldownUntil(
   tx: Prisma.TransactionClient,
   candidateProfileId: string,
   cooldownMs: number,
-  excludeRunId?: string,
+  options: { excludeRunId?: string; includeUnstarted?: boolean } = {},
 ) {
   if (!cooldownMs) return null;
+  const { excludeRunId, includeUnstarted } = options;
+  const now = Date.now();
+  const cutoff = new Date(now - cooldownMs);
   const prior = await tx.collectionRun.findFirst({
     where: {
       candidateProfileId,
       ...(excludeRunId && { id: { not: excludeRunId } }),
-      startedAt: { not: null },
+      startedAt: { gt: cutoff },
     },
     orderBy: { startedAt: "desc" },
     select: { startedAt: true },
   });
-  if (!prior?.startedAt) return null;
-  const retryAt = prior.startedAt.getTime() + cooldownMs;
+  // Admission also counts reservations that reached a terminal state before starting.
+  const unstarted = includeUnstarted
+    ? await tx.collectionRun.findFirst({
+        where: {
+          candidateProfileId,
+          ...(excludeRunId && { id: { not: excludeRunId } }),
+          status: { in: ["done", "failed"] },
+          startedAt: null,
+          createdAt: { gt: cutoff },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      })
+    : null;
+  const lastAttempt = Math.max(
+    prior?.startedAt?.getTime() ?? -Infinity,
+    unstarted?.createdAt.getTime() ?? -Infinity,
+  );
+  const retryAt = lastAttempt + cooldownMs;
   return retryAt > Date.now() ? new Date(retryAt) : null;
 }

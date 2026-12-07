@@ -53,7 +53,10 @@ export const errorHandler: ErrorRequestHandler = (
   } else if (error.status === 429 || error.statusCode === 429) {
     status = 429;
     code = "RATE_LIMITED";
-    message = "Collection cooldown is active";
+    message =
+      error.code === "COLLECTION_TRIGGER_PENALTY"
+        ? "Too many collection attempts. Wait until the retry time and check collection status before trying again."
+        : "Collection cooldown is active";
     if (
       error.retryAt instanceof Date &&
       Number.isFinite(error.retryAt.getTime())

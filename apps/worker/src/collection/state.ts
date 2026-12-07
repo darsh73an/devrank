@@ -174,7 +174,7 @@ export function createCollectionState(
           tx,
           candidateProfileId,
           cooldownMs,
-          collectionRunId,
+          { excludeRunId: collectionRunId },
         );
         if (retryAt)
           throw new CollectionStopped({

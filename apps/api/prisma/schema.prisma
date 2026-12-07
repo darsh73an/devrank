@@ -120,6 +120,7 @@ model CandidateProfile {
   platformAccounts        PlatformAccount[]
   consents                CandidateConsent[]
   collectionRuns          CollectionRun[]
+  collectionTriggerAbuse  CollectionTriggerAbuse?
   platformSnapshots       PlatformSnapshot[]
   repositoryEvidences     RepositoryEvidence[]
   deploymentVerifications DeploymentVerification[]
@@ -213,6 +214,14 @@ model CollectionRun {
 
   @@index([candidateProfileId, status])
   @@index([createdAt])
+}
+
+model CollectionTriggerAbuse {
+  candidateProfileId String           @id
+  windowStartedAt    DateTime
+  rejectedCount      Int
+  penaltyUntil       DateTime?
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
 }
 
 model PlatformSnapshot {

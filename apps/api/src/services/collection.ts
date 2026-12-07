@@ -27,6 +27,7 @@ import {
   withCandidateDataCollectionConsent,
 } from "./candidateConsents";
 import { withCandidateProfile } from "./candidateProfiles";
+import { collectionTriggerPenalty } from "./collectionTriggerAbuse";
 
 const notFound = () =>
   Object.assign(new Error("Collection job not found"), { status: 404 });
@@ -100,34 +101,50 @@ async function requireEligibleCandidate(
     );
 }
 
-async function reserveRun(
+async function collectionAdmissionBlock(
   tx: Prisma.TransactionClient,
   candidateProfileId: string,
-  actorUserId: string,
-  queuePrefix: string,
   config: CollectionConfig,
-  metadata: Prisma.InputJsonObject = {},
 ) {
   const active = await tx.collectionRun.findFirst({
     where: { candidateProfileId, status: { notIn: ["done", "failed"] } },
     select: { id: true },
   });
-  if (active)
-    throw Object.assign(new Error("A collection run is already in progress"), {
-      status: 409,
-    });
-  const cooldownUntil = await collectionCooldownUntil(
+  if (active) return { reason: "in_progress" } as const;
+  const retryAt = await collectionCooldownUntil(
     tx,
     candidateProfileId,
     config.cooldownMs,
+    { includeUnstarted: true },
   );
-  if (cooldownUntil)
-    throw Object.assign(new Error("Collection cooldown is active"), {
-      status: 429,
-      code: "RATE_LIMITED",
-      retryAt: cooldownUntil,
-    });
+  return retryAt ? ({ reason: "cooldown", retryAt } as const) : null;
+}
 
+type AdmissionBlock = NonNullable<
+  Awaited<ReturnType<typeof collectionAdmissionBlock>>
+>;
+
+function admissionError(block: AdmissionBlock) {
+  if (block.reason === "in_progress")
+    return Object.assign(
+      new Error(
+        "A collection run is already in progress. Check collection status and retry after it finishes.",
+      ),
+      { status: 409 },
+    );
+  return Object.assign(new Error("Collection cooldown is active"), {
+    status: 429,
+    retryAt: block.retryAt,
+  });
+}
+
+async function reserveRun(
+  tx: Prisma.TransactionClient,
+  candidateProfileId: string,
+  actorUserId: string,
+  queuePrefix: string,
+  metadata: Prisma.InputJsonObject,
+) {
   const createdAt = new Date();
   const run = await tx.collectionRun.create({
     data: {
@@ -194,15 +211,42 @@ export function createCollectionService(
 
     async trigger(userId: string, input: TriggerCollectionRun) {
       const settings = config();
-      const run = await withCandidateDataCollectionConsent(
+      const result = await withCandidateDataCollectionConsent(
         userId,
         async (tx, id) => {
           await requireEligibleCandidate(tx, id);
-          return reserveRun(tx, id, userId, queuePrefix, settings, {
-            forceRefresh: input.forceRefresh,
-          });
+          const block = await collectionAdmissionBlock(tx, id, settings);
+          const penaltyUntil = await collectionTriggerPenalty(
+            tx,
+            id,
+            userId,
+            settings,
+            block?.reason,
+          );
+          if (penaltyUntil) {
+            const retryAt =
+              block?.reason === "cooldown" && block.retryAt > penaltyUntil
+                ? block.retryAt
+                : penaltyUntil;
+            return {
+              error: Object.assign(new Error("Too many collection attempts"), {
+                status: 429,
+                code: "COLLECTION_TRIGGER_PENALTY",
+                retryAt,
+              }),
+            };
+          }
+          if (block) return { error: admissionError(block) };
+          return {
+            run: await reserveRun(tx, id, userId, queuePrefix, {
+              forceRefresh: input.forceRefresh,
+            }),
+          };
         },
       );
+      // Commit rejection counters and penalty events before returning the HTTP error.
+      if (result.error) throw result.error;
+      const { run } = result;
       await dispatch(run, settings);
       return serializeCollectionRun(run);
     },
@@ -328,19 +372,14 @@ export function createCollectionService(
           });
         }
 
-        const retry = await reserveRun(
-          tx,
-          id,
-          actorUserId,
-          queuePrefix,
-          settings,
-          {
-            retryOf: original.id,
-            ...(z
-              .object({ forceRefresh: z.literal(true) })
-              .safeParse(original.metadata).success && { forceRefresh: true }),
-          },
-        );
+        const block = await collectionAdmissionBlock(tx, id, settings);
+        if (block) throw admissionError(block);
+        const retry = await reserveRun(tx, id, actorUserId, queuePrefix, {
+          retryOf: original.id,
+          ...(z
+            .object({ forceRefresh: z.literal(true) })
+            .safeParse(original.metadata).success && { forceRefresh: true }),
+        });
         await tx.auditLog.create({
           data: {
             actorUserId,

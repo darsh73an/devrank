@@ -15,6 +15,7 @@ import { errorHandler } from "../src/middleware/errorHandler";
 import { requestId } from "../src/middleware/requestId";
 import { createAdminRouter } from "../src/routes/admin";
 import { createCollectionService } from "../src/services/collection";
+import { collectionPenaltyAction } from "../src/services/collectionTriggerAbuse";
 
 const prefix = `b1-${randomUUID()}`;
 const queuePrefix = `${prefix}-queue`;
@@ -80,6 +81,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
+    await prisma.auditLog.deleteMany({
+      where: { entityId: candidateProfileId, action: collectionPenaltyAction },
+    });
     await prisma.user.deleteMany({
       where: { clerkUserId: { startsWith: prefix } },
     });
@@ -137,6 +141,7 @@ describe("admin operational metrics", () => {
         observedReports: 0,
         deterministicReports: null,
       });
+      expect(data.collectionTriggerAbuse).toEqual({ penaltiesApplied: 0 });
       expect(data.externalFetchFailures.github).toEqual({
         observedRuns: 0,
         recordedFailures: null,
@@ -159,6 +164,17 @@ describe("admin operational metrics", () => {
       status: "collecting",
     });
     const pipeline = pendingCollectionPipeline(queuePrefix, createdAt);
+    await prisma.auditLog.createMany({
+      data: [date(7), date(1), date(0), new Date(date(7).getTime() - 1)].map(
+        (timestamp) => ({
+          action: collectionPenaltyAction,
+          entityType: "CandidateProfile",
+          entityId: candidateProfileId,
+          createdAt: timestamp,
+          metadata: { secret },
+        }),
+      ),
+    });
     await prisma.collectionRun.createMany({
       data: [
         {
@@ -313,6 +329,7 @@ describe("admin operational metrics", () => {
       const response = await get(summaryPath);
       expect(response.status).toBe(200);
       expect(response.text).not.toContain("private");
+      expect(response.text).not.toContain(candidateProfileId);
       const { data } = summaryResponse.parse(response.body);
       expect(data.collectionRuns).toEqual({
         total: 4,
@@ -336,6 +353,7 @@ describe("admin operational metrics", () => {
         feedback: { observedReports: 2, deterministicReports: 1 },
         codeAnalysis: { observedReports: 2, deterministicReports: 1 },
       });
+      expect(data.collectionTriggerAbuse).toEqual({ penaltiesApplied: 2 });
       expect(data.externalFetchFailures).toEqual({
         github: { observedRuns: 1, recordedFailures: 2 },
         codeforces: { observedRuns: 1, recordedFailures: 0 },

@@ -89,6 +89,9 @@ export const AdminOperationalMetricsSchema = z.object({
       adminReplays: countSchema,
     }),
   }),
+  collectionTriggerAbuse: z
+    .object({ penaltiesApplied: countSchema })
+    .optional(),
   aiFallback: z.object({
     feedback: aiFallbackCountsSchema,
     codeAnalysis: aiFallbackCountsSchema,

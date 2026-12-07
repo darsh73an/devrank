@@ -10,6 +10,7 @@ import {
 } from "@devrank/contracts";
 import { prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
+import { collectionPenaltyAction } from "./collectionTriggerAbuse";
 
 const runLimit = 5_000;
 const recentFailureLimit = 20;
@@ -19,7 +20,11 @@ const fetchIssueMessages = CollectionUpstreamIssueSchema.shape.reason.options
   .map(collectionEvidenceIssueMessage);
 
 function readMetrics<T>(
-  query: (tx: Prisma.TransactionClient, cohort: Prisma.Sql) => Promise<T>,
+  query: (
+    tx: Prisma.TransactionClient,
+    cohort: Prisma.Sql,
+    bounds: { from: Date; to: Date },
+  ) => Promise<T>,
 ) {
   const to = new Date(Date.now());
   const from = new Date(to.getTime() - windowMs);
@@ -37,7 +42,7 @@ function readMetrics<T>(
   `;
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL statement_timeout = '2500ms'`;
-    const data = await query(tx, cohort);
+    const data = await query(tx, cohort, { from, to });
     return { from: from.toISOString(), to: to.toISOString(), data };
   });
 }
@@ -52,6 +57,7 @@ type SummaryRow = {
   adminReplays: number;
   runsWithRetryTelemetry: number;
   automaticScheduled: number;
+  penaltiesApplied: number;
   feedback: FallbackCount;
   codeAnalysis: FallbackCount;
   platforms: Partial<Record<Platform, PlatformCount>>;
@@ -67,7 +73,7 @@ function fallbackCounts(counts: FallbackCount) {
 }
 
 export async function readOperationalMetrics(queuePrefix: string) {
-  const { from, to, data } = await readMetrics(async (tx, cohort) => {
+  const { from, to, data } = await readMetrics(async (tx, cohort, bounds) => {
     const [summary] = await tx.$queryRaw<SummaryRow[]>`
       ${cohort},
       instrumented AS (
@@ -133,6 +139,10 @@ export async function readOperationalMetrics(queuePrefix: string) {
              )::int AS "adminReplays",
              (SELECT count(*)::int FROM instrumented) AS "runsWithRetryTelemetry",
              (SELECT count(*)::int FROM events WHERE step = 'retry_scheduled') AS "automaticScheduled",
+             (SELECT count(*)::int FROM "AuditLog"
+              WHERE "action" = ${collectionPenaltyAction}
+                AND "createdAt" >= ${bounds.from} AND "createdAt" < ${bounds.to}
+             ) AS "penaltiesApplied",
              (SELECT jsonb_build_object('observedReports', observed, 'deterministicReports', deterministic)
               FROM feedback) AS feedback,
              (SELECT jsonb_build_object('observedReports', observed, 'deterministicReports', deterministic)
@@ -163,6 +173,7 @@ export async function readOperationalMetrics(queuePrefix: string) {
         adminReplays: data.adminReplays,
       },
     },
+    collectionTriggerAbuse: { penaltiesApplied: data.penaltiesApplied },
     aiFallback: {
       feedback: fallbackCounts(data.feedback),
       codeAnalysis: fallbackCounts(data.codeAnalysis),

@@ -26,6 +26,7 @@ import { requestId } from "../src/middleware/requestId";
 import { createAdminRouter } from "../src/routes/admin";
 import { createCandidateRouter } from "../src/routes/candidate";
 import { createCollectionService } from "../src/services/collection";
+import { collectionPenaltyAction } from "../src/services/collectionTriggerAbuse";
 
 const prefix = `day19-${randomUUID()}`;
 const redisUrl = process.env.REDIS_URL ?? "redis://127.0.0.1:56379";
@@ -55,9 +56,13 @@ const auth = createRequireAuth({
   }),
 });
 
-function makeApp(queuePrefix = prefix, url = redisUrl) {
+function makeApp(
+  queuePrefix = prefix,
+  url = redisUrl,
+  settings: Partial<typeof config> = {},
+) {
   const service = createCollectionService({
-    config,
+    config: collectionConfig.parse({ ...config, ...settings }),
     queuePrefix,
     redisUrl: url,
   });
@@ -266,6 +271,11 @@ describe("candidate collection endpoints", () => {
         where: { candidateProfileId: { in: [noConsent.id, noRole.id] } },
       }),
     ).toBe(0);
+    expect(
+      await prisma.collectionTriggerAbuse.count({
+        where: { candidateProfileId: { in: [noConsent.id, noRole.id] } },
+      }),
+    ).toBe(0);
   });
 
   it("reserves and publishes the caller's run and scopes status to the authenticated profile", async () => {
@@ -298,6 +308,11 @@ describe("candidate collection endpoints", () => {
     ).toMatchObject({ metadata: { forceRefresh: true } });
     expect(job?.data).toEqual({ collectionRunId: data.id });
     expect(await job?.getState()).toBe("waiting");
+    expect(
+      await prisma.collectionTriggerAbuse.findUnique({
+        where: { candidateProfileId: owner.id },
+      }),
+    ).toBeNull();
 
     const own = await poll("owner");
     expect(statusResponse.parse(own.body).data).toMatchObject({
@@ -342,6 +357,132 @@ describe("candidate collection endpoints", () => {
         where: { candidateProfileId: profile.id },
       }),
     ).toBe(1);
+  });
+
+  it("uses the reservation time for a run that failed before starting", async () => {
+    const profile = await candidate("unstarted");
+    const createdAt = new Date(Date.now() - 5_000);
+    await prisma.collectionRun.create({
+      data: {
+        candidateProfileId: profile.id,
+        status: "failed",
+        createdAt,
+        completedAt: new Date(),
+      },
+    });
+    const response = await post("unstarted");
+    expectError(response, 429, "RATE_LIMITED");
+    expect(response.body.error.details.retryAt).toBe(
+      new Date(createdAt.getTime() + config.cooldownMs).toISOString(),
+    );
+  });
+
+  it("applies one penalty across concurrent triggers and isolates other candidates", async () => {
+    const profile = await candidate("parallel-abuse");
+    await candidate("parallel-neighbor");
+    const secondApp = makeApp();
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        post("parallel-abuse", index % 2 ? secondApp : app).send({
+          forceRefresh: true,
+          ignored: secret,
+        }),
+      ),
+    );
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      202, 409, 409, 409, 409, 429, 429, 429,
+    ]);
+    const conflict = results.find(({ status }) => status === 409)!;
+    expect(conflict.body.error.message).toContain("Check collection status");
+    expect(conflict.headers["retry-after"]).toBeUndefined();
+    const events = await prisma.auditLog.findMany({
+      where: { entityId: profile.id, action: collectionPenaltyAction },
+    });
+    expect(events).toHaveLength(1);
+    const penaltyUntil = new Date(
+      events[0].createdAt.getTime() + config.abusePenaltyMs,
+    ).toISOString();
+    expect(events[0].metadata).toEqual({
+      reason: "in_progress",
+      rejectedCount: config.abuseMaxRejections,
+      penaltyUntil,
+    });
+    for (const result of results.filter(({ status }) => status === 429)) {
+      expectError(result, 429, "RATE_LIMITED");
+      expect(result.body.error.details).toEqual({ retryAt: penaltyUntil });
+      expect(Number(result.headers["retry-after"])).toBeGreaterThan(0);
+    }
+    expect(
+      await prisma.collectionRun.count({
+        where: { candidateProfileId: profile.id },
+      }),
+    ).toBe(1);
+    expect((await post("parallel-neighbor")).status).toBe(202);
+  });
+
+  it("expires the rejection window at its configured boundary", async () => {
+    const profile = await candidate("abuse-window");
+    const target = makeApp(prefix, unavailableUrl, {
+      abuseMaxRejections: 2,
+      abuseWindowMs: 1_000,
+    });
+    await prisma.collectionRun.create({
+      data: { candidateProfileId: profile.id },
+    });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      expectError(await post("abuse-window", target), 409, "CONFLICT");
+      clock.mockReturnValue(now + 1_000);
+      expectError(await post("abuse-window", target), 409, "CONFLICT");
+      expectError(await post("abuse-window", target), 429, "RATE_LIMITED");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("counts active and cooldown rejections together and expires the penalty during a Redis outage", async () => {
+    const profile = await candidate("abuse-outage");
+    const target = makeApp(prefix, unavailableUrl, {
+      abuseMaxRejections: 2,
+      abusePenaltyMs: 3_000,
+      cooldownMs: 1_000,
+    });
+    const first = await post("abuse-outage", target);
+    expect(first.status).toBe(202);
+    const { id } = runResponse.parse(first.body).data;
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      expectError(await post("abuse-outage", target), 409, "CONFLICT");
+      await prisma.collectionRun.update({
+        where: { id },
+        data: { status: "done", startedAt: new Date(now) },
+      });
+      const threshold = await post("abuse-outage", target);
+      expectError(threshold, 429, "RATE_LIMITED");
+      expect(threshold.body.error.message).toContain(
+        "Too many collection attempts",
+      );
+      expect(threshold.headers["retry-after"]).toBe("3");
+
+      clock.mockReturnValue(now + 2_999);
+      const blocked = await post("abuse-outage", target);
+      expectError(blocked, 429, "RATE_LIMITED");
+      expect(blocked.body.error.details).toEqual(threshold.body.error.details);
+      expect(blocked.headers["retry-after"]).toBe("1");
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: profile.id, action: collectionPenaltyAction },
+        }),
+      ).toBe(1);
+
+      clock.mockReturnValue(now + 3_000);
+      expect((await post("abuse-outage", target)).status).toBe(202);
+      expectError(await post("abuse-outage", target), 409, "CONFLICT");
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("returns ordered status events and sanitized progress through consent withdrawal", async () => {
