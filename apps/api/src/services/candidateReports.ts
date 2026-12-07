@@ -11,6 +11,7 @@ import {
   PlatformSchema,
   ReportPlatformMetricsSchema,
   ReportRepositoryProvenanceSchema,
+  ReportScoreExplanationSchema,
   ScoreComponentItemSchema,
   type AssessmentEvidenceTrust,
   type EvidenceProvenance,
@@ -151,6 +152,30 @@ export const assessmentEvidenceScoreSelect = {
 } as const satisfies Prisma.CandidateScoreSelect;
 
 const emptySummary = CandidateEvidenceSummarySchema.parse({});
+
+function presentScoreExplanation(summary: typeof emptySummary) {
+  const { readyThreshold, trainableThreshold, trustCounts } =
+    ReportScoreExplanationSchema.shape;
+  const feedback = z
+    .object({ readyThreshold: z.unknown(), dataTrust: z.unknown() })
+    .safeParse(summary.feedbackEvidence).data;
+  const thresholds = z
+    .object({ ready: readyThreshold, trainable: trainableThreshold })
+    .safeParse(summary.readinessThresholds).data;
+  const trust = z
+    .object({ counts: trustCounts })
+    .safeParse(feedback?.dataTrust).data;
+  const explanation = {
+    readyThreshold:
+      thresholds?.ready ??
+      readyThreshold.safeParse(feedback?.readyThreshold).data,
+    trainableThreshold: thresholds?.trainable,
+    trustCounts: trust?.counts,
+  };
+  return Object.values(explanation).some((value) => value !== undefined)
+    ? explanation
+    : undefined;
+}
 
 type AssessmentEvidenceScore = Pick<
   CandidateScore,
@@ -691,6 +716,7 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
         ...presentScore(score),
         id: score.id,
         collectionRunId: score.collectionRunId,
+        explanation: presentScoreExplanation(summary),
         componentBreakdown: components.map((item, index) => ({
           ...item,
           ...evidence.componentCoverage[index],

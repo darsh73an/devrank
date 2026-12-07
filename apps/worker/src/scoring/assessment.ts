@@ -219,6 +219,10 @@ export function assessCandidate(input: unknown, evidence: ScoringEvidence) {
       scoringRuleVersion: rule.version,
       scoringRuleId: rule.id,
       scoringRuleHash,
+      readinessThresholds: {
+        ready: thresholds.ready,
+        trainable: thresholds.trainable,
+      },
       platformsLinked: platforms.platformsLinked,
       verifiedPlatforms: dataTrust.verifiedOwnershipPlatforms.length,
       repositoriesAnalyzed: repositories.length,

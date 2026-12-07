@@ -28,6 +28,14 @@
 - Missing, invalid, or future timestamps, unavailable observations, and manual inputs have unknown freshness. Manual snapshots record when inputs were copied into a run, so their age cannot establish when the stats were measured. Legacy evidence without a corresponding observation or supported policy has unknown freshness. Warnings update on the next request.
 - Local verification passed typecheck, lint, format check, the production build, and `git diff --check`. All 513 tests passed with PostgreSQL and Redis. Coverage includes threshold boundaries, disabled and short cache TTLs, timestamp gaps, serialization, warning rendering in all four views, and recruiter access after consent revocation.
 
+## A3 · Candidate Score Explainability
+
+- The candidate report explains what each component measures, shows its stored raw score, role weight, effective weight, and weighted points, and highlights up to two positive contributions by weighted points. It distinguishes observed zero, partial evidence, missing evidence, and unavailable observations.
+- Missing required components reserve their weight and block Ready. Missing optional components free weight for observed components. Platform and repository shortfalls explain why an overall score can be withheld. Readiness uses the selected snapshot’s classification and available cutoffs.
+- Data Trust shows the stored source counts when available, including the contribution of observed deployment failures. Its explanation links to the existing provenance and stale-data warnings and describes the limits of the ratio.
+- New snapshots persist the Ready and Trainable cutoffs. Older snapshots use the Ready cutoff and trust counts when those were recorded, with general explanations for unavailable details. Scoring, readiness, consent, and access behavior are preserved.
+- Typecheck, lint, format check, the production build, and `git diff --check` passed. All 520 tests passed with local PostgreSQL and Redis. Added coverage for stored explanation accuracy, historical snapshots, missing evidence, weighted ranking, UI rendering, and candidate-only access. The production build emitted a Next.js ESLint plugin detection warning.
+
 ## Milestone Tracker
 
 | Day | Milestone | Status | 

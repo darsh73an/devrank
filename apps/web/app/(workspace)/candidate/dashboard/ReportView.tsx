@@ -8,6 +8,11 @@ import { Badge, Card, CardContent } from "../../../../components/ui";
 import type { Report } from "./data";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { observedSkills } from "./evidence-labels";
+import {
+  componentDescriptions,
+  ReadinessExplanation,
+  TrustExplanation,
+} from "./ScoreExplanation";
 import { ScoreSummary } from "./ScoreSummary";
 import {
   dashboardUrl,
@@ -25,7 +30,13 @@ const componentAnchor = (key: string) => `component-${encodeURIComponent(key)}`;
 function EvidenceOverview({ report }: { report: Report }) {
   const { evidence, latestScore: score } = report;
   const skills = observedSkills(evidence);
-  const required = evidence.missingRequiredComponents.map(
+  const requiredKeys = new Set([
+    ...evidence.missingRequiredComponents,
+    ...(score?.componentBreakdown
+      .filter(({ isRequired, status }) => isRequired && status !== "observed")
+      .map(({ key }) => key) ?? []),
+  ]);
+  const required = [...requiredKeys].map(
     (key) =>
       score?.componentBreakdown.find((component) => component.key === key)
         ?.label ?? key,
@@ -34,7 +45,12 @@ function EvidenceOverview({ report }: { report: Report }) {
     <Card as="section">
       <CardContent className="space-y-3 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Skill and evidence coverage</h2>
+          <h2
+            id="evidence-coverage"
+            className="scroll-mt-20 text-sm font-semibold"
+          >
+            Skill and evidence coverage
+          </h2>
           <EvidenceDrawer evidence={evidence} />
         </div>
         <EvidenceTrustBadges trust={evidence.evidenceTrust} />
@@ -363,6 +379,19 @@ export function ReportView({
         </CardContent>
       </Card>
     );
+  const hasOverallScore = score.overallScore !== null;
+  const strongest = new Set(
+    hasOverallScore
+      ? score.componentBreakdown
+          .filter(
+            ({ status, weightedScore }) =>
+              status === "observed" && weightedScore > 0,
+          )
+          .sort((a, b) => b.weightedScore - a.weightedScore)
+          .slice(0, 2)
+          .map(({ key }) => key)
+      : [],
+  );
   return (
     <div className="space-y-3">
       {viewingHistory && (
@@ -374,13 +403,25 @@ export function ReportView({
           </Link>
         </div>
       )}
-      <ScoreSummary score={score} />
+      <ScoreSummary
+        score={score}
+        readinessDetail={
+          <ReadinessExplanation score={score} evidence={report.evidence} />
+        }
+        trustDetail={<TrustExplanation score={score} />}
+      />
       <Card as="section">
         <CardContent className="space-y-2 px-4 py-3">
           <h2 className="text-sm font-semibold">Role component breakdown</h2>
-          {score.componentBreakdown.length === 0 && (
+          {score.componentBreakdown.length === 0 ? (
             <p className={`text-sm ${muted}`}>
               No component breakdown recorded.
+            </p>
+          ) : (
+            <p className={`text-xs ${muted}`}>
+              {hasOverallScore
+                ? "The Developer Score adds each raw score multiplied by its effective weight, up to 100 points. Displayed points are rounded independently."
+                : "Component evidence is shown below. A Developer Score is withheld until the scoring prerequisites are met."}
             </p>
           )}
           {diff && (
@@ -431,6 +472,9 @@ export function ReportView({
                       >
                         {coverage}
                       </Badge>
+                      {strongest.has(component.key) && (
+                        <Badge variant="success">Top contribution</Badge>
+                      )}
                     </div>
                     <span className="font-semibold tabular-nums">
                       {value === null
@@ -447,15 +491,25 @@ export function ReportView({
                       value={value}
                     />
                   )}
+                  <p className={`text-xs ${muted}`}>
+                    {componentDescriptions.get(component.key) ??
+                      "This snapshot records the component score and weights."}
+                  </p>
                   <p className={`text-xs tabular-nums ${muted}`}>
-                    {component.isRequired ? "Required" : "Optional"} · Effective
-                    weight {percent(component.effectiveWeight)}
-                    {component.weight !== component.effectiveWeight &&
-                      ` (base ${percent(component.weight)})`}
-                    {value !== null &&
-                      ` · ${scoreText(component.weightedScore)} weighted points`}
+                    {component.isRequired ? "Required" : "Optional"} · Role
+                    weight {percent(component.weight)} · Effective weight{" "}
+                    {percent(component.effectiveWeight)}
+                    {hasOverallScore &&
+                      ` · ${value === null ? "0" : scoreText(component.weightedScore)} weighted points`}
                     {delta != null && ` · ${signed(delta)} points vs. prior`}
                   </p>
+                  {value === null && (
+                    <p className={`text-xs ${muted}`}>
+                      {component.isRequired
+                        ? "Its role weight is reserved with no points earned. This gap blocks Ready."
+                        : "Excluded from weighting. Any freed weight is redistributed across observed components."}
+                    </p>
+                  )}
                 </li>
               );
             })}

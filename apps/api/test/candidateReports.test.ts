@@ -171,6 +171,7 @@ beforeAll(async () => {
       "private",
       "delete",
       "unchanged",
+      "explanation",
       "reviewer",
       "unrelated",
     ].map((label) => {
@@ -199,6 +200,107 @@ afterAll(async () => {
 });
 
 describe("candidate assessment reports", () => {
+  it("explains stored scoring inputs and evidence gaps only on the owner’s report", async () => {
+    const label = "explanation";
+    const owner = await candidate(label);
+    await consent(label, "data_collection").expect(200);
+    const emptyRun = await makeRun(owner.id);
+    const empty = await scoreCollectionRun(prisma, owner.id, emptyRun.id);
+    const run = await makeRun(owner.id);
+    const scope = { candidateProfileId: owner.id, collectionRunId: run.id };
+    await Promise.all([
+      prisma.repositoryEvidence.create({
+        data: {
+          ...scope,
+          repoFullName: "fixture/explained",
+          repoUrl: "https://github.com/fixture/explained",
+          qualityScore: 70,
+          detectedSignals: {
+            signals: ["api_routes"],
+            scanStatus: "complete",
+            provenance: { treeSha },
+          },
+        },
+      }),
+      prisma.platformSnapshot.create({
+        data: {
+          ...scope,
+          platform: "leetcode",
+          collectionMethod: "manual_entry",
+          rawPayload: {},
+          normalizedMetrics: { problemsSolved: 10 },
+          trustWeight: 0,
+        },
+      }),
+      prisma.deploymentVerification.create({
+        data: {
+          ...scope,
+          url: "https://projects.example.test/failed",
+          isReachable: false,
+          httpStatus: 503,
+          hasSsl: true,
+        },
+      }),
+    ]);
+    const snapshot = await scoreCollectionRun(prisma, owner.id, run.id);
+    const read = (scoreId: string, viewer = label) =>
+      browse().get(reportPath).query({ scoreId }).set(headers(viewer));
+    const { latestScore, evidence } = CandidateReportSchema.parse(
+      (await read(snapshot.id).expect(200)).body.data,
+    );
+    expect(latestScore).toMatchObject({
+      overallScore: snapshot.overallScore,
+      readiness: snapshot.evidenceSummary.readiness,
+      dataTrustScore: 2 / 3,
+      explanation: {
+        readyThreshold: 75,
+        trainableThreshold: 50,
+        trustCounts: { fetched: 1, verified: 1, self_reported: 1 },
+      },
+    });
+    expect(latestScore?.componentBreakdown).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: "apiProjects",
+          rawScore: 100,
+          weight: 0.25,
+        }),
+        expect.objectContaining({
+          key: "databaseEvidence",
+          rawScore: 0,
+          status: "observed",
+        }),
+      ]),
+    );
+    expect(evidence.deploymentVerifications[0]?.status).toBe(
+      "observed_failure",
+    );
+    const insufficient = CandidateReportSchema.parse(
+      (await read(empty.id).expect(200)).body.data,
+    );
+    expect(insufficient.latestScore).toMatchObject({
+      overallScore: null,
+      readiness: "Insufficient Data",
+      dataTrustScore: null,
+      explanation: {
+        trustCounts: { fetched: 0, verified: 0, self_reported: 0 },
+      },
+    });
+    expect(insufficient.evidence).toMatchObject({
+      missingPlatforms: ["github"],
+      platformShortfall: 1,
+      repositoryShortfall: 1,
+      missingRequiredComponents: ["apiProjects", "projectDepth"],
+    });
+    await read(snapshot.id, "other").expect(404);
+    await consent(label, "scorecard_sharing").expect(200);
+    const link = ScorecardShareSchema.parse(
+      (await share(label, { scoreId: snapshot.id }).expect(201)).body.data,
+    );
+    const publicCard = await browse().get(link.path).expect(200);
+    expect(publicCard.body.data).not.toHaveProperty("explanation");
+  });
+
   it("returns stored scores and changes, scoped provenance, coverage and advisory findings", async () => {
     const owner = await candidate("report");
     const other = await candidate("other");
@@ -626,6 +728,7 @@ describe("public scorecards", () => {
       new Date("2026-11-22"),
       {
         feedbackEvidence: {
+          readyThreshold: 74,
           dataTrust: { verifiedOwnershipPlatforms: [], score: null },
         },
       },
@@ -638,6 +741,9 @@ describe("public scorecards", () => {
     expect(result.body.data.latestScore).toMatchObject({
       overallScore: 0,
       dataTrustScore: null,
+    });
+    expect(result.body.data.latestScore.explanation).toEqual({
+      readyThreshold: 74,
     });
     await consent(label, "scorecard_sharing").expect(200);
     const link = ScorecardShareSchema.parse(

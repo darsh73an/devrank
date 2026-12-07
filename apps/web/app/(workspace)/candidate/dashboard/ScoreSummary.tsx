@@ -2,12 +2,21 @@ import {
   DEVELOPER_ROLE_METADATA,
   type PublicScorecardSchema,
 } from "@devrank/contracts";
+import type { ReactNode } from "react";
 import { Badge, Card, CardContent } from "../../../../components/ui";
 import { muted, percent, reportDate, scoreText } from "./score-format";
 
 type Score = Omit<ReturnType<typeof PublicScorecardSchema.parse>, "expiresAt">;
 
-export function ScoreSummary({ score }: { score: Score }) {
+export function ScoreSummary({
+  score,
+  readinessDetail,
+  trustDetail,
+}: {
+  score: Score;
+  readinessDetail?: ReactNode;
+  trustDetail?: ReactNode;
+}) {
   const {
     overallScore,
     readiness,
@@ -58,6 +67,7 @@ export function ScoreSummary({ score }: { score: Score }) {
             {DEVELOPER_ROLE_METADATA[role].shortLabel} · Deterministic
             assessment · <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
           </p>
+          {readinessDetail}
         </CardContent>
       </Card>
       <Card as="section">
@@ -80,11 +90,13 @@ export function ScoreSummary({ score }: { score: Score }) {
               value={dataTrustScore}
             />
           )}
-          <p className={`text-xs ${muted}`}>
-            {dataTrustScore === null
-              ? "No trust ratio is available for this snapshot."
-              : "Share of scored observations from fetched or verified sources."}
-          </p>
+          {trustDetail ?? (
+            <p className={`text-xs ${muted}`}>
+              {dataTrustScore === null
+                ? "No trust ratio is available for this snapshot."
+                : "Share of scored observations from fetched or verified sources."}
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

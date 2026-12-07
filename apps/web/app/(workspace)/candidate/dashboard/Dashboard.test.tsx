@@ -93,6 +93,145 @@ it("renders the stored result, measured zero and distinct coverage states with p
   ).toBeUndefined();
 });
 
+it("explains component points, evidence gaps, readiness and the trust denominator", async () => {
+  await act(() => root.render(<ReportView report={assessmentFixture} />));
+  const row = (key: string) =>
+    container.querySelector(`#component-${key}`)?.textContent;
+  expect(row("apiProjects")).toContain("scanned API routes");
+  expect(row("apiProjects")).toContain(
+    "Role weight 48% · Effective weight 54.4% · 48.96 weighted points",
+  );
+  expect(row("projectDepth")).toContain("18.54 weighted points");
+  expect(row("databaseEvidence")).toContain(
+    "Role weight 15% · Effective weight 15% · 0 weighted points",
+  );
+  expect(row("databaseEvidence")).toContain(
+    "role weight is reserved with no points earned",
+  );
+  expect(row("githubActivity")).toContain(
+    "Role weight 10% · Effective weight 0% · 0 weighted points",
+  );
+  expect(row("githubActivity")).toContain(
+    "redistributed across observed components",
+  );
+  expect(row("testingAndDocker")).toContain("Observed zero");
+  const strongest = [...container.querySelectorAll("li[id^='component-']")]
+    .filter((item) => item.textContent?.includes("Top contribution"))
+    .map(({ id }) => id);
+  expect(strongest).toEqual([
+    "component-apiProjects",
+    "component-projectDepth",
+  ]);
+  expect(container.textContent).toContain("met the Trainable cutoff of 50");
+  expect(container.textContent).toContain("below the Ready cutoff of 75");
+  expect(container.textContent).toContain(
+    "Required evidence gaps blocked Ready",
+  );
+  expect(container.textContent).toContain("3 of 4 counted source observations");
+  expect(container.textContent).toContain(
+    "2 fetched, 1 deployment, 1 self-reported",
+  );
+  expect(container.textContent).toContain(
+    "An HTTP failure can count as a deployment observation",
+  );
+  expect(container.textContent).toContain(
+    "Skill, evidence completeness, and freshness",
+  );
+  expect(container.querySelector('a[href="#evidence-coverage"]')).toBeTruthy();
+});
+
+it("ranks contributions by weighted points when raw scores rank differently", async () => {
+  const score = assessmentFixture.latestScore!;
+  const [api, depth, , , testing] = score.componentBreakdown;
+  await act(() =>
+    root.render(
+      <ReportView
+        report={{
+          ...assessmentFixture,
+          latestScore: {
+            ...score,
+            componentBreakdown: [
+              { ...testing, rawScore: 100, weightedScore: 3.4 },
+              api,
+              depth,
+            ],
+          },
+        }}
+      />,
+    ),
+  );
+  expect(
+    container.querySelector("#component-testingAndDocker")?.textContent,
+  ).not.toContain("Top contribution");
+  expect(
+    container.querySelector("#component-apiProjects")?.textContent,
+  ).toContain("Top contribution");
+  expect(
+    container.querySelector("#component-projectDepth")?.textContent,
+  ).toContain("Top contribution");
+});
+
+it.each([
+  [
+    "Ready",
+    75,
+    "met the Ready cutoff of 75 and all required components had observed evidence",
+  ],
+  ["Trainable", 75, "Required evidence gaps blocked Ready"],
+  ["Needs Growth", 49.99, "below the Trainable cutoff of 50"],
+] as const)(
+  "explains %s at a score of %s",
+  async (readiness, overallScore, reason) => {
+    const score = assessmentFixture.latestScore!;
+    const gap = readiness === "Trainable";
+    await act(() =>
+      root.render(
+        <ReportView
+          report={{
+            ...assessmentFixture,
+            latestScore: {
+              ...score,
+              overallScore,
+              readiness,
+              componentBreakdown: gap ? score.componentBreakdown : [],
+            },
+            evidence: {
+              ...assessmentFixture.evidence,
+              missingRequiredComponents: gap ? ["databaseEvidence"] : [],
+            },
+          }}
+        />,
+      ),
+    );
+    expect(container.textContent).toContain(reason);
+    if (gap)
+      expect(container.textContent).not.toContain("below the Ready cutoff");
+  },
+);
+
+it("explains historical snapshots using available data", async () => {
+  const score = assessmentFixture.latestScore!;
+  await act(() =>
+    root.render(
+      <ReportView
+        report={{
+          ...assessmentFixture,
+          latestScore: {
+            ...score,
+            readiness: "Needs Growth",
+            overallScore: 30,
+            explanation: { readyThreshold: 75 },
+          },
+        }}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain("below the role’s Trainable cutoff");
+  expect(container.textContent).toContain(
+    "Source counts are unavailable for this snapshot",
+  );
+});
+
 it("shows stale warnings and preserves the report and drawer provenance labels", async () => {
   const { evidence } = assessmentFixture;
   const platform = {
@@ -227,11 +366,25 @@ it("keeps unavailable score and trust out of numerical meters and labels absent 
             isInsufficientData: true,
           },
           feedbackReport: null,
+          difference: null,
+          evidence: {
+            ...assessmentFixture.evidence,
+            missingPlatforms: ["github"],
+            repositoryShortfall: 1,
+          },
         }}
       />,
     ),
   );
   expect(container.textContent).toContain("Insufficient Data");
+  expect(container.textContent).toContain(
+    "fell short of the role’s platform or repository requirements",
+  );
+  expect(container.textContent).toContain(
+    "Qualifying repositories still needed · 1",
+  );
+  expect(container.textContent).not.toContain("Top contribution");
+  expect(container.textContent).not.toContain("48.96 weighted points");
   expect(container.textContent).toContain("No trust ratio is available");
   expect(container.textContent).toContain("Advisory feedback is unavailable");
   expect(

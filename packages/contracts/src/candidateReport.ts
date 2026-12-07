@@ -102,8 +102,17 @@ export const ResumeUploadSchema = z.object({
 });
 
 const scoreHistoryItem = assessmentFields.extend({ id: IdSchema });
+const scoreValue = CandidateScoreSchema.shape.overallScore;
+export const ReportScoreExplanationSchema = z.object({
+  readyThreshold: scoreValue.optional(),
+  trainableThreshold: scoreValue.optional(),
+  trustCounts: z
+    .object({ fetched: count, verified: count, self_reported: count })
+    .optional(),
+});
 export const ReportScoreSchema = scoreHistoryItem.extend({
   collectionRunId: IdSchema,
+  explanation: ReportScoreExplanationSchema.optional(),
   componentBreakdown: z.array(
     ScoreComponentItemSchema.omit({ notes: true }).extend({
       ...coverage.shape,
