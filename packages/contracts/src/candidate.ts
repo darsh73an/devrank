@@ -10,7 +10,9 @@ import {
   CollectionStatusSchema,
   DeveloperRoleSchema,
   ExperienceLevelSchema,
+  PLATFORM_METADATA,
   PlatformSchema,
+  type Platform,
 } from "./roles";
 
 /**
@@ -29,6 +31,34 @@ export const PlatformHandleSchema = z
     message: "Invalid handle format",
   });
 export type PlatformHandle = z.infer<typeof PlatformHandleSchema>;
+
+export function invalidPlatformHandleMessage(platform: Platform) {
+  return `Enter a ${PLATFORM_METADATA[platform].displayName} handle (1–100 characters). Use letters, numbers, dots, underscores, or hyphens. A dot alone or consecutive dots are invalid. You can also paste your public profile URL.`;
+}
+
+export const PlatformErrorDetailsSchema = z.object({
+  reason: z.enum([
+    "invalid_handle",
+    "invalid_profile_url",
+    "profile_url_mismatch",
+    "unsupported_platform",
+    "account_not_linked",
+    "duplicate_account",
+    "already_verified",
+    "cross_link_required",
+    "github_verification_required",
+    "challenge_required",
+    "challenge_expired",
+    "challenge_mismatch",
+    "token_not_found",
+    "account_changed",
+    "profile_unavailable",
+    "upstream_unavailable",
+  ]),
+});
+export type PlatformErrorReason = z.infer<
+  typeof PlatformErrorDetailsSchema
+>["reason"];
 
 export const CandidateOnboardingStepSchema = z.enum([
   "role",

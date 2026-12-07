@@ -7,6 +7,7 @@ import {
 import { Badge, Card, CardContent } from "../../../../components/ui";
 import type { Report } from "./data";
 import { EvidenceDrawer } from "./EvidenceDrawer";
+import { EvaluationHistory } from "./EvaluationHistory";
 import { observedSkills } from "./evidence-labels";
 import {
   componentDescriptions,
@@ -516,50 +517,10 @@ export function ReportView({
           </ul>
         </CardContent>
       </Card>
+      <EvaluationHistory history={report.history} score={score} />
       <EvidenceOverview report={report} />
       <Feedback report={report} />
       <CodeAnalysis report={report} />
-      <Card as="section">
-        <CardContent className="space-y-2 px-4 py-3">
-          <h2 className="text-sm font-semibold">
-            Evaluation history ·{" "}
-            {DEVELOPER_ROLE_METADATA[score.role].shortLabel}
-          </h2>
-          {report.history.length <= 1 && (
-            <p className={`text-sm ${muted}`}>
-              A comparison appears when a compatible prior assessment is
-              available.
-            </p>
-          )}
-          <ul className="divide-y divide-line">
-            {report.history.map(
-              ({ id, role, scoredAt, overallScore, readiness }) => (
-                <li
-                  key={id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
-                >
-                  <Link
-                    href={dashboardUrl(role, id)}
-                    aria-current={id === score.id ? "page" : undefined}
-                    className={linkStyle}
-                  >
-                    <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
-                    {id === score.id && (
-                      <span className="sr-only"> (viewing)</span>
-                    )}
-                  </Link>
-                  <span className={`tabular-nums ${muted}`}>
-                    {overallScore === null
-                      ? "—"
-                      : `${scoreText(overallScore)} / 100`}{" "}
-                    · {readiness ?? "Readiness unavailable"}
-                  </span>
-                </li>
-              ),
-            )}
-          </ul>
-        </CardContent>
-      </Card>
     </div>
   );
 }

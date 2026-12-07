@@ -7,6 +7,7 @@ export * from "./assessment";
 export * from "./scoring";
 export * from "./codeAnalysis";
 export * from "./candidateReport";
+export * from "./scoreComparison";
 export * from "./evidenceTrust";
 export * from "./jobs";
 export * from "./pipeline";

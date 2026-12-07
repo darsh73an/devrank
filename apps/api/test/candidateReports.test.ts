@@ -172,6 +172,8 @@ beforeAll(async () => {
       "delete",
       "unchanged",
       "explanation",
+      "history",
+      "history-window",
       "reviewer",
       "unrelated",
     ].map((label) => {
@@ -307,11 +309,13 @@ describe("candidate assessment reports", () => {
     const priorRun = await makeRun(owner.id);
     const run = await makeRun(owner.id);
     const foreignRun = await makeRun(other.id);
+    const scoring = { scoringVersion: 1, scoringRuleVersion: 1 };
     const prior = await makeScore(
       owner.id,
       priorRun.id,
       65,
       new Date("2026-11-15"),
+      scoring,
     );
     const snapshot = await prisma.platformSnapshot.create({
       data: {
@@ -403,6 +407,7 @@ describe("candidate assessment reports", () => {
       80,
       new Date("2026-11-28"),
       {
+        ...scoring,
         missingRequiredComponents: ["databaseEvidence"],
         provenance: {
           githubSnapshotId: null,
@@ -444,7 +449,7 @@ describe("candidate assessment reports", () => {
           difference: {
             priorScoreId: prior.id,
             currentScoreId: score.id,
-            overallScoreDelta: 15,
+            overallScoreDelta: 99,
             dataTrustScoreDelta: 0,
             components: [],
           },
@@ -595,6 +600,227 @@ describe("candidate assessment reports", () => {
         .query({ scoreId: score.id })
         .set(headers("other"))
         .expect(404);
+  });
+
+  it("serializes only compatible changes and keeps ineligible snapshots visible", async () => {
+    const label = "history";
+    const owner = await candidate(label);
+    const other = await candidate("other");
+    const config = {
+      scoringVersion: 1,
+      scoringRuleVersion: 1,
+      scoringRuleHash: "test-rule",
+    };
+    const at = (day: number) => new Date(Date.UTC(2026, 10, day, 12));
+    async function save(
+      day: number,
+      overallScore: number,
+      summary: object = config,
+    ) {
+      const run = await makeRun(owner.id);
+      return makeScore(owner.id, run.id, overallScore, at(day), summary);
+    }
+    const oldest = await save(0, 5, {});
+    const legacy = await save(1, 10, {});
+    const prior = await save(2, 0, {
+      ...config,
+      feedbackEvidence: {
+        dataTrust: { score: null, verifiedOwnershipPlatforms: [] },
+      },
+    });
+    const wrongRuleHash = await save(3, 48, {
+      ...config,
+      scoringRuleHash: "different-rule",
+    });
+    const wrongScorer = await save(4, 55, { ...config, scoringVersion: 2 });
+    const wrongRule = await save(5, 60, { ...config, scoringRuleVersion: 2 });
+    const wrongComponents = await save(6, 64);
+    const insufficient = await save(7, 0);
+    const wrongRole = await save(8, 70);
+    const selected = await save(9, 80);
+    const otherRun = await makeRun(other.id);
+    const foreign = await makeScore(other.id, otherRun.id, 90, at(10), config);
+    // A row linked to someone else's collection must also stay outside the report.
+    const unownedRun = await makeScore(
+      owner.id,
+      otherRun.id,
+      91,
+      at(11),
+      config,
+    );
+    await Promise.all([
+      prisma.candidateScore.update({
+        where: { id: wrongComponents.id },
+        data: { componentBreakdown: [] },
+      }),
+      prisma.candidateScore.update({
+        where: { id: insufficient.id },
+        data: { isInsufficientData: true },
+      }),
+      prisma.candidateScore.update({
+        where: { id: wrongRole.id },
+        data: { role: "frontend" },
+      }),
+    ]);
+    const read = (scoreId?: string) =>
+      browse()
+        .get(reportPath)
+        .query(scoreId ? { scoreId } : {})
+        .set(headers(label));
+
+    const { body } = await read().expect(200);
+    const report = CandidateReportSchema.parse(body.data);
+    expect(
+      report.history.map(({ id, comparison }) => [id, comparison?.status]),
+    ).toEqual([
+      [selected.id, "selected"],
+      [insufficient.id, "insufficient_data"],
+      [wrongComponents.id, "incompatible"],
+      [wrongRule.id, "incompatible"],
+      [wrongScorer.id, "incompatible"],
+      [wrongRuleHash.id, "incompatible"],
+      [prior.id, "comparable"],
+      [legacy.id, "unknown_configuration"],
+      [oldest.id, "unknown_configuration"],
+    ]);
+    expect(body.data.history[1]).toMatchObject({
+      scoredAt: at(7).toISOString(),
+      overallScore: null,
+      readiness: "Insufficient Data",
+    });
+    expect(
+      body.data.history.find(({ id }: { id: string }) => id === prior.id),
+    ).toMatchObject({
+      scoredAt: at(2).toISOString(),
+      overallScore: 0,
+      readiness: "Trainable",
+      comparison: {
+        difference: {
+          priorScoreId: prior.id,
+          currentScoreId: selected.id,
+          overallScoreDelta: 80,
+          dataTrustScoreDelta: null,
+          components: [
+            { key: "apiProjects", rawScoreDelta: 80, weightedScoreDelta: 80 },
+            {
+              key: "databaseEvidence",
+              rawScoreDelta: null,
+              weightedScoreDelta: null,
+            },
+          ],
+        },
+      },
+    });
+    expect(
+      report.history.find(({ id }) => id === prior.id)?.comparison,
+    ).toEqual({
+      status: "comparable",
+      difference: report.difference,
+    });
+    expect(JSON.stringify(body)).not.toContain(privateText);
+
+    const historical = CandidateReportSchema.parse(
+      (await read(prior.id).expect(200)).body.data,
+    );
+    expect(historical.history.map(({ id }) => id)).toEqual([
+      prior.id,
+      legacy.id,
+      oldest.id,
+    ]);
+    expect(historical.difference).toBeNull();
+    const legacyReport = CandidateReportSchema.parse(
+      (await read(legacy.id).expect(200)).body.data,
+    );
+    expect(legacyReport.difference).toBeNull();
+    expect(legacyReport.history[1]?.comparison).toEqual({
+      status: "unknown_configuration",
+    });
+    const incomplete = CandidateReportSchema.parse(
+      (await read(insufficient.id).expect(200)).body.data,
+    );
+    expect(incomplete.difference).toBeNull();
+    expect(
+      incomplete.history.find(({ id }) => id === prior.id)?.comparison,
+    ).toEqual({ status: "selected_insufficient_data" });
+    await read(foreign.id).expect(404);
+    await read(unownedRun.id).expect(404);
+  });
+
+  it("keeps historical selections in the bounded window and validates recorded comparisons beyond it", async () => {
+    const label = "history-window";
+    const owner = await candidate(label);
+    const metadata = { scoringVersion: 1, scoringRuleVersion: 1 };
+    const at = (day: number) => new Date(Date.UTC(2026, 10, day, 12));
+    const priorRun = await makeRun(owner.id);
+    const prior = await makeScore(owner.id, priorRun.id, 60, at(1), metadata);
+    const selectedRun = await makeRun(owner.id);
+    const selected = await makeScore(
+      owner.id,
+      selectedRun.id,
+      80,
+      at(22),
+      metadata,
+    );
+    const run = await makeRun(owner.id);
+    await prisma.candidateScore.createMany({
+      data: Array.from({ length: 20 }, (_, index) => ({
+        candidateProfileId: owner.id,
+        collectionRunId: run.id,
+        role: selected.role,
+        confidenceLevel: selected.confidenceLevel,
+        dataTrustScore: 0,
+        overallScore: 35,
+        scoredAt: at(index + 2),
+        componentBreakdown: [],
+        evidenceSummary: { ...metadata, scoringVersion: 2 },
+      })),
+    });
+    await prisma.candidateScore.update({
+      where: { id: selected.id },
+      data: {
+        evidenceSummary: {
+          ...metadata,
+          difference: {
+            priorScoreId: prior.id,
+            currentScoreId: selected.id,
+            overallScoreDelta: -31,
+            dataTrustScoreDelta: 0,
+            components: [],
+          },
+        },
+      },
+    });
+    const read = (scoreId?: string) =>
+      browse()
+        .get(reportPath)
+        .query(scoreId ? { scoreId } : {})
+        .set(headers(label));
+
+    const latest = CandidateReportSchema.parse(
+      (await read().expect(200)).body.data,
+    );
+    expect(latest.history).toHaveLength(20);
+    expect(latest.history.some(({ id }) => id === prior.id)).toBe(false);
+    expect(latest.difference).toMatchObject({
+      priorScoreId: prior.id,
+      overallScoreDelta: 20,
+    });
+
+    const historical = CandidateReportSchema.parse(
+      (await read(prior.id).expect(200)).body.data,
+    );
+    expect(historical.history).toMatchObject([
+      { id: prior.id, comparison: { status: "selected" } },
+    ]);
+
+    await prisma.candidateScore.update({
+      where: { id: prior.id },
+      data: { evidenceSummary: { ...metadata, scoringRuleVersion: 2 } },
+    });
+    const changed = CandidateReportSchema.parse(
+      (await read().expect(200)).body.data,
+    );
+    expect(changed.difference).toBeNull();
   });
 
   it("enforces authentication, candidate role and request ownership on both endpoints", async () => {

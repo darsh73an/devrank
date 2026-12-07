@@ -1,3 +1,4 @@
+import type { PlatformErrorReason } from "@devrank/contracts";
 import { ApiClientError } from "./api";
 import { getSessionToken } from "./session";
 
@@ -7,6 +8,7 @@ export type ActionResult<T> =
       error: string;
       status: number;
       retryAt?: string;
+      platformReason?: PlatformErrorReason;
     };
 
 export async function runAuthenticatedAction<T>(
@@ -24,6 +26,7 @@ export async function runAuthenticatedAction<T>(
           : error.message,
       status: error.status,
       retryAt: error.retryAt,
+      ...(error.platformReason && { platformReason: error.platformReason }),
     };
   }
 }

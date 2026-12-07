@@ -6,6 +6,7 @@ import {
   type Platform,
 } from "@devrank/contracts";
 import { z } from "zod";
+import { PlatformError } from "./platformErrors";
 import { normalizePlatformAccount } from "./platformNormalizer";
 
 export type TokenPlatform = keyof typeof PLATFORM_VERIFICATION_INSTRUCTIONS;
@@ -34,29 +35,41 @@ export type VerificationFetchers = {
   profileFields: (
     platform: TokenPlatform,
     handle: string,
-  ) => Promise<readonly (string | null | undefined)[]>;
+  ) => Promise<readonly (string | null | undefined)[] | null>;
   githubLinkSources: (
     handle: string,
-  ) => Promise<readonly (string | null | undefined)[]>;
+  ) => Promise<readonly (string | null | undefined)[] | null>;
 };
 
 export function createPlatformVerifier(
   fetchers: VerificationFetchers = createVerificationFetchers(),
 ) {
-  async function fetchEvidence<T>(read: () => Promise<T>) {
+  async function fetchEvidence<T>(
+    platform: Platform,
+    read: () => Promise<T | null>,
+  ) {
+    const name = PLATFORM_METADATA[platform].displayName;
+    let evidence;
     try {
-      return await read();
+      evidence = await read();
     } catch {
-      throw Object.assign(
-        new Error("Could not read public platform verification data"),
-        { status: 502 },
+      throw new PlatformError(
+        "upstream_unavailable",
+        `DevRank could not read public data from ${name}. Try again shortly.`,
       );
     }
+    if (evidence === null) {
+      throw new PlatformError(
+        "profile_unavailable",
+        `DevRank could not find the public ${name} profile. Check that the linked handle is correct and the profile is public, then try again.`,
+      );
+    }
+    return evidence;
   }
 
   return {
     async hasToken(platform: TokenPlatform, handle: string, token: string) {
-      const fields = await fetchEvidence(() =>
+      const fields = await fetchEvidence(platform, () =>
         fetchers.profileFields(platform, handle),
       );
       return fields.some((field) =>
@@ -67,7 +80,7 @@ export function createPlatformVerifier(
       githubHandle: string,
       accounts: T[],
     ) {
-      const sources = await fetchEvidence(() =>
+      const sources = await fetchEvidence("github", () =>
         fetchers.githubLinkSources(githubHandle),
       );
       const urls = sources.flatMap(
@@ -212,7 +225,7 @@ export function createVerificationFetchers(
       switch (platform) {
         case "github": {
           const profile = await getGithubProfile(rawHandle);
-          return [profile?.bio, profile?.name];
+          return profile ? [profile.bio, profile.name] : null;
         }
         case "leetcode": {
           const response = await json(
@@ -233,14 +246,14 @@ export function createVerificationFetchers(
           );
           const user = response?.data.matchedUser;
           if (user) requireMatchingHandle(user.username, rawHandle);
-          return [user?.profile.realName, user?.profile.aboutMe];
+          return user ? [user.profile.realName, user.profile.aboutMe] : null;
         }
         case "codeforces": {
           const response = await json(
             codeforcesUsers,
             `https://codeforces.com/api/user.info?handles=${encoded}`,
           );
-          if (!response) return [];
+          if (!response) return null;
           const user = response.result[0];
           requireMatchingHandle(user?.handle, rawHandle);
           return [user.firstName, user.lastName];
@@ -251,13 +264,13 @@ export function createVerificationFetchers(
             `https://www.codewars.com/api/v1/users/${encoded}`,
           );
           if (user) requireMatchingHandle(user.username, rawHandle);
-          return [user?.name];
+          return user ? [user.name] : null;
         }
         case "atcoder": {
           const html = await read(
             `${PLATFORM_METADATA.atcoder.buildProfileUrl(rawHandle)}?lang=en`,
           );
-          if (!html) return [];
+          if (html === null) return null;
           requireMatchingHandle(
             html.match(
               /<title>\s*([a-zA-Z0-9_-]+)\s*-\s*AtCoder\s*<\/title>/i,
@@ -283,7 +296,7 @@ export function createVerificationFetchers(
         ),
         getGithubReadme(rawHandle),
       ]);
-      if (!profile) throw new Error("GitHub profile unavailable");
+      if (!profile) return null;
       const blog = profile.blog?.trim();
       return [
         profile.bio,

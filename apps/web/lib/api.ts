@@ -3,6 +3,8 @@ import {
   ApiSuccessResponseSchema,
   AuthMeResponseSchema,
   IsoDateTimeSchema,
+  PlatformErrorDetailsSchema,
+  type PlatformErrorReason,
   type SelectUserRole,
 } from "@devrank/contracts";
 
@@ -13,6 +15,7 @@ export class ApiClientError extends Error {
     public readonly status: number,
     message: string,
     public readonly retryAt?: string,
+    public readonly platformReason?: PlatformErrorReason,
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -72,13 +75,30 @@ export async function requestApi<T>(
     if (result.success) return result.data.data;
   } else {
     const result = ApiErrorResponseSchema.safeParse(body);
-    if ((response.status < 500 || response.status === 502) && result.success) {
-      const { message, details } = result.data.error;
+    if (result.success) {
+      const { code, message, details } = result.data.error;
+      const platformReason =
+        PlatformErrorDetailsSchema.safeParse(details).data?.reason;
+      if (
+        response.status >= 500 &&
+        !(
+          response.status === 502 &&
+          code === "EXTERNAL_SERVICE_ERROR" &&
+          platformReason === "upstream_unavailable"
+        )
+      ) {
+        throw new ApiClientError(response.status, fallback);
+      }
       const retryAt =
         details && typeof details === "object" && "retryAt" in details
           ? IsoDateTimeSchema.safeParse(details.retryAt).data
           : undefined;
-      throw new ApiClientError(response.status, message, retryAt);
+      throw new ApiClientError(
+        response.status,
+        message,
+        retryAt,
+        platformReason,
+      );
     }
   }
   throw new ApiClientError(response.status, fallback);

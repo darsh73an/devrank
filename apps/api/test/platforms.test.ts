@@ -17,6 +17,7 @@ import { errorHandler } from "../src/middleware/errorHandler";
 import { requestId } from "../src/middleware/requestId";
 import { createAuthRouter } from "../src/routes/auth";
 import { createCandidateRouter } from "../src/routes/candidate";
+import { platformWriteError } from "../src/services/platformAccounts";
 import { normalizePlatformAccount } from "../src/services/platformNormalizer";
 
 const examples: [Platform, string, string][] = [
@@ -210,6 +211,45 @@ describe("candidate platform API", () => {
     expectError(await link("links", input), 400, "VALIDATION_ERROR");
   });
 
+  it.each([
+    [
+      { platform: "atcoder", handle: "with spaces" },
+      "invalid_handle",
+      "letters, numbers",
+    ],
+    [
+      { platform: "unknown-private", handle: "dev" },
+      "unsupported_platform",
+      "Linked accounts",
+    ],
+    [
+      {
+        platform: "github",
+        handle: "https://dev:private-password@github.com/dev",
+      },
+      "invalid_profile_url",
+      "https://github.com/your-handle",
+    ],
+    [
+      {
+        platform: "github",
+        handle: "dev",
+        profileUrl: "https://github.com/another",
+      },
+      "profile_url_mismatch",
+      "same account",
+    ],
+  ])("gives safe link guidance for %j", async (input, reason, guidance) => {
+    const result = await link("links", input);
+    expectError(result, 400, "VALIDATION_ERROR");
+    expect(result.body.error).toMatchObject({
+      details: { reason },
+      message: expect.stringContaining(guidance),
+      requestId: result.headers["x-request-id"],
+    });
+    expect(result.text).not.toMatch(/private-password|unknown-private/);
+  });
+
   it("serializes concurrent links to the same candidate and platform", async () => {
     const [first, second] = await Promise.all([
       link("other", { platform: "codewars", handle: "first-concurrent" }),
@@ -246,17 +286,28 @@ describe("candidate platform API", () => {
       where: { id: owner.id },
       data: { isVerified: true },
     });
-    expectError(
-      await link("other", { platform: "leetcode", handle }),
-      409,
-      "CONFLICT",
-    );
+    const conflict = await link("other", { platform: "leetcode", handle });
+    expectError(conflict, 409, "CONFLICT");
+    expect(conflict.body.error).toMatchObject({
+      message: expect.stringContaining(
+        "already verified on another DevRank profile",
+      ),
+      details: { reason: "duplicate_account" },
+    });
     await expect(
-      prisma.platformAccount.update({
-        where: { id: other.id },
-        data: { isVerified: true },
-      }),
-    ).rejects.toMatchObject({ code: "P2002" });
+      prisma.platformAccount
+        .update({
+          where: { id: other.id },
+          data: { isVerified: true },
+        })
+        .catch((error: unknown) => {
+          throw platformWriteError(error);
+        }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "CONFLICT",
+      reason: "duplicate_account",
+    });
     expect(
       accountFrom(await link("owner", { platform: "leetcode", handle }))
         .isVerified,

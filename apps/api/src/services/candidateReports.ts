@@ -4,6 +4,8 @@ import {
   CandidateReportQuerySchema,
   CandidateReportSchema,
   CandidateScoreDifferenceSchema,
+  CandidateScoreSchema,
+  compareCandidateScores,
   CodeAnalysisReportSchema,
   EvidenceCoverageSchema,
   FeedbackReportSchema,
@@ -13,6 +15,7 @@ import {
   ReportRepositoryProvenanceSchema,
   ReportScoreExplanationSchema,
   ScoreComponentItemSchema,
+  ScoreHistoryItemSchema,
   type AssessmentEvidenceTrust,
   type EvidenceProvenance,
   type EvidenceStaleWarning,
@@ -89,19 +92,17 @@ const repoDetails = z.object({
     .optional(),
 });
 
-const scoreSummaryFields = {
-  id: true,
-  role: true,
-  overallScore: true,
-  isInsufficientData: true,
-  confidenceLevel: true,
-  dataTrustScore: true,
-  scoredAt: true,
-  evidenceSummary: true,
-} as const satisfies Prisma.CandidateScoreSelect;
-
 export function presentScore(
-  score: Pick<CandidateScore, keyof typeof scoreSummaryFields>,
+  score: Pick<
+    CandidateScore,
+    | "role"
+    | "overallScore"
+    | "isInsufficientData"
+    | "confidenceLevel"
+    | "dataTrustScore"
+    | "scoredAt"
+    | "evidenceSummary"
+  >,
 ) {
   const stored = CandidateEvidenceSummarySchema.safeParse(
     score.evidenceSummary,
@@ -607,6 +608,58 @@ export function getCandidateEvidence(userId: string, query: ReportQuery) {
   });
 }
 
+const scoringConfiguration = z.object({
+  scoringVersion: z.number().int().positive(),
+  scoringRuleVersion: z.number().int().positive(),
+  scoringRuleHash: z.string().min(1).optional(),
+});
+
+function readComparableSnapshot(row: CandidateScore) {
+  return CandidateScoreSchema.safeParse({
+    ...row,
+    scoredAt: row.scoredAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+  }).data;
+}
+
+type HistoryComparison = NonNullable<
+  z.infer<typeof ScoreHistoryItemSchema>["comparison"]
+>;
+
+function compareHistoryItem(
+  selected: CandidateScore,
+  prior: CandidateScore,
+): HistoryComparison {
+  if (selected.id === prior.id) return { status: "selected" };
+  if (prior.isInsufficientData) return { status: "insufficient_data" };
+  if (selected.isInsufficientData)
+    return { status: "selected_insufficient_data" };
+  if (
+    !scoringConfiguration.safeParse(selected.evidenceSummary).success ||
+    !scoringConfiguration.safeParse(prior.evidenceSummary).success
+  )
+    return { status: "unknown_configuration" };
+
+  const currentSnapshot = readComparableSnapshot(selected);
+  const priorSnapshot = readComparableSnapshot(prior);
+  const difference = currentSnapshot
+    ? compareCandidateScores(currentSnapshot, priorSnapshot)
+    : null;
+  if (!difference) return { status: "incompatible" };
+
+  return {
+    status: "comparable",
+    difference: {
+      ...difference,
+      dataTrustScoreDelta:
+        presentScore(prior).dataTrustScore === null ||
+        presentScore(selected).dataTrustScore === null
+          ? null
+          : difference.dataTrustScoreDelta,
+    },
+  };
+}
+
 export function getCandidateReport(userId: string, query: ReportQuery) {
   return withCandidateProfile(userId, async (tx, candidateProfileId) => {
     const score = await findReportScore(tx, candidateProfileId, query);
@@ -619,50 +672,53 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
       where: { id: candidateProfileId },
       select: { targetRole: true },
     });
-    const role = score?.role ?? query.role ?? targetRole;
-    const history = role
+    const history = score
       ? await tx.candidateScore.findMany({
           where: {
             candidateProfileId,
             collectionRun: { candidateProfileId },
-            role,
+            role: score.role,
+            OR: [
+              { scoredAt: { lt: score.scoredAt } },
+              { scoredAt: score.scoredAt, id: { lte: score.id } },
+            ],
           },
           orderBy: [{ scoredAt: "desc" }, { id: "desc" }],
-          select: scoreSummaryFields,
           take: 20,
         })
       : [];
-    const rawDifference = CandidateScoreDifferenceSchema.safeParse(
+    const historyItems = score
+      ? history.map((prior) => ({
+          id: prior.id,
+          ...presentScore(prior),
+          comparison: compareHistoryItem(score, prior),
+        }))
+      : [];
+    const latestComparison = historyItems.find(
+      ({ comparison }) => comparison.status === "comparable",
+    )?.comparison;
+    let difference =
+      latestComparison?.status === "comparable"
+        ? latestComparison.difference
+        : null;
+
+    // A recorded comparison may point to an older snapshot beyond the list.
+    const recorded = CandidateScoreDifferenceSchema.safeParse(
       summary.difference,
     ).data;
-    let difference = null;
     if (
       score &&
-      !score.isInsufficientData &&
-      rawDifference?.currentScoreId === score.id
+      !difference &&
+      recorded?.currentScoreId === score.id &&
+      !history.some(({ id }) => id === recorded.priorScoreId)
     ) {
-      const prior = await tx.candidateScore.findFirst({
-        where: {
-          candidateProfileId,
-          collectionRun: { candidateProfileId },
-          id: rawDifference.priorScoreId,
-          role: score.role,
-          isInsufficientData: false,
-          scoredAt: { lt: score.scoredAt },
-          collectionRunId: { not: score.collectionRunId },
-        },
-        select: scoreSummaryFields,
+      const prior = await findReportScore(tx, candidateProfileId, {
+        role: score.role,
+        scoreId: recorded.priorScoreId,
       });
-      if (prior) {
-        difference = {
-          ...rawDifference,
-          dataTrustScoreDelta:
-            presentScore(prior).dataTrustScore === null ||
-            presentScore(score).dataTrustScore === null
-              ? null
-              : rawDifference.dataTrustScoreDelta,
-        };
-      }
+      const comparison = prior && compareHistoryItem(score, prior);
+      if (comparison?.status === "comparable")
+        difference = comparison.difference;
     }
     const [feedback, run] = score
       ? await Promise.all([
@@ -728,7 +784,7 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
         evidenceSummary: summary,
       },
       difference,
-      history: history.map((item) => ({ id: item.id, ...presentScore(item) })),
+      history: historyItems,
       feedbackReport: feedbackReport
         ? {
             ...feedbackReport,

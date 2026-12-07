@@ -105,6 +105,44 @@ describe("public profile fetchers", () => {
     ).rejects.toMatchObject({ status: 502 });
   });
 
+  it.each([
+    [
+      "github",
+      () => new Response(null, { status: 404 }),
+      "profile_unavailable",
+    ],
+    [
+      "leetcode",
+      () => Response.json({ data: { matchedUser: null } }),
+      "profile_unavailable",
+    ],
+    [
+      "github",
+      () => new Response("Bearer private-provider-token", { status: 429 }),
+      "upstream_unavailable",
+    ],
+    [
+      "leetcode",
+      () => Response.json({ secret: "private-provider-token" }),
+      "upstream_unavailable",
+    ],
+  ] as const)(
+    "classifies failed %s profile lookups",
+    async (platform, response, reason) => {
+      const verifier = createPlatformVerifier(
+        createVerificationFetchers(
+          vi.fn<typeof fetch>().mockResolvedValue(response()),
+        ),
+      );
+      await expect(
+        verifier.hasToken(platform, "dev", token),
+      ).rejects.toMatchObject({
+        reason,
+        message: expect.not.stringContaining("private-provider-token"),
+      });
+    },
+  );
+
   it("uses GitHub profile, social links and public root README without requesting embedded links", async () => {
     const fixtures = new Map<string, Response>([
       [
@@ -184,7 +222,9 @@ const auth = createRequireAuth({
   }),
 });
 const profileFields =
-  vi.fn<(platform: TokenPlatform, handle: string) => Promise<string[]>>();
+  vi.fn<
+    (platform: TokenPlatform, handle: string) => Promise<string[] | null>
+  >();
 const githubLinkSources = vi.fn<(handle: string) => Promise<string[]>>();
 const app = express();
 app.use(requestId, express.json());
@@ -227,6 +267,7 @@ function expectError(response: request.Response, status: number, code: string) {
   const { error } = ApiErrorResponseSchema.parse(response.body);
   expect(error.code).toBe(code);
   expect(error.requestId).toBe(response.headers["x-request-id"]);
+  return error;
 }
 
 async function issue(label: string, platform: Platform) {
@@ -324,31 +365,59 @@ describe("candidate verification API", () => {
     },
   );
 
-  it("rejects wrong, embedded and expired tokens and keeps the challenge after an upstream failure", async () => {
+  it("gives actionable verification errors, preserves the challenge on failure, and supports renewal", async () => {
     const initial = accountData(await link("invalid", "leetcode"));
+    expect(
+      expectError(
+        await post("invalid", "leetcode/verify"),
+        400,
+        "VALIDATION_ERROR",
+      ),
+    ).toMatchObject({
+      details: { reason: "challenge_required" },
+      message: expect.stringContaining("Get a verification token"),
+    });
     const challenge = await issue("invalid", "leetcode");
-    expectError(
-      await post("invalid", "leetcode/verify", {
-        verificationToken: "incorrect",
-      }),
-      400,
-      "VALIDATION_ERROR",
-    );
+    const mismatch = await post("invalid", "leetcode/verify", {
+      verificationToken: "incorrect-private-token",
+    });
+    expect(expectError(mismatch, 400, "VALIDATION_ERROR")).toMatchObject({
+      details: { reason: "challenge_mismatch" },
+      message: expect.stringContaining("Renew the challenge"),
+    });
+    expect(mismatch.text).not.toContain("incorrect-private-token");
     profileFields.mockResolvedValueOnce([
       `prefix-${challenge.verificationToken}`,
       `${challenge.verificationToken}123`,
     ]);
-    expectError(
-      await post("invalid", "leetcode/verify"),
-      400,
-      "VALIDATION_ERROR",
+    expect(
+      expectError(
+        await post("invalid", "leetcode/verify"),
+        400,
+        "VALIDATION_ERROR",
+      ),
+    ).toMatchObject({
+      details: { reason: "token_not_found" },
+      message: expect.stringContaining(
+        "public LeetCode About Me or display name",
+      ),
+    });
+    profileFields.mockRejectedValueOnce(
+      new Error("Bearer private-provider-token"),
     );
-    profileFields.mockRejectedValueOnce(new Error("offline"));
-    expectError(
-      await post("invalid", "leetcode/verify"),
-      502,
-      "EXTERNAL_SERVICE_ERROR",
-    );
+    const upstream = await post("invalid", "leetcode/verify");
+    expect(expectError(upstream, 502, "EXTERNAL_SERVICE_ERROR")).toMatchObject({
+      details: { reason: "upstream_unavailable" },
+      message: expect.stringContaining("Try again shortly"),
+    });
+    expect(upstream.text).not.toContain("private-provider-token");
+    profileFields.mockResolvedValueOnce(null);
+    expect(
+      expectError(await post("invalid", "leetcode/verify"), 404, "NOT_FOUND"),
+    ).toMatchObject({
+      details: { reason: "profile_unavailable" },
+      message: expect.stringContaining("Check that the linked handle"),
+    });
     expect(
       await prisma.platformAccount.findUniqueOrThrow({
         where: { id: initial.id },
@@ -361,11 +430,24 @@ describe("candidate verification API", () => {
       where: { id: initial.id },
       data: { verificationExpiresAt: new Date(0) },
     });
-    expectError(
-      await post("invalid", "leetcode/verify"),
-      400,
-      "VALIDATION_ERROR",
-    );
+    const expired = await post("invalid", "leetcode/verify");
+    expect(expectError(expired, 400, "VALIDATION_ERROR")).toMatchObject({
+      details: { reason: "challenge_expired" },
+      message: expect.stringContaining("replace the old token"),
+    });
+    expect(expired.text).not.toContain(challenge.verificationToken);
+    const renewed = await issue("invalid", "leetcode");
+    expect(renewed.verificationToken).not.toBe(challenge.verificationToken);
+    profileFields.mockResolvedValueOnce([renewed.verificationToken]);
+    expect(
+      accountData(await post("invalid", "leetcode/verify")).isVerified,
+    ).toBe(true);
+    expect(
+      expectError(await post("invalid", "leetcode/challenge"), 409, "CONFLICT"),
+    ).toMatchObject({
+      details: { reason: "already_verified" },
+      message: expect.stringContaining("already linked and verified"),
+    });
   });
 
   it("rejects an unlinked account, invalid platform, and unsupported direct challenge", async () => {
@@ -377,11 +459,16 @@ describe("candidate verification API", () => {
       "VALIDATION_ERROR",
     );
     accountData(await link("invalid", "gfg"));
-    expectError(
-      await post("invalid", "gfg/challenge"),
-      400,
-      "VALIDATION_ERROR",
-    );
+    expect(
+      expectError(
+        await post("invalid", "gfg/challenge"),
+        400,
+        "VALIDATION_ERROR",
+      ),
+    ).toMatchObject({
+      details: { reason: "cross_link_required" },
+      message: expect.stringContaining("enter self-reported stats"),
+    });
   });
 
   it("verifies all six matching GitHub cross-links and ignores off-domain or mismatched links", async () => {
@@ -399,6 +486,17 @@ describe("candidate verification API", () => {
       accountData(await link("cross", platform));
     const challenge = await issue("cross", "leetcode");
 
+    githubLinkSources.mockRejectedValueOnce(
+      new Error("private-github-details"),
+    );
+    const unavailable = await post("cross", "github/cross-links");
+    expect(
+      expectError(unavailable, 502, "EXTERNAL_SERVICE_ERROR"),
+    ).toMatchObject({
+      details: { reason: "upstream_unavailable" },
+      message: expect.stringContaining("GitHub"),
+    });
+    expect(unavailable.text).not.toContain("private-github-details");
     githubLinkSources.mockResolvedValueOnce([
       "https://leetcode.com.evil.test/u/verification-cross",
       "https://codeforces.com/profile/different-user",

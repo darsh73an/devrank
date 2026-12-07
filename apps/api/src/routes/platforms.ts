@@ -5,15 +5,22 @@ import {
   LinkPlatformAccountSchema,
   ManualPlatformStatsSchema,
   PlatformAccountSchema,
-  PlatformSchema,
+  invalidPlatformHandleMessage,
 } from "@devrank/contracts";
 import { prisma } from "../db";
 import {
   linkPlatformAccount,
   auditAccount,
   platformCollectionMethod,
+  platformWriteError,
   serializePlatformAccount,
 } from "../services/platformAccounts";
+import {
+  accountNotLinked,
+  PlatformError,
+  requireSupportedPlatform,
+} from "../services/platformErrors";
+import { invalidProfile } from "../services/platformNormalizer";
 import { withCandidateProfile } from "../services/candidateProfiles";
 
 import { createPlatformVerificationRouter } from "./platformVerification";
@@ -53,7 +60,21 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
 
   router.put("/", async (req, res, next) => {
     try {
-      const input = LinkPlatformAccountSchema.parse(req.body);
+      const platform = requireSupportedPlatform(req.body?.platform);
+      const parsed = LinkPlatformAccountSchema.safeParse(req.body);
+      if (!parsed.success) {
+        const invalidFields = parsed.error.issues.map(({ path }) => path[0]);
+        if (invalidFields.includes("handle")) {
+          throw new PlatformError(
+            "invalid_handle",
+            invalidPlatformHandleMessage(platform),
+          );
+        }
+        if (invalidFields.includes("profileUrl"))
+          throw invalidProfile(platform);
+        throw parsed.error;
+      }
+      const input = parsed.data;
       const response = await withCandidateProfile(
         req.authUser!.id,
         async (tx, profileId, userId) => {
@@ -73,13 +94,13 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
       );
       res.json(response);
     } catch (error) {
-      next(error);
+      next(platformWriteError(error));
     }
   });
 
   router.post("/:platform/manual", async (req, res, next) => {
     try {
-      const platform = PlatformSchema.parse(req.params.platform);
+      const platform = requireSupportedPlatform(req.params.platform);
       const manualStats = ManualPlatformStatsSchema.parse(req.body);
       const response = await withCandidateProfile(
         req.authUser!.id,
@@ -94,7 +115,7 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
             where,
             select: { id: true },
           });
-          if (!account) throw notFound("Platform account not found");
+          if (!account) throw accountNotLinked(platform);
           const updated = await tx.platformAccount.update({
             where,
             data: {
@@ -123,7 +144,7 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
 
   router.delete("/:platform", async (req, res, next) => {
     try {
-      const platform = PlatformSchema.parse(req.params.platform);
+      const platform = requireSupportedPlatform(req.params.platform);
       await withCandidateProfile(
         req.authUser!.id,
         async (tx, profileId, userId) => {
@@ -137,7 +158,7 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
             where,
             select: { id: true, platform: true },
           });
-          if (!account) throw notFound("Platform account not found");
+          if (!account) throw accountNotLinked(platform);
           await tx.platformAccount.delete({ where });
           await auditAccount(tx, userId, account, "candidate.platform_deleted");
         },

@@ -187,7 +187,9 @@ describe("candidate evaluation setup", () => {
     vi.mocked(actions.verifyAccount)
       .mockResolvedValueOnce({
         status: 502,
-        error: "Could not read public platform verification data",
+        error:
+          "DevRank could not read public data from LeetCode. Try again shortly.",
+        platformReason: "upstream_unavailable",
       })
       .mockResolvedValueOnce({
         data: { ...account, isVerified: true, verifiedAt: timestamp },
@@ -198,6 +200,9 @@ describe("candidate evaluation setup", () => {
     expect(container.textContent).toContain(challenge.verificationToken);
     await click("Check public profile");
     expect(container.textContent).toContain("Verification data unavailable");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "Try again shortly.",
+    );
     expect(button("Enter manual stats")).toBeTruthy();
     await click("Check public profile");
     expect(actions.verifyAccount).toHaveBeenCalledWith(
@@ -206,6 +211,124 @@ describe("candidate evaluation setup", () => {
     );
     expect(container.textContent).toContain("Verified");
     expect(container.textContent).not.toContain(challenge.verificationToken);
+  });
+
+  it("renders handle guidance, a duplicate conflict, and an already-linked confirmation", async () => {
+    props.profile = {
+      ...props.profile,
+      targetRole: "sde",
+      onboardingStep: "platforms",
+    };
+    const github = { ...account, platform: "github" as const };
+    props.accounts = [github];
+    vi.mocked(actions.linkAccount)
+      .mockResolvedValueOnce({
+        status: 409,
+        platformReason: "duplicate_account",
+        error:
+          "This account is already verified on another DevRank profile. Check the handle or link a different account you own.",
+      })
+      .mockResolvedValueOnce({ data: github });
+    await render();
+
+    const setHandle = async (value: string) => {
+      await act(() => {
+        const input = field("handle");
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )?.set?.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    await setHandle("invalid handle");
+    await click("Update link");
+    expect(actions.linkAccount).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "Enter a GitHub handle",
+    );
+    await setHandle("other-developer");
+    await click("Update link");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "already verified on another DevRank profile",
+    );
+    await setHandle(github.handle.toUpperCase());
+    await click("Update link");
+    expect(container.textContent).toContain(
+      "This GitHub account is already linked.",
+    );
+  });
+
+  it("explains local expiry and renews again when the API rejects a stale challenge", async () => {
+    props.profile = {
+      ...props.profile,
+      targetRole: "sde",
+      onboardingStep: "verification",
+    };
+    props.accounts = [
+      {
+        ...account,
+        verificationToken: "devrank-expired",
+        verificationExpiresAt: timestamp,
+      },
+    ];
+    const challenge = {
+      platform: "leetcode" as const,
+      handle: account.handle,
+      expiresAt: new Date(Date.now() + 30_000).toISOString(),
+      instructions: "Fixture",
+    };
+    vi.mocked(actions.issueChallenge)
+      .mockResolvedValueOnce({
+        data: { ...challenge, verificationToken: "devrank-first" },
+      })
+      .mockResolvedValueOnce({
+        data: { ...challenge, verificationToken: "devrank-renewed" },
+      });
+    vi.mocked(actions.verifyAccount).mockResolvedValueOnce({
+      status: 400,
+      platformReason: "challenge_mismatch",
+      error:
+        "This verification token is out of date. Renew the challenge, replace the token on your public profile, and check again.",
+    });
+    await render();
+    expect(container.textContent).toContain("Your verification token expired.");
+    expect(container.textContent).not.toContain("devrank-expired");
+    await click("Renew challenge");
+    await click("Check public profile");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "This verification token is out of date",
+    );
+    expect(container.textContent).not.toContain("devrank-first");
+    await click("Renew challenge");
+    expect(container.textContent).toContain("devrank-renewed");
+  });
+
+  it("keeps manual stats available when a GitHub cross-link check fails", async () => {
+    props.profile = {
+      ...props.profile,
+      targetRole: "sde",
+      onboardingStep: "verification",
+    };
+    props.accounts = [
+      { ...account, platform: "github", id: "github", isVerified: true },
+      { ...account, platform: "gfg", collectionMethod: "manual_entry" },
+    ];
+    vi.mocked(actions.verifyCrossLinks).mockResolvedValueOnce({
+      status: 502,
+      platformReason: "upstream_unavailable",
+      error:
+        "DevRank could not read public data from GitHub. Try again shortly.",
+    });
+    await render();
+    expect(button("Enter manual stats")).toBeTruthy();
+    await click("Check GitHub profile links");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "DevRank could not read public data from GitHub",
+    );
+    expect(button("Enter manual stats").disabled).toBe(false);
+    expect(container.textContent).toContain("manual stats as self-reported");
   });
 
   it("validates PDF selection, displays server validation feedback, and supports upload and deletion", async () => {

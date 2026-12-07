@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  invalidPlatformHandleMessage,
   LinkPlatformAccountSchema,
   PLATFORM_METADATA,
   PLATFORM_VERIFICATION_INSTRUCTIONS,
@@ -169,7 +170,7 @@ export function PlatformSteps({
             if (!parsed.success) {
               operation.setMessage({
                 error: true,
-                text: "Enter a valid platform handle or public profile URL.",
+                text: invalidPlatformHandleMessage(selected),
               });
               return;
             }
@@ -178,7 +179,18 @@ export function PlatformSteps({
               (account) => {
                 onAccount(account);
                 setHandle("");
-                return `${platformLabel(account.platform)} account saved.`;
+                const existing = accounts.find(
+                  ({ platform }) => platform === account.platform,
+                );
+                if (
+                  existing?.handle.toLowerCase() ===
+                  account.handle.toLowerCase()
+                ) {
+                  return `This ${platformLabel(account.platform)} account is already linked.`;
+                }
+                return existing
+                  ? `${platformLabel(account.platform)} link updated.`
+                  : `${platformLabel(account.platform)} account linked.`;
               },
             );
           }}
@@ -203,7 +215,7 @@ export function PlatformSteps({
             Handle or public profile URL
             <input
               className={inputClass}
-              required
+              name="handle"
               value={handle}
               maxLength={512}
               onChange={(event) => setHandle(event.target.value)}
@@ -221,6 +233,13 @@ export function PlatformSteps({
           No accounts linked. You can add them now or continue and return later.
         </p>
       )}
+      {accounts.some(({ platform }) => platform !== "github") && (
+        <p className="text-sm text-foreground-muted">
+          You can enter manual stats for linked coding platforms even if
+          verification or automatic collection is unavailable. DevRank records
+          manual stats as self-reported.
+        </p>
+      )}
       {accounts.length > 0 && (
         <ul className="divide-y divide-line rounded-md border border-line">
           {accounts.map((account) => {
@@ -236,6 +255,9 @@ export function PlatformSteps({
               Date.parse(verificationExpiresAt) > now
                 ? verificationToken
                 : null;
+            const expired = Boolean(
+              verificationToken && verificationExpiresAt && !currentToken,
+            );
             const instructions =
               PLATFORM_VERIFICATION_INSTRUCTIONS[
                 platform as keyof typeof PLATFORM_VERIFICATION_INSTRUCTIONS
@@ -264,7 +286,9 @@ export function PlatformSteps({
                         ? "Verified"
                         : currentToken
                           ? "Challenge pending"
-                          : "Unverified"}
+                          : expired
+                            ? "Challenge expired"
+                            : "Unverified"}
                     </Badge>
                     {unavailable.includes(platform) && (
                       <Badge variant="warning">
@@ -280,6 +304,13 @@ export function PlatformSteps({
                   !isVerified &&
                   (instructions ? (
                     <div className="space-y-2">
+                      {expired && (
+                        <p className="text-sm text-foreground-muted">
+                          Your verification token expired. Renew the challenge,
+                          replace the old token on your public profile, and
+                          check again.
+                        </p>
+                      )}
                       {currentToken && (
                         <div className="space-y-1 text-sm">
                           <p>{instructions}</p>
@@ -324,22 +355,32 @@ export function PlatformSteps({
                               return `${platformLabel(platform)} ownership verified.`;
                             },
                           );
-                          if (result)
-                            setUnavailable((previous) =>
-                              "status" in result && result.status === 502
-                                ? [
-                                    ...previous.filter(
-                                      (item) => item !== platform,
-                                    ),
-                                    platform,
-                                  ]
-                                : previous.filter((item) => item !== platform),
+                          if (!result) return;
+                          const failed = "error" in result;
+                          setUnavailable((previous) => {
+                            const remaining = previous.filter(
+                              (item) => item !== platform,
                             );
+                            return failed &&
+                              (result.platformReason ===
+                                "upstream_unavailable" ||
+                                result.platformReason === "profile_unavailable")
+                              ? [...remaining, platform]
+                              : remaining;
+                          });
+                          if (
+                            failed &&
+                            (result.platformReason === "challenge_expired" ||
+                              result.platformReason === "challenge_mismatch" ||
+                              result.platformReason === "challenge_required")
+                          ) {
+                            onAccount({ ...account, verificationToken: null });
+                          }
                         }}
                       >
                         {currentToken
                           ? "Check public profile"
-                          : verificationToken
+                          : verificationExpiresAt
                             ? "Renew challenge"
                             : "Get verification token"}
                       </Button>
@@ -350,7 +391,7 @@ export function PlatformSteps({
                       verified GitHub profile or profile README.
                     </p>
                   ))}
-                {(!verification || unavailable.includes(platform)) && (
+                {(!verification || platform !== "github") && (
                   <div className="flex flex-wrap gap-2">
                     {platform !== "github" && (
                       <Button
@@ -415,7 +456,7 @@ export function PlatformSteps({
                 );
                 return verified.length
                   ? `Verified ${verified.map(({ platform }) => platformLabel(platform)).join(", ")}.`
-                  : "No matching profile links were found.";
+                  : "No matching profile links were found. Add the public profile URLs for your linked accounts to your GitHub profile or profile README, then check again.";
               })
             }
           >

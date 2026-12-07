@@ -81,7 +81,9 @@ it("returns the evaluation cooldown time and safe upstream verification errors",
           success: false,
           error: {
             code: "EXTERNAL_SERVICE_ERROR",
-            message: "Could not read public platform verification data",
+            message:
+              "DevRank could not read public data from LeetCode. Try again shortly.",
+            details: { reason: "upstream_unavailable" },
           },
         },
         { status: 502 },
@@ -107,7 +109,30 @@ it("returns the evaluation cooldown time and safe upstream verification errors",
     ),
   ).rejects.toMatchObject({
     status: 502,
-    message: "Could not read public platform verification data",
+    message:
+      "DevRank could not read public data from LeetCode. Try again shortly.",
+    platformReason: "upstream_unavailable",
+  });
+});
+
+it("hides unclassified upstream error messages", async () => {
+  const { requestApi } = await import("./api");
+  request.mockResolvedValue(
+    Response.json(
+      {
+        success: false,
+        error: { code: "EXTERNAL_SERVICE_ERROR", message: "Provider details" },
+      },
+      { status: 502 },
+    ),
+  );
+  await expect(
+    requestApi("/api/v1/candidate/platforms/github/verify", "session-token", {
+      safeParse: () => ({ success: false }),
+    }),
+  ).rejects.toMatchObject({
+    status: 502,
+    message: "DevRank could not complete your request. Try again.",
   });
 });
 

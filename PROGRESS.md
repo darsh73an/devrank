@@ -43,6 +43,23 @@
 - Skill overlap uses case-insensitive exact matches against supported repository signals. Legacy snapshots can carry fewer coverage details, and stale warnings reflect the assessment's recorded observations.
 - Typecheck, lint, format check, the production build, and `git diff --check` passed. All 521 tests passed with PostgreSQL and Redis. Coverage includes API serialization, deterministic strength selection, job ownership, blind review, consent revocation, and UI rendering. The production build emitted the existing Next.js ESLint plugin detection warning.
 
+## A5 · Candidate Score History
+
+- The candidate dashboard shows stored Developer Scores, readiness labels, and UTC evaluation timestamps for each role. Candidates can open a past assessment and expand compatible rows to see how the overall score, raw component scores, and weighted points changed from that evaluation to the selected one.
+- The trend plots comparable scores in evaluation order on a fixed 0–100 scale. It appears when at least two scores can be compared. Incompatible and insufficient-data snapshots remain visible, including legacy assessments with missing version metadata.
+- Candidate reports use the worker's shared comparator to validate persisted snapshots and calculate differences. Comparisons require matching scoring and rule versions, rule hashes when recorded, and component keys, base weights, and required flags. Historical scores and evidence are read in place. Owner access, consent, public sharing, and deterministic scoring follow the existing paths.
+- The list and trend cover up to 20 assessments per role through the selected snapshot. The existing score breakdown can link to an older compatible snapshot referenced by the selected assessment.
+- All 525 tests passed with PostgreSQL and Redis. Coverage includes report serialization, role and scoring configuration compatibility, score and component changes, withheld scores, scoped history, historical selection, and dashboard rendering.
+- Typecheck, lint, format check, the production build, and `git diff --check` passed. The build emitted the existing Next.js ESLint plugin detection warning.
+
+## A6 · Platform Linking and Verification Error Messages
+
+- Link errors explain valid handle formats, show a platform-specific profile URL example when needed, and guide candidates through unsupported platforms, unlinked accounts, and verified-handle conflicts. Relinking the same account remains idempotent. The app identifies already-linked accounts, and a concurrent verified-handle conflict returns the same response as an existing duplicate.
+- Verification distinguishes missing, expired, and replaced challenges, missing tokens on public profiles, unavailable profiles, and upstream request failures. The wizard shows how to renew a challenge and retry. Linked coding platforms offer manual stats during both onboarding steps, with self-reported attribution.
+- Platform errors use the existing API envelope, status codes, and request IDs, with a stable `error.details.reason` for platform-specific handling. Error responses omit credentials, token values, provider payloads, and database details. Ownership checks, consent, and scoring retain their existing behavior.
+- Coverage includes safe link guidance, challenge renewal, duplicate conflicts and the PostgreSQL uniqueness constraint, provider failure and missing-profile responses, and wizard error rendering. Provider responses are simulated locally. A provider that does not return a clear missing-profile response is treated as an upstream failure.
+- Typecheck, lint, format check, the production build, and `git diff --check` passed. All 537 tests passed with local PostgreSQL and Redis (16 contracts, 51 web, 195 API, and 275 worker). The build emitted the existing Next.js ESLint plugin detection warning.
+
 ## Milestone Tracker
 
 | Day | Milestone | Status | 

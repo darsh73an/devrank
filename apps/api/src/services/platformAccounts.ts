@@ -5,6 +5,7 @@ import {
   PLATFORM_METADATA,
 } from "@devrank/contracts";
 import { Prisma, type PlatformAccount } from "../generated/prisma/client";
+import { duplicatePlatformAccount } from "./platformErrors";
 import { normalizePlatformAccount } from "./platformNormalizer";
 
 export function platformCollectionMethod(
@@ -27,14 +28,27 @@ export async function requireAvailablePlatformHandle(
       AND "isVerified" AND "candidateProfileId" <> ${candidateProfileId}
     LIMIT 1
   `;
-  if (duplicate) {
-    throw Object.assign(
-      new Error(
-        "This platform handle is already verified by another candidate",
-      ),
-      { status: 409 },
-    );
+  if (duplicate) throw duplicatePlatformAccount();
+}
+
+export function platformWriteError(error: unknown) {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  ) {
+    // The partial expression index reports its name through the PostgreSQL adapter.
+    const adapterError = error.meta?.driverAdapterError;
+    if (
+      adapterError &&
+      typeof adapterError === "object" &&
+      "cause" in adapterError &&
+      (adapterError.cause as { constraint?: { index?: string } } | undefined)
+        ?.constraint?.index === "PlatformAccount_verified_platform_handle_key"
+    ) {
+      return duplicatePlatformAccount();
+    }
   }
+  return error;
 }
 
 export async function linkPlatformAccount(

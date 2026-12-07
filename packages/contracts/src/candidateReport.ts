@@ -102,6 +102,24 @@ export const ResumeUploadSchema = z.object({
 });
 
 const scoreHistoryItem = assessmentFields.extend({ id: IdSchema });
+const scoreHistoryComparison = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("comparable"),
+    difference: CandidateScoreDifferenceSchema,
+  }),
+  z.object({
+    status: z.enum([
+      "selected",
+      "insufficient_data",
+      "selected_insufficient_data",
+      "unknown_configuration",
+      "incompatible",
+    ]),
+  }),
+]);
+export const ScoreHistoryItemSchema = scoreHistoryItem.extend({
+  comparison: scoreHistoryComparison.optional(),
+});
 const scoreValue = CandidateScoreSchema.shape.overallScore;
 export const ReportScoreExplanationSchema = z.object({
   readyThreshold: scoreValue.optional(),
@@ -221,7 +239,7 @@ export const CandidateReportSchema = CandidateAssessmentReportSchema.pick({
 }).extend({
   latestScore: ReportScoreSchema.nullable(),
   difference: CandidateScoreDifferenceSchema.nullable(),
-  history: z.array(scoreHistoryItem),
+  history: z.array(ScoreHistoryItemSchema),
   feedbackReport: FeedbackReportSchema.extend({
     source: z.enum(["openai", "deterministic", "unknown"]),
     advisory: z.literal(true),

@@ -93,6 +93,123 @@ it("renders the stored result, measured zero and distinct coverage states with p
   ).toBeUndefined();
 });
 
+it("shows previous scores and component changes, and plots only compatible evaluations", async () => {
+  const [selected, prior] = assessmentFixture.history;
+  const difference = {
+    ...assessmentFixture.difference!,
+    components: [
+      {
+        key: "apiProjects",
+        previousAvailable: true,
+        currentAvailable: true,
+        rawScoreDelta: 5,
+        weightedScoreDelta: -1.5,
+        effectiveWeightDelta: 0,
+      },
+      {
+        key: "databaseEvidence",
+        previousAvailable: true,
+        currentAvailable: false,
+        rawScoreDelta: null,
+        weightedScoreDelta: null,
+        effectiveWeightDelta: 0,
+      },
+    ],
+  };
+  await act(() =>
+    root.render(
+      <ReportView
+        report={{
+          ...assessmentFixture,
+          history: [
+            { ...selected, comparison: { status: "selected" } },
+            {
+              ...prior,
+              id: "insufficient",
+              overallScore: null,
+              readiness: "Insufficient Data",
+              isInsufficientData: true,
+              scoredAt: "2026-11-27T12:00:00.000Z",
+              comparison: { status: "insufficient_data" },
+            },
+            {
+              ...prior,
+              id: "incompatible",
+              overallScore: 95,
+              readiness: "Ready",
+              scoredAt: "2026-11-25T12:00:00.000Z",
+              comparison: { status: "incompatible" },
+            },
+            { ...prior, comparison: { status: "comparable", difference } },
+            {
+              ...prior,
+              id: "legacy",
+              overallScore: 40,
+              scoredAt: "2026-11-18T12:00:00.000Z",
+              comparison: { status: "unknown_configuration" },
+            },
+          ],
+        }}
+        viewingHistory
+      />,
+    ),
+  );
+  const history = [...container.querySelectorAll("section")].find((section) =>
+    section.querySelector("h2")?.textContent?.includes("Evaluation history"),
+  )!;
+  expect(history.textContent).toContain("95 / 100");
+  expect(history.textContent).toContain("Ready");
+  expect(history.textContent).toContain("Score withheld");
+  expect(history.textContent).toContain("Insufficient Data");
+  expect(history.textContent).toContain(
+    "Incompatible with selected assessment",
+  );
+  expect(history.textContent).toContain("scoring metadata unavailable");
+  expect(
+    history
+      .querySelector('a[aria-current="page"] time')
+      ?.getAttribute("datetime"),
+  ).toBe(selected.scoredAt);
+  const details = history.querySelector("details")!;
+  expect(details.querySelector("summary")?.textContent).toContain(
+    "Change to selected · +7.5 points",
+  );
+  await act(() => details.querySelector("summary")?.click());
+  expect(details.open).toBe(true);
+  expect(details.textContent).toContain("API Projects");
+  expect(details.textContent).toContain("+5 raw points · -1.5 weighted points");
+  expect(details.textContent).toContain("Evidence became unavailable");
+  const points = [...history.querySelectorAll("figure li")];
+  expect(
+    points.map((point) =>
+      point.querySelector("[aria-hidden]")?.getAttribute("style"),
+    ),
+  ).toEqual(["height: 60%;", "height: 67.5%;"]);
+  expect(points[0].textContent).toContain("60 / 100");
+});
+
+it("omits the trend for a single evaluation and renders legacy history rows", async () => {
+  await act(() => root.render(<ReportView report={assessmentFixture} />));
+  expect(container.textContent).toContain("60 / 100");
+  expect(container.textContent).not.toContain("Compatible score trend");
+
+  await act(() =>
+    root.render(
+      <ReportView
+        report={{
+          ...assessmentFixture,
+          history: [assessmentFixture.history[0]],
+          difference: null,
+        }}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain(
+    "No earlier evaluations for this role.",
+  );
+  expect(container.textContent).not.toContain("Compatible score trend");
+});
+
 it("explains component points, evidence gaps, readiness and the trust denominator", async () => {
   await act(() => root.render(<ReportView report={assessmentFixture} />));
   const row = (key: string) =>

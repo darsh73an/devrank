@@ -1,23 +1,27 @@
 import {
   HttpUrlSchema,
+  invalidPlatformHandleMessage,
   PLATFORM_METADATA,
   PlatformHandleSchema,
   type Platform,
 } from "@devrank/contracts";
 
+import { PlatformError } from "./platformErrors";
+
 const handlePlaceholder = "profile-handle-placeholder";
 
-function invalidProfile(platform: Platform) {
-  return Object.assign(
-    new Error(
-      `Expected a valid ${PLATFORM_METADATA[platform].displayName} profile URL`,
-    ),
-    { status: 400 },
+export function invalidProfile(platform: Platform) {
+  const metadata = PLATFORM_METADATA[platform];
+  return new PlatformError(
+    "invalid_profile_url",
+    `Enter your public ${metadata.displayName} profile URL, such as ${metadata.buildProfileUrl("your-handle")}.`,
   );
 }
 
 function handleFromUrl(platform: Platform, input: string): string {
-  const url = new URL(HttpUrlSchema.parse(input));
+  const parsedUrl = HttpUrlSchema.safeParse(input);
+  if (!parsedUrl.success) throw invalidProfile(platform);
+  const url = new URL(parsedUrl.data);
   const canonical = new URL(
     PLATFORM_METADATA[platform].buildProfileUrl(handlePlaceholder),
   );
@@ -53,8 +57,13 @@ function handleFromUrl(platform: Platform, input: string): string {
   } catch {
     throw invalidProfile(platform);
   }
-  if (handle !== handle.trim()) throw invalidProfile(platform);
-  return PlatformHandleSchema.parse(handle);
+  if (
+    handle !== handle.trim() ||
+    !PlatformHandleSchema.safeParse(handle).success
+  ) {
+    throw invalidProfile(platform);
+  }
+  return handle;
 }
 
 export function normalizePlatformAccount(
@@ -62,17 +71,26 @@ export function normalizePlatformAccount(
   rawHandle: string,
   rawProfileUrl?: string,
 ) {
-  const handle = /^https?:\/\//.test(rawHandle.trim())
-    ? handleFromUrl(platform, rawHandle)
-    : PlatformHandleSchema.parse(rawHandle);
+  const parsedHandle = PlatformHandleSchema.safeParse(
+    /^https?:\/\//.test(rawHandle.trim())
+      ? handleFromUrl(platform, rawHandle)
+      : rawHandle,
+  );
+  if (!parsedHandle.success) {
+    throw new PlatformError(
+      "invalid_handle",
+      invalidPlatformHandleMessage(platform),
+    );
+  }
+  const handle = parsedHandle.data;
   if (
     rawProfileUrl !== undefined &&
     handleFromUrl(platform, rawProfileUrl).toLowerCase() !==
       handle.toLowerCase()
   ) {
-    throw Object.assign(
-      new Error("Profile URL and handle must identify the same account"),
-      { status: 400 },
+    throw new PlatformError(
+      "profile_url_mismatch",
+      "The handle and profile URL identify different accounts. Enter the handle and URL for the same account.",
     );
   }
   return {

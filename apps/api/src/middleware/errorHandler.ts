@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler } from "express";
 import { ApiErrorResponseSchema } from "@devrank/contracts";
 import { ZodError } from "zod";
+import { PlatformError } from "../services/platformErrors";
 
 type HttpError = Error & {
   status?: number;
@@ -21,7 +22,10 @@ export const errorHandler: ErrorRequestHandler = (
   let code = "INTERNAL_ERROR";
   let message = "An unexpected error occurred";
   let details: unknown;
-  if (error instanceof ZodError) {
+  if (error instanceof PlatformError) {
+    ({ status, code, message } = error);
+    details = { reason: error.reason };
+  } else if (error instanceof ZodError) {
     status = 400;
     code = "VALIDATION_ERROR";
     message = "Request validation failed";
