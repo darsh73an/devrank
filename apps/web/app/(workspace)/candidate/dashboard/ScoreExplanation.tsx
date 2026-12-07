@@ -38,13 +38,10 @@ export const componentDescriptions = new Map([
   ],
 ]);
 
-export function ReadinessExplanation({
-  score,
-  evidence,
-}: {
-  score: ReportScore;
-  evidence: Report["evidence"];
-}) {
+export function explainReadiness(
+  score: ReportScore,
+  evidence: Report["evidence"],
+) {
   const { readiness, overallScore, componentBreakdown, explanation } = score;
   const ready = explanation?.readyThreshold;
   const trainable = explanation?.trainableThreshold;
@@ -99,10 +96,17 @@ export function ReadinessExplanation({
     default:
       reason = "This snapshot does not record a readiness classification.";
   }
+  return { reason, hasEvidenceGaps: hasMinimumGap || missingRequired };
+}
+
+export function ReadinessExplanation({
+  reason,
+  hasEvidenceGaps,
+}: ReturnType<typeof explainReadiness>) {
   return (
     <p className={`text-xs ${muted}`}>
       {reason}{" "}
-      {(hasMinimumGap || missingRequired) && (
+      {hasEvidenceGaps && (
         <a href="#evidence-coverage" className={linkStyle}>
           View evidence gaps
         </a>

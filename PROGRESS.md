@@ -160,6 +160,15 @@ Example response from `GET /api/v1/admin/metrics/failed-runs`:
 - Changed the worker’s GitHub analyzer, scanner, collection cache, and scoring modules, the shared assessment and candidate-report contracts, the candidate-report API, and the dashboard evidence drawer. Added collector, scoring, PostgreSQL snapshot, API, and dashboard regression coverage.
 - Typecheck, lint, format check, the production build, and `git diff --check` passed. All 557 tests passed with PostgreSQL and Redis (16 contracts, 52 web, 206 API, and 283 worker). The build emitted the existing Next.js ESLint plugin detection warning.
 
+## B4 · Candidate JSON Report Export
+
+- **Download JSON** and **Copy JSON** export the assessment displayed in the candidate dashboard, including an explicitly selected historical snapshot. The download is named `devrank-report.json`. If clipboard access is blocked, the dashboard displays selectable JSON.
+- The document contains `schemaVersion: 1`, a UTC `exportedAt` timestamp, and a `report` object with `targetRole`, `latestScore` (the displayed snapshot), `difference`, `history`, `evidence`, `feedbackReport`, and `codeAnalysisReports`. The snapshot includes the evaluation timestamp, recorded scoring and rule versions, component scores and weighted points, Data Trust Score, and the dashboard's readiness explanation. Evidence includes recorded timestamps, provenance, freshness warnings, coverage, and repository quality findings and exclusions. Feedback includes its generation timestamp and source when available. Feedback and code analysis retain their advisory labels.
+- Export uses the authenticated candidate report already loaded for the dashboard. The API checks candidate ownership, including ownership of the selected score and its run. Collection consent still governs new collection and AI processing. Candidates retain access to saved reports after consent withdrawal. Public scorecards and recruiter access retain their existing sharing rules. The export omits credentials, raw provider payloads, internal run and model metadata, and private recruiter notes.
+- Older snapshots export `null` for unrecorded scoring versions and preserve available values. Optional evidence and advisory feedback reflect what was available when the report loaded. History follows the dashboard's limit of 20 entries. Exports are available once a score snapshot exists, including snapshots with a withheld overall score.
+- Updated the candidate report service and shared contracts, the dashboard report and readiness explanation, and API and dashboard tests. Added the dashboard's `ReportExport.tsx` controls.
+- Typecheck, lint, format check, the production build, and `git diff --check` passed. All 560 tests passed with PostgreSQL and Redis (16 contracts, 54 web, 207 API, and 283 worker). Coverage includes ownership and consent withdrawal, payload accuracy and privacy, historical and legacy snapshots, download, and clipboard fallback. The production build emitted the existing Next.js ESLint plugin detection warning.
+
 ## Milestone Tracker
 
 | Day | Milestone | Status | 

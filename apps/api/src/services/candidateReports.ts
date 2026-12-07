@@ -14,6 +14,7 @@ import {
   ReportPlatformMetricsSchema,
   ReportRepositoryProvenanceSchema,
   ReportRepositoryQualityExclusionSchema,
+  ReportScoringVersionsSchema,
   RepositoryQualityFlagSchema,
   ReportScoreExplanationSchema,
   ScoreComponentItemSchema,
@@ -792,6 +793,7 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
       targetRole,
       latestScore: score && {
         ...presentScore(score),
+        ...ReportScoringVersionsSchema.parse(summary),
         id: score.id,
         collectionRunId: score.collectionRunId,
         explanation: presentScoreExplanation(summary),

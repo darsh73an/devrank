@@ -163,6 +163,7 @@ beforeAll(async () => {
   await Promise.all(
     [
       "report",
+      "export",
       "other",
       "empty",
       "share",
@@ -252,6 +253,8 @@ describe("candidate assessment reports", () => {
       (await read(snapshot.id).expect(200)).body.data,
     );
     expect(latestScore).toMatchObject({
+      scoringVersion: snapshot.evidenceSummary.scoringVersion,
+      scoringRuleVersion: snapshot.evidenceSummary.scoringRuleVersion,
       overallScore: snapshot.overallScore,
       readiness: snapshot.evidenceSummary.readiness,
       dataTrustScore: 2 / 3,
@@ -955,6 +958,69 @@ describe("candidate assessment reports", () => {
       codeAnalysisReports: [],
       feedbackReport: null,
     });
+  });
+
+  it("allows only the owner to read a historical export source after consent withdrawal", async () => {
+    const owner = await candidate("export");
+    const reviewer = await prisma.recruiterProfile.findFirstOrThrow({
+      where: { user: { clerkUserId: accountId("reviewer") } },
+    });
+    const run = await makeRun(owner.id);
+    const historical = await makeScore(
+      owner.id,
+      run.id,
+      54,
+      new Date("2026-11-12"),
+    );
+    await makeScore(
+      owner.id,
+      (await makeRun(owner.id)).id,
+      81,
+      new Date("2026-11-18"),
+      { scoringVersion: 2, scoringRuleVersion: 1 },
+    );
+    const notes = "Recruiter-only interview notes";
+    await prisma.jobPosting.create({
+      data: {
+        recruiterProfileId: reviewer.id,
+        title: "Backend role",
+        description: "Backend job",
+        targetRole: "backend",
+        pipelineEntries: {
+          create: {
+            candidateProfileId: owner.id,
+            candidateScoreId: historical.id,
+            notes,
+          },
+        },
+      },
+    });
+    const read = () =>
+      browse().get(reportPath).query({ scoreId: historical.id });
+    await read().expect(401);
+    await consent("export", "recruiter_discovery").expect(200);
+    await read().set(headers("reviewer")).expect(403);
+    await read().set(headers("other")).expect(404);
+    await consent("export", "data_collection").expect(200);
+    const before = await read().set(headers("export")).expect(200);
+    await consent("export", "data_collection", false).expect(200);
+    await consent("export", "recruiter_discovery", false).expect(200);
+    const after = await read().set(headers("export")).expect(200);
+    expect(after.headers["cache-control"]).toBe("no-store");
+    expect(after.body.data).toEqual(before.body.data);
+    expect(after.body.data.latestScore).toMatchObject({
+      id: historical.id,
+      scoredAt: historical.scoredAt.toISOString(),
+      overallScore: 54,
+    });
+    expect(after.body.data.latestScore).not.toHaveProperty("scoringVersion");
+    expect(after.body.data.latestScore).not.toHaveProperty(
+      "scoringRuleVersion",
+    );
+    expect(after.body.data.history.map(({ id }: { id: string }) => id)).toEqual(
+      [historical.id],
+    );
+    expect(after.text).not.toContain(notes);
   });
 });
 

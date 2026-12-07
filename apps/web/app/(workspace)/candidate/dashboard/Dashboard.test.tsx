@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { Blob as NodeBlob } from "node:buffer";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type {
-  CollectionStatusResponse,
-  PlatformAccount,
+import {
+  CandidateReportExportSchema,
+  type CollectionStatusResponse,
+  type PlatformAccount,
 } from "@devrank/contracts";
 import { readEvaluation, saveConsents } from "../onboarding/actions";
 import { DashboardEvaluation } from "./DashboardEvaluation";
@@ -91,6 +93,170 @@ it("renders the stored result, measured zero and distinct coverage states with p
   expect(
     githubFile("example/service", "a".repeat(40), "../private"),
   ).toBeUndefined();
+});
+
+it("downloads and copies the same versioned assessment with the report’s readiness explanation", async () => {
+  vi.useFakeTimers();
+  const exportedAt = "2026-12-07T12:00:00.000Z";
+  vi.setSystemTime(new Date(exportedAt));
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  vi.stubGlobal("Blob", NodeBlob);
+  const createObjectURL = vi.fn((_file: unknown) => "blob:report");
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = createObjectURL;
+      static revokeObjectURL = revokeObjectURL;
+    },
+  );
+  const downloadClick = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.href).toBe("blob:report");
+      expect(this.download).toBe("devrank-report.json");
+    });
+  try {
+    const score = {
+      ...assessmentFixture.latestScore!,
+      scoringVersion: 2,
+      scoringRuleVersion: 3,
+    };
+    const evidence: typeof assessmentFixture.evidence = {
+      ...assessmentFixture.evidence,
+      evidenceTrust: {
+        provenance: ["fetched", "self_reported"],
+        hasStaleEvidence: true,
+        staleWarnings: [{ kind: "repository", thresholdDays: 90 }],
+        hasUnavailableEvidence: false,
+        hasVerifiedDeploymentReachability: true,
+      },
+      repositoryEvidences: assessmentFixture.evidence.repositoryEvidences.map(
+        (repo) => ({
+          ...repo,
+          qualityFlags: [
+            {
+              kind: "trivial_implementation",
+              files: repo.provenance!.files.map(({ path, blobSha }) => ({
+                path,
+                blobSha,
+              })),
+            },
+          ],
+        }),
+      ),
+    };
+    await act(() =>
+      root.render(
+        <ReportView
+          report={{ ...assessmentFixture, latestScore: score, evidence }}
+          viewingHistory
+        />,
+      ),
+    );
+    await click("Download JSON");
+    expect(downloadClick).toHaveBeenCalledOnce();
+    const [[file]] = createObjectURL.mock.calls;
+    expect(file).toBeInstanceOf(NodeBlob);
+    expect((file as NodeBlob).type).toBe("application/json");
+    const json = await (file as NodeBlob).text();
+    await click("Copy JSON");
+    expect(writeText).toHaveBeenCalledWith(json);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      "Report copied as JSON.",
+    );
+    const parsed: unknown = JSON.parse(json);
+    const data = CandidateReportExportSchema.parse(parsed);
+    expect(parsed).toEqual(data);
+    expect(data).toMatchObject({ schemaVersion: 1, exportedAt });
+    expect(data.report.latestScore).toMatchObject({
+      id: score.id,
+      scoredAt: score.scoredAt,
+      overallScore: 67.5,
+      dataTrustScore: 0.75,
+      scoringVersion: 2,
+      scoringRuleVersion: 3,
+      componentBreakdown: score.componentBreakdown,
+    });
+    expect(container.textContent).toContain(
+      data.report.latestScore.readinessExplanation,
+    );
+    expect(data.report.evidence.evidenceTrust).toEqual(evidence.evidenceTrust);
+    expect(data.report.evidence.repositoryEvidences).toEqual(
+      evidence.repositoryEvidences,
+    );
+    expect(data.report.feedbackReport).toMatchObject({
+      source: "openai",
+      advisory: true,
+      generatedAt: assessmentFixture.feedbackReport?.generatedAt,
+      groundingCitations: assessmentFixture.feedbackReport?.groundingCitations,
+    });
+    expect(data.report.codeAnalysisReports[0]).toMatchObject({
+      advisory: true,
+    });
+    expect(
+      data.report.history.map(({ id, scoredAt }) => ({ id, scoredAt })),
+    ).toEqual(
+      assessmentFixture.history.map(({ id, scoredAt }) => ({ id, scoredAt })),
+    );
+    expect(json).not.toMatch(
+      /"candidateProfileId"|"collectionRunId"|"modelVersion"/,
+    );
+    vi.advanceTimersByTime(1_000);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:report");
+  } finally {
+    downloadClick.mockRestore();
+  }
+});
+
+it("supports manual copying of legacy and insufficient snapshots and hides export without a score", async () => {
+  const writeText = vi.fn().mockRejectedValue(new Error("Clipboard denied"));
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await act(() =>
+    root.render(
+      <ReportView report={{ ...assessmentFixture, latestScore: null }} />,
+    ),
+  );
+  expect(container.textContent).not.toMatch(/Download JSON|Copy JSON/);
+
+  const score = {
+    ...assessmentFixture.latestScore!,
+    id: "historical",
+    overallScore: null,
+    readiness: "Insufficient Data" as const,
+    isInsufficientData: true,
+    dataTrustScore: null,
+  };
+  await act(() =>
+    root.render(
+      <ReportView
+        report={{
+          ...assessmentFixture,
+          latestScore: score,
+          feedbackReport: null,
+          codeAnalysisReports: [],
+        }}
+        viewingHistory
+      />,
+    ),
+  );
+  await click("Copy JSON");
+  const field = container.querySelector<HTMLTextAreaElement>(
+    'textarea[aria-label="Report JSON"]',
+  )!;
+  expect(field.readOnly).toBe(true);
+  const { report } = CandidateReportExportSchema.parse(JSON.parse(field.value));
+  expect(report.latestScore).toMatchObject({
+    id: "historical",
+    scoringVersion: null,
+    scoringRuleVersion: null,
+    overallScore: null,
+    dataTrustScore: null,
+    readiness: "Insufficient Data",
+  });
+  expect(report.feedbackReport).toBeNull();
+  expect(report.codeAnalysisReports).toEqual([]);
 });
 
 it("shows previous scores and component changes, and plots only compatible evaluations", async () => {

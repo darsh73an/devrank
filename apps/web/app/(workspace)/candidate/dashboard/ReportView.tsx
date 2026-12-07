@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { DEVELOPER_ROLE_METADATA, PLATFORM_METADATA } from "@devrank/contracts";
+import {
+  CandidateReportExportDataSchema,
+  DEVELOPER_ROLE_METADATA,
+  PLATFORM_METADATA,
+} from "@devrank/contracts";
 import {
   EvidenceTrustBadges,
   VerifiedOwnership,
@@ -8,9 +12,11 @@ import { Badge, Card, CardContent } from "../../../../components/ui";
 import type { Report } from "./data";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { EvaluationHistory } from "./EvaluationHistory";
+import { ReportExport } from "./ReportExport";
 import { observedSkills } from "./evidence-labels";
 import {
   componentDescriptions,
+  explainReadiness,
   ReadinessExplanation,
   TrustExplanation,
 } from "./ScoreExplanation";
@@ -380,6 +386,11 @@ export function ReportView({
         </CardContent>
       </Card>
     );
+  const readiness = explainReadiness(score, report.evidence);
+  const exportReport = CandidateReportExportDataSchema.parse({
+    ...report,
+    latestScore: { ...score, readinessExplanation: readiness.reason },
+  });
   const hasOverallScore = score.overallScore !== null;
   const strongest = new Set(
     hasOverallScore
@@ -406,11 +417,10 @@ export function ReportView({
       )}
       <ScoreSummary
         score={score}
-        readinessDetail={
-          <ReadinessExplanation score={score} evidence={report.evidence} />
-        }
+        readinessDetail={<ReadinessExplanation {...readiness} />}
         trustDetail={<TrustExplanation score={score} />}
       />
+      <ReportExport key={score.id} report={exportReport} />
       <Card as="section">
         <CardContent className="space-y-2 px-4 py-3">
           <h2 className="text-sm font-semibold">Role component breakdown</h2>

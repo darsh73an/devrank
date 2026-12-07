@@ -122,6 +122,10 @@ export const ScoreHistoryItemSchema = scoreHistoryItem.extend({
   comparison: scoreHistoryComparison.optional(),
 });
 const scoreValue = CandidateScoreSchema.shape.overallScore;
+export const ReportScoringVersionsSchema = z.object({
+  scoringVersion: z.number().int().positive().optional().catch(undefined),
+  scoringRuleVersion: z.number().int().positive().optional().catch(undefined),
+});
 export const ReportScoreExplanationSchema = z.object({
   readyThreshold: scoreValue.optional(),
   trainableThreshold: scoreValue.optional(),
@@ -130,6 +134,7 @@ export const ReportScoreExplanationSchema = z.object({
     .optional(),
 });
 export const ReportScoreSchema = scoreHistoryItem.extend({
+  ...ReportScoringVersionsSchema.shape,
   collectionRunId: IdSchema,
   explanation: ReportScoreExplanationSchema.optional(),
   componentBreakdown: z.array(
@@ -270,4 +275,39 @@ export const CandidateReportSchema = CandidateAssessmentReportSchema.pick({
     CodeAnalysisReportSchema.extend({ advisory: z.literal(true) }),
   ),
   evidence: CandidateReportEvidenceSchema,
+});
+
+export const CANDIDATE_REPORT_EXPORT_SCHEMA_VERSION = 1;
+
+export const CandidateReportExportDataSchema = CandidateReportSchema.pick({
+  targetRole: true,
+  difference: true,
+  history: true,
+}).extend({
+  latestScore: ReportScoreSchema.omit({ collectionRunId: true }).extend({
+    scoringVersion: z.number().int().positive().nullable().default(null),
+    scoringRuleVersion: z.number().int().positive().nullable().default(null),
+    readinessExplanation: z.string(),
+  }),
+  feedbackReport: CandidateReportSchema.shape.feedbackReport
+    .unwrap()
+    .omit({
+      id: true,
+      candidateProfileId: true,
+      candidateScoreId: true,
+      modelVersion: true,
+    })
+    .nullable(),
+  codeAnalysisReports: z.array(
+    CandidateReportSchema.shape.codeAnalysisReports.element
+      .omit({ modelVersion: true })
+      .strip(),
+  ),
+  evidence: CandidateReportEvidenceSchema.omit({ collectionRunId: true }),
+});
+
+export const CandidateReportExportSchema = z.object({
+  schemaVersion: z.literal(CANDIDATE_REPORT_EXPORT_SCHEMA_VERSION),
+  exportedAt: IsoDateTimeSchema,
+  report: CandidateReportExportDataSchema,
 });
