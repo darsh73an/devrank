@@ -14,6 +14,10 @@ import {
 } from "../../../../components/EvidenceTrust";
 import { Badge, Button } from "../../../../components/ui";
 import type { Report } from "./data";
+import {
+  RepositoryQualityExclusions,
+  RepositoryQualityFlags,
+} from "./RepositoryQuality";
 import { evidenceSignalLabel } from "./evidence-labels";
 import {
   githubFile,
@@ -236,6 +240,13 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                         "Commit reference unavailable"
                       )}
                     </p>
+                    {!!repository.qualityFlags?.length && (
+                      <RepositoryQualityFlags
+                        repo={repoFullName}
+                        commit={provenance?.commitSha ?? null}
+                        flags={repository.qualityFlags}
+                      />
+                    )}
                     {provenance?.files.length ? (
                       <ul className="divide-y divide-line-muted text-sm">
                         {provenance.files.map(
@@ -286,6 +297,11 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                 </details>
               );
             })}
+            {!!evidence.repositoryQualityExclusions?.length && (
+              <RepositoryQualityExclusions
+                exclusions={evidence.repositoryQualityExclusions}
+              />
+            )}
           </section>
           <section className="space-y-2">
             <h3 className="text-sm font-semibold">Deployment checks</h3>

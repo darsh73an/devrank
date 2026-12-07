@@ -11,6 +11,7 @@ import {
 import {
   hasImplementation,
   hasSignal,
+  hasTrivialImplementation,
   implementationSignals,
   prepareRepositories,
   qualityUnavailable,
@@ -24,7 +25,7 @@ export {
   type CandidateScoreDifference,
 } from "./differences";
 
-export const SCORING_VERSION = 1;
+export const SCORING_VERSION = 2;
 
 export const roleComponents = {
   sde: ["codingProfile", "projectDepth", "testingAndDocker", "githubActivity"],
@@ -147,7 +148,10 @@ function bestRepository(
   let best = 0;
   let repoName: string | undefined;
   for (const repo of catalog.repositories) {
-    const score = evaluate(repo);
+    const rawScore = evaluate(repo);
+    const score = hasTrivialImplementation(repo)
+      ? Math.min(rawScore, 10)
+      : rawScore;
     if (score > best) {
       best = score;
       repoName = repo.repoFullName;
@@ -190,7 +194,16 @@ function scoreGithubActivity(catalog: RepositoryEvidenceSet): ComponentScore {
         days >= 0 && days <= 365
           ? 20 * (1 - days / 365) * fraction(repo.commitCount, 10)
           : 0;
-      return 80 * fraction(repo.commitCount, 100) + recency;
+      const score = 80 * fraction(repo.commitCount, 100) + recency;
+      const repetitiveHistory =
+        repo.detectedSignals.scanStatus === "complete" &&
+        !repo.commitCountIsLowerBound &&
+        repo.detectedSignals.qualityFlags?.some(
+          (flag) =>
+            flag.kind === "limited_commit_diversity" &&
+            flag.completeAuthoredChain,
+        );
+      return repetitiveHistory ? score - Math.min(5, score * 0.25) : score;
     },
     (repo) =>
       projectIncomplete(repo) ||

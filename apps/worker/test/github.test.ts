@@ -93,11 +93,28 @@ type ProjectFixture = Pick<typeof repo, "id" | "name"> & {
   pushedAt?: string | null;
   treeSha?: string;
   commitUnavailable?: boolean;
+  history?: ReturnType<typeof historyFixture>;
+  historyPartial?: boolean;
+  historyUnavailable?: boolean;
+  isTemplate?: boolean;
+  truncated?: boolean;
 };
+
+function historyFixture(distinct: boolean) {
+  return Array.from({ length: 6 }, (_, index) => ({
+    ...commit,
+    sha: String(index + 1).repeat(40),
+    commit: {
+      ...commit.commit,
+      tree: { sha: distinct ? String(index + 1).repeat(40) : treeSha },
+    },
+    parents: index === 5 ? [] : [{ sha: String(index + 2).repeat(40) }],
+  }));
+}
 
 function projectFetch(projects: ProjectFixture[]) {
   return vi.fn<typeof fetch>(async (url) => {
-    const { pathname } = new URL(String(url));
+    const { pathname, searchParams } = new URL(String(url));
     if (pathname === "/users/dev")
       return Response.json({ ...profile, public_repos: projects.length });
     if (pathname === "/users/Dev/repos")
@@ -107,6 +124,7 @@ function projectFetch(projects: ProjectFixture[]) {
           id: project.id,
           name: project.name,
           size: project.size ?? repo.size,
+          is_template: project.isTemplate,
           pushed_at: project.pushedAt === undefined ? date : project.pushedAt,
         })),
       );
@@ -119,10 +137,23 @@ function projectFetch(projects: ProjectFixture[]) {
       fileFixture(path, body),
     );
     if (path === "languages") return Response.json({ TypeScript: 20 });
-    if (path === "commits")
-      return project.commitUnavailable
-        ? new Response(null, { status: 404 })
-        : Response.json([commit]);
+    if (path === "commits") {
+      if (project.commitUnavailable) return new Response(null, { status: 404 });
+      const history = project.history;
+      if (!history) return Response.json([commit]);
+      if (searchParams.get("per_page") === "12") {
+        if (project.historyUnavailable)
+          return new Response(null, { status: 404 });
+        return Response.json(history, {
+          headers: project.historyPartial ? { link: listLink(2).link } : {},
+        });
+      }
+      return Response.json([history[0]], {
+        headers: {
+          link: `<https://api.github.com/repos/Dev/${project.name}/commits?page=6>; rel="last"`,
+        },
+      });
+    }
     if (path.startsWith("commits/"))
       return Response.json({
         sha: (project.id + 100).toString(16).padStart(40, "0"),
@@ -131,7 +162,7 @@ function projectFetch(projects: ProjectFixture[]) {
     if (path === `git/trees/${hash}`)
       return Response.json({
         sha: hash,
-        truncated: false,
+        truncated: project.truncated ?? false,
         tree: files.map(({ entry }) => entry),
       });
     const file = files.find(({ entry }) => path === `git/blobs/${entry.sha}`);
@@ -200,6 +231,232 @@ describe("GitHub collector", () => {
     for (const { evidence } of result.repositoryScans)
       expect(RepositoryEvidenceSchema.parse(evidence)).toEqual(evidence);
   });
+
+  it("flags only positively identified stubs and preserves well-documented, generated, unknown and partial small projects", async () => {
+    const stub = { "src/main.ts": 'console.log("demo");' };
+    const result = await collector(
+      projectFetch([
+        { id: 1, name: "stub", files: stub },
+        {
+          id: 2,
+          name: "documented",
+          files: {
+            ...stub,
+            "README.md":
+              "# Status tool\nPrints the configured status during startup.",
+          },
+        },
+        {
+          id: 3,
+          name: "unknown",
+          files: {
+            ...stub,
+            "main.c": "int main(void) { return actual_work(); }",
+          },
+        },
+        { id: 4, name: "partial", files: stub, truncated: true },
+        {
+          id: 5,
+          name: "small-template",
+          isTemplate: true,
+          files: { "math.ts": "export const twice = (n: number) => n * 2;" },
+        },
+        {
+          id: 6,
+          name: "generated",
+          files: { "src/main.ts": '// @generated\nconsole.log("demo");' },
+        },
+        {
+          id: 7,
+          name: "manifest-only",
+          files: { "package.json": '{"name":"demo","scripts":{"dev":"vite"}}' },
+        },
+      ]),
+    )(input);
+    expect(
+      result.repositoryScans.map(
+        ({ detectedSignals }) => detectedSignals.qualityFlags,
+      ),
+    ).toEqual([
+      [
+        {
+          kind: "trivial_implementation",
+          files: [
+            {
+              path: "src/main.ts",
+              blobSha: expect.stringMatching(/^[a-f0-9]{40}$/),
+            },
+          ],
+        },
+      ],
+      undefined,
+      undefined,
+      undefined,
+      [{ kind: "template_enabled" }],
+      undefined,
+      [
+        {
+          kind: "trivial_implementation",
+          files: [{ path: "package.json", blobSha: expect.any(String) }],
+        },
+      ],
+    ]);
+    expect(
+      result.repositoryScans[0].evidence?.detectedSignals.qualityFlags,
+    ).toEqual(result.repositoryScans[0].detectedSignals.qualityFlags);
+  });
+
+  it("flags repeated blobs and shared source across distinct trees without counting exact copies", async () => {
+    const modules = ["first", "second", "third"].map(
+      (name) =>
+        `export function ${name}(records) { return records.filter(record => record.active).map(record => record.amount); }`,
+    );
+    const files = Object.fromEntries(
+      modules.map((code, index) => [`src/module-${index}.ts`, code]),
+    );
+    const result = await collector(
+      projectFetch([
+        { id: 1, name: "original", files },
+        { id: 2, name: "exact-copy", treeSha: "1".padStart(40, "0"), files },
+        {
+          id: 3,
+          name: "renamed",
+          files: Object.fromEntries(
+            modules.map((code, index) => [`lib/renamed-${index}.ts`, code]),
+          ),
+        },
+        {
+          id: 4,
+          name: "variant",
+          files: {
+            ...files,
+            "README.md": "# Variant\nShares the same modules.",
+          },
+        },
+        {
+          id: 5,
+          name: "repeated",
+          files: Object.fromEntries(
+            Array.from({ length: 5 }, (_, index) => [
+              `src/copy-${index}.ts`,
+              modules[0],
+            ]),
+          ),
+        },
+        { id: 6, name: "truncated", files, truncated: true },
+      ]),
+    )(input);
+    expect(result.repositoryScan.exclusions).toMatchObject([
+      {
+        reason: "duplicate_tree",
+        repoFullName: "Dev/exact-copy",
+        duplicateOf: "Dev/original",
+      },
+    ]);
+    const flags = Object.fromEntries(
+      result.repositoryScans.map(({ repoFullName, detectedSignals }) => [
+        repoFullName,
+        detectedSignals.qualityFlags,
+      ]),
+    );
+    expect(flags["Dev/renamed"]).toMatchObject([
+      {
+        kind: "shared_source",
+        sourceBlobs: 3,
+        matchingRepositories: 3,
+        relatedRepositories: ["Dev/original", "Dev/variant"],
+        files: expect.arrayContaining([
+          { path: "lib/renamed-0.ts", blobSha: expect.any(String) },
+        ]),
+      },
+    ]);
+    expect(flags["Dev/repeated"]).toMatchObject([
+      {
+        kind: "repetitive_source",
+        sourceFiles: 5,
+        matchingFiles: 5,
+      },
+    ]);
+    expect(flags["Dev/truncated"]).toBeUndefined();
+  });
+
+  it.each([
+    {
+      distinct: false,
+      partial: false,
+      unavailable: false,
+      flag: true,
+      score: 12.6,
+    },
+    {
+      distinct: false,
+      partial: true,
+      unavailable: false,
+      flag: true,
+      score: 16.8,
+    },
+    {
+      distinct: true,
+      partial: false,
+      unavailable: false,
+      flag: false,
+      score: 16.8,
+    },
+    {
+      distinct: false,
+      partial: false,
+      unavailable: true,
+      flag: false,
+      score: 16.8,
+    },
+  ])(
+    "uses pinned parent/tree evidence for activity with history case %j",
+    async ({ distinct, partial, unavailable, flag, score }) => {
+      const fetchHttp = projectFetch([
+        {
+          id: 1,
+          name: "project",
+          files: {
+            "src/server.ts": 'router.get("/projects", projects);',
+            "README.md": "# Projects\nBrowse the project index.",
+            "test/projects.test.ts": "expect(projects).toHaveLength(2);",
+          },
+          history: historyFixture(distinct),
+          historyPartial: partial,
+          historyUnavailable: unavailable,
+        },
+      ]);
+      const github = await collector(fetchHttp)(input);
+      const [scan] = github.repositoryScans;
+      const flags = scan.detectedSignals.qualityFlags;
+      if (flag)
+        expect(flags).toMatchObject([
+          {
+            kind: "limited_commit_diversity",
+            comparedPairs: 5,
+            unchangedPairs: 5,
+            completeAuthoredChain: !partial,
+          },
+        ]);
+      else expect(flags).toBeUndefined();
+      const historyRequest = fetchHttp.mock.calls
+        .map(([url]) => new URL(String(url)))
+        .find((url) => url.searchParams.get("per_page") === "12");
+      expect(historyRequest?.searchParams.get("sha")).toBe(
+        (101).toString(16).padStart(40, "0"),
+      );
+      expect(historyRequest?.searchParams.get("author")).toBe("Dev");
+      const result = evaluateComponents("sde", {
+        candidateProfileId: input.candidateProfileId,
+        collectionRunId: input.collectionRunId,
+        github,
+      });
+      expect(result.scoringVersion).toBe(2);
+      expect(
+        result.components.find(({ key }) => key === "githubActivity")?.score,
+      ).toBe(score);
+    },
+  );
 
   it("caps per-candidate inspections by push time and GitHub ID regardless of listing order", async () => {
     const projects = [
@@ -392,6 +649,10 @@ describe("GitHub collector", () => {
       if (pathname === "/repos/Dev/service/languages")
         return Response.json({ TypeScript: 1024 });
       if (pathname === "/repos/Dev/service/commits") {
+        if (searchParams.get("per_page") === "12") {
+          expect(searchParams.get("sha")).toBe(head.sha);
+          return Response.json([]);
+        }
         expect(Object.fromEntries(searchParams)).toEqual({
           sha: "feature/default",
           author: "Dev",
@@ -497,7 +758,7 @@ describe("GitHub collector", () => {
         { repoFullName: "Dev/hello-world", reason: "empty_repository" },
       ],
     });
-    expect(fetchHttp).toHaveBeenCalledTimes(13);
+    expect(fetchHttp).toHaveBeenCalledTimes(14);
     expect(
       JSON.stringify({ snapshot, repositories, repositoryScans }),
     ).not.toMatch(

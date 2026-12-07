@@ -468,6 +468,56 @@ it("shows stale warnings and preserves the report and drawer provenance labels",
   expect(drawer.textContent).toMatch(/unavailable.example.test.*Unavailable/i);
 });
 
+it("shows pinned quality evidence, exclusions and the stored scoring effect", async () => {
+  const evidence = assessmentFixture.evidence;
+  const repository = evidence.repositoryEvidences[0];
+  const commitSha = "a".repeat(40);
+  const files = [{ path: "src/demo.ts", blobSha: "b".repeat(40) }];
+  await act(() =>
+    root.render(
+      <ReportView
+        report={{
+          ...assessmentFixture,
+          evidence: {
+            ...evidence,
+            repositoryEvidences: [
+              {
+                ...repository,
+                qualityFlags: [{ kind: "trivial_implementation", files }],
+              },
+            ],
+            repositoryQualityExclusions: [
+              {
+                repoFullName: "fixture/starter",
+                reason: "starter_template",
+                provenance: { commitSha, files },
+              },
+              {
+                repoFullName: "fixture/copy",
+                reason: "duplicate_tree",
+                duplicateOf: repository.repoFullName,
+                provenance: { commitSha, treeSha: "c".repeat(40) },
+              },
+            ],
+          },
+        }}
+      />,
+    ),
+  );
+  const drawer = container.querySelector("dialog")!;
+  expect(drawer.textContent).toContain("Trivial implementation");
+  expect(drawer.textContent).toContain("at most 10 points");
+  expect(drawer.textContent).toContain("Starter-only repository");
+  expect(drawer.textContent).toContain(
+    `Exact duplicate Git tree of ${repository.repoFullName}`,
+  );
+  expect(
+    drawer.querySelector(
+      `a[href="https://github.com/fixture/starter/blob/${commitSha}/src/demo.ts"]`,
+    ),
+  ).not.toBeNull();
+});
+
 it("keeps unavailable score and trust out of numerical meters and labels absent feedback", async () => {
   const score = assessmentFixture.latestScore!;
   await act(() =>

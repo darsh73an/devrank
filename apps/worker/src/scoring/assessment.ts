@@ -14,7 +14,11 @@ import {
   type ScoringEvidence,
 } from "./index";
 import { compareText } from "./evidence";
-import { qualityUnavailable, signalUnavailable } from "./repositories";
+import {
+  hasTrivialImplementation,
+  qualityUnavailable,
+  signalUnavailable,
+} from "./repositories";
 import {
   buildFeedbackEvidence,
   componentLabels,
@@ -72,7 +76,8 @@ export function assessCandidate(input: unknown, evidence: ScoringEvidence) {
   );
   const repositoryShortfall = Math.max(
     0,
-    minimums.minRepositories - repositories.length,
+    minimums.minRepositories -
+      repositories.filter((repo) => !hasTrivialImplementation(repo)).length,
   );
   const required = new Set(minimums.requiredComponents);
   const observedWeight = evaluated.components.reduce(

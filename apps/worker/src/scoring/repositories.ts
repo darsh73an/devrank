@@ -51,6 +51,15 @@ export function hasImplementation(repo: Repository) {
   return implementationSignals.some((signal) => hasSignal(repo, signal));
 }
 
+export function hasTrivialImplementation(repo: Repository) {
+  return (
+    repo.detectedSignals.scanStatus === "complete" &&
+    repo.detectedSignals.qualityFlags?.some(
+      ({ kind }) => kind === "trivial_implementation",
+    ) === true
+  );
+}
+
 export function qualityUnavailable(repo: Repository) {
   const { qualityScoreIsLowerBound, scanStatus } = repo.detectedSignals;
   return (

@@ -173,6 +173,7 @@ beforeAll(async () => {
       "unchanged",
       "explanation",
       "history",
+      "quality",
       "history-window",
       "reviewer",
       "unrelated",
@@ -301,6 +302,117 @@ describe("candidate assessment reports", () => {
     );
     const publicCard = await browse().get(link.path).expect(200);
     expect(publicCard.body.data).not.toHaveProperty("explanation");
+  });
+
+  it("shows stored quality findings and exclusions only for the selected assessment", async () => {
+    const owner = await candidate("quality");
+    const prior = await makeRun(owner.id);
+    const legacy = await makeScore(
+      owner.id,
+      prior.id,
+      82,
+      new Date("2026-11-20"),
+      {
+        scoringVersion: 1,
+      },
+    );
+    const run = await makeRun(owner.id);
+    const scope = { candidateProfileId: owner.id, collectionRunId: run.id };
+    const snapshot = await prisma.platformSnapshot.create({
+      data: {
+        ...scope,
+        platform: "github",
+        collectionMethod: "auto_fetched",
+        rawPayload: {},
+        normalizedMetrics: {
+          repositoryScan: {
+            exclusions: [
+              {
+                repoFullName: "fixture/starter",
+                reason: "starter_template",
+                provenance: {
+                  commitSha,
+                  files: [{ ...file, raw: privateText }],
+                },
+              },
+              {
+                repoFullName: "fixture/copied",
+                reason: "duplicate_tree",
+                duplicateOf: "fixture/repo",
+                provenance: { commitSha, treeSha },
+              },
+              { repoFullName: "fixture/fork", reason: "fork", provenance: {} },
+            ],
+          },
+        },
+        trustWeight: 1,
+      },
+    });
+    const repo = await prisma.repositoryEvidence.create({
+      data: {
+        ...scope,
+        repoFullName: "fixture/repo",
+        repoUrl: "https://github.com/fixture/repo",
+        detectedSignals: {
+          scanStatus: "complete",
+          provenance: { source: "github_rest", commitSha, treeSha },
+          qualityFlags: [
+            {
+              kind: "trivial_implementation",
+              files: [{ ...file, raw: privateText }],
+            },
+          ],
+        },
+        qualityScore: 0,
+      },
+    });
+    const current = await makeScore(
+      owner.id,
+      run.id,
+      70,
+      new Date("2026-11-28"),
+      {
+        scoringVersion: 2,
+        provenance: {
+          githubSnapshotId: snapshot.id,
+          repositoryEvidenceIds: [repo.id],
+        },
+      },
+    );
+    const latest = await browse()
+      .get(evidencePath)
+      .query({ scoreId: current.id })
+      .set(headers("quality"))
+      .expect(200);
+    const evidence = CandidateReportEvidenceSchema.parse(latest.body.data);
+    expect(evidence.repositoryEvidences[0].qualityFlags).toEqual([
+      { kind: "trivial_implementation", files: [file] },
+    ]);
+    expect(evidence.repositoryQualityExclusions).toEqual([
+      {
+        repoFullName: "fixture/starter",
+        reason: "starter_template",
+        provenance: { commitSha, files: [file] },
+      },
+      {
+        repoFullName: "fixture/copied",
+        reason: "duplicate_tree",
+        duplicateOf: "fixture/repo",
+        provenance: { commitSha, treeSha },
+      },
+    ]);
+    expect(JSON.stringify(latest.body)).not.toContain(privateText);
+    const historical = await browse()
+      .get(evidencePath)
+      .query({ scoreId: legacy.id })
+      .set(headers("quality"))
+      .expect(200);
+    expect(historical.body.data.repositoryQualityExclusions).toBeUndefined();
+    await browse()
+      .get(evidencePath)
+      .query({ scoreId: current.id })
+      .set(headers("other"))
+      .expect(404);
   });
 
   it("returns stored scores and changes, scoped provenance, coverage and advisory findings", async () => {

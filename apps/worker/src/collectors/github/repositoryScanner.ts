@@ -79,7 +79,7 @@ export async function scanGithubRepository(
       ...(deduplicationKey && { deduplicationKey }),
       ...(duplicateOf && { duplicateOf }),
     };
-    return { exclusion, scan: null };
+    return { exclusion, scan: null, sourceSignature: null, commitSha: null };
   }
 
   async function read<T>(path: `/${string}`, schema: z.ZodType<T>) {
@@ -181,9 +181,12 @@ export async function scanGithubRepository(
   if (scan.qualityExclusion)
     return exclude(scan.qualityExclusion.reason, scan.qualityExclusion.files);
 
+  const qualityFlags = [...(scan.detectedSignals.qualityFlags ?? [])];
+  if (repo.is_template) qualityFlags.push({ kind: "template_enabled" });
   const scanIssues = scan.detectedSignals.issues;
   const detectedSignals: RepositoryEvidence["detectedSignals"] = {
     ...scan.detectedSignals,
+    ...(qualityFlags.length && { qualityFlags }),
     ...(metadata.commitCount === null && {
       issues: [
         { stage: "metadata", reason: "commit_count_unavailable" },
@@ -231,6 +234,8 @@ export async function scanGithubRepository(
 
   return {
     exclusion: null,
+    sourceSignature: scan.sourceSignature,
+    commitSha: source.commitSha,
     scan: {
       scannedAt: scan.scannedAt,
       repoFullName: metadata.repoFullName,

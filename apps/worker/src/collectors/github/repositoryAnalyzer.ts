@@ -7,6 +7,7 @@ import {
   repositoryQualityExclusion,
   starterSource,
 } from "./repositoryQuality";
+import { inspectSourceQuality } from "./repositoryQualitySignals";
 import {
   fileRules,
   hasProjectManifest,
@@ -333,7 +334,12 @@ export async function analyzeRepository(
         ? "complete"
         : "empty";
 
+  const sourceQuality =
+    inventory && scanStatus === "complete"
+      ? inspectSourceQuality(inventory.tree, files, textFor, stripComments)
+      : null;
   const detectedSignals = RepositoryDetectedSignalsSchema.parse({
+    ...(sourceQuality?.flags.length && { qualityFlags: sourceQuality.flags }),
     frontendFrameworks: values("frontend_framework"),
     backendFrameworks: values("backend_framework"),
     databases: values("database_dependency", "database_schema"),
@@ -395,6 +401,7 @@ export async function analyzeRepository(
 
   return {
     detectedSignals,
+    sourceSignature: sourceQuality?.sourceSignature ?? null,
     qualityExclusion: repositoryQualityExclusion(inventory, (file) => {
       const raw = textFor(file);
       if (raw === undefined) return;

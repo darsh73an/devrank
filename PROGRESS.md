@@ -152,6 +152,14 @@ Example response from `GET /api/v1/admin/metrics/failed-runs`:
 - Changed `.env.example`, the Prisma schema and collection-trigger-abuse migration, the API collection configuration and cooldown helper, the collection and abuse services, the HTTP error handler, the admin metrics service and contract, and the worker's cooldown helper call. Updated the collection and admin metrics integration tests.
 - The Prisma migration applied successfully. Typecheck, lint, format check, the production build, and `git diff --check` passed. All 547 tests passed with PostgreSQL and Redis (16 contracts, 51 web, 205 API, and 275 worker). B2 coverage includes normal admission, cooldown before worker start, fixed-window boundaries, concurrent requests, audit and metric redaction, and penalty expiry during a Redis outage. The build emitted the existing Next.js ESLint plugin detection warning.
 
+## B3 · Repository Evidence Anti-Gaming
+
+- Reused the GitHub scanner’s public, candidate-owned repository selection, scan cap, commit-pinned tree and blob inspection, starter filtering, and exact tree deduplication. The candidate evidence drawer shows starter and duplicate exclusions, template metadata, trivial implementation, repeated source, limited commit diversity, and shared implementation across repositories, with supporting files, count ratios, or commit references.
+- Scoring version 2 caps each trivial repository’s contribution at 10 raw component points and omits it from the minimum repository count. A verified complete authored history with at least five comparable pairs and at least 80% unchanged trees reduces the repository’s GitHub Activity contribution by 25%, up to five points. Template configuration, repeated blobs, incomplete history samples, and shared-source patterns are advisory. Existing snapshots retain their scores and version.
+- Repeated content requires at least five identical nontrivial blobs across at least 80% of inspected implementation paths. Two distinct trees with the same set of at least three substantial source blobs show a shared-source flag. Three or more matching trees indicate potential mass production. The checks cover supported, scanned evidence and can miss edits or identify intentional reuse. See [heuristic thresholds and limitations](docs/SCORING.md#repository-evidence-quality-scoring-version-2).
+- Changed the worker’s GitHub analyzer, scanner, collection cache, and scoring modules, the shared assessment and candidate-report contracts, the candidate-report API, and the dashboard evidence drawer. Added collector, scoring, PostgreSQL snapshot, API, and dashboard regression coverage.
+- Typecheck, lint, format check, the production build, and `git diff --check` passed. All 557 tests passed with PostgreSQL and Redis (16 contracts, 52 web, 206 API, and 283 worker). The build emitted the existing Next.js ESLint plugin detection warning.
+
 ## Milestone Tracker
 
 | Day | Milestone | Status | 

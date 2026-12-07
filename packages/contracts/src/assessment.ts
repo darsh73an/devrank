@@ -152,6 +152,41 @@ export type PlatformSnapshotSummary = z.infer<
   typeof PlatformSnapshotSummarySchema
 >;
 
+const qualitySha = z.string().regex(/^[a-f0-9]{40}$/i);
+const qualityCount = z.number().int().nonnegative();
+const qualityFile = z.object({
+  path: z.string().min(1),
+  blobSha: qualitySha,
+});
+export const RepositoryQualityFlagSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("template_enabled") }),
+  z.object({
+    kind: z.literal("trivial_implementation"),
+    files: qualityFile.array().min(1).max(3),
+  }),
+  z.object({
+    kind: z.literal("repetitive_source"),
+    sourceFiles: qualityCount,
+    matchingFiles: qualityCount,
+    files: qualityFile.array().min(1).max(5),
+  }),
+  z.object({
+    kind: z.literal("limited_commit_diversity"),
+    comparedPairs: qualityCount,
+    unchangedPairs: qualityCount,
+    sampleHeadSha: qualitySha,
+    completeAuthoredChain: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("shared_source"),
+    sourceBlobs: qualityCount,
+    files: qualityFile.array().length(3),
+    relatedRepositories: z.string().array().min(1).max(5),
+    matchingRepositories: qualityCount,
+  }),
+]);
+export type RepositoryQualityFlag = z.infer<typeof RepositoryQualityFlagSchema>;
+
 /**
  * Technical signals detected by scanning a candidate's repository.
  */
@@ -168,6 +203,7 @@ export const RepositoryDetectedSignalsSchema = z
     hasCi: z.boolean().default(false),
     isMonorepo: z.boolean().default(false),
     signals: z.array(NonEmptyStringSchema).default([]),
+    qualityFlags: RepositoryQualityFlagSchema.array().max(5).optional(),
   })
   .catchall(z.unknown());
 export type RepositoryDetectedSignals = z.infer<

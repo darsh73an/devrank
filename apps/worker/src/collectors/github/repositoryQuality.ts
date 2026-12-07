@@ -31,7 +31,7 @@ export function starterSource(text: string) {
   );
 }
 
-function starterManifest(text: string) {
+export function starterManifest(text: string) {
   try {
     const manifest: unknown = JSON.parse(text);
     if (!manifest || typeof manifest !== "object" || Array.isArray(manifest))
@@ -67,6 +67,21 @@ function starterManifest(text: string) {
   }
 }
 
+export function starterReadme(text: string) {
+  return (
+    placeholderText(text) ||
+    /^#\s*(?:hello,?\s+world[!.]?|starter(?:\s+template)?|template|todo|tbd)\s*$/i.test(
+      text,
+    )
+  );
+}
+
+export function starterHousekeeping(path: string) {
+  return /^(?:\.gitignore|\.gitattributes|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|license(?:\.[\w-]+)?)$/i.test(
+    path,
+  );
+}
+
 type TrackedFile = {
   path: string;
   type: "blob" | "tree" | "commit";
@@ -96,23 +111,12 @@ export function repositoryQualityExclusion(
     const { path, sha, mode } = file;
     // Unknown assets, source files and unavailable blobs prevent a starter-only conclusion.
     if (!/^100(?:644|755)$/.test(mode)) return null;
-    if (
-      /^(?:\.gitignore|\.gitattributes|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|license(?:\.[\w-]+)?)$/i.test(
-        path,
-      )
-    )
-      continue;
+    if (starterHousekeeping(path)) continue;
     const text = textFor(file);
     if (text === undefined) return null;
     if (path === "package.json" && starterManifest(text)) continue;
     if (/^readme(?:\.[^.]+)?$/i.test(path)) {
-      if (
-        !placeholderText(text) &&
-        !/^#\s*(?:hello,?\s+world[!.]?|starter(?:\s+template)?|template|todo|tbd)\s*$/i.test(
-          text,
-        )
-      )
-        return null;
+      if (!starterReadme(text)) return null;
     } else if (!starterSource(text)) {
       return null;
     }

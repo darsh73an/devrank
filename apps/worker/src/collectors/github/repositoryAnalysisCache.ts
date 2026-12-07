@@ -5,6 +5,7 @@ import {
 import { z } from "zod";
 import { codeSampleSchema } from "../../code-analysis/sample";
 import { gitShaSchema, type analyzeRepository } from "./repositoryAnalyzer";
+import { sourceSignatureSchema } from "./repositoryQualitySignals";
 import { signalWeights, type Signal } from "./repositorySignals";
 
 export type RepositoryAnalysis = Awaited<
@@ -49,6 +50,7 @@ const technology = z.enum([
 ]);
 const analysisSchema = z.object({
   scannedAt: IsoDateTimeSchema,
+  sourceSignature: sourceSignatureSchema.nullable(),
   qualityScore: z.number().min(0).max(100),
   qualityExclusion: z
     .object({

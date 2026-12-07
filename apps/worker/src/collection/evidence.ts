@@ -179,7 +179,7 @@ export function createEvidenceCollection(options: {
                 cache.remember(
                   "repository",
                   [
-                    "github-analysis-v1",
+                    "github-analysis-v2",
                     revision,
                     String(repo.repositoryId),
                     repo.repoFullName,

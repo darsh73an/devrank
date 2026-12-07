@@ -3,6 +3,7 @@ import {
   DeploymentVerificationSchema,
   PlatformSnapshotSummarySchema,
   RepositoryEvidenceSchema,
+  RepositoryQualityFlagSchema,
 } from "./assessment";
 import {
   AssessmentEvidenceTrustSchema,
@@ -169,6 +170,24 @@ export const ReportRepositoryProvenanceSchema = z.object({
   ),
 });
 
+const githubRepositoryName = z
+  .string()
+  .regex(/^[a-z\d-]+\/[a-z\d_.-]+$/i)
+  .refine((name) => !/\/\.{1,2}$/.test(name));
+
+export const ReportRepositoryQualityExclusionSchema = z.object({
+  repoFullName: githubRepositoryName,
+  reason: z.enum(["starter_template", "duplicate_tree"]),
+  duplicateOf: githubRepositoryName.optional(),
+  provenance: z.object({
+    commitSha: sha.optional(),
+    treeSha: sha.optional(),
+    files: z
+      .array(z.object({ path: z.string().min(1), blobSha: sha }))
+      .optional(),
+  }),
+});
+
 export const CandidateReportEvidenceSchema = z.object({
   scoreId: IdSchema.nullable(),
   evidenceTrust: AssessmentEvidenceTrustSchema.optional(),
@@ -200,6 +219,8 @@ export const CandidateReportEvidenceSchema = z.object({
       evidenceTrust: EvidenceTrustSchema.optional(),
     }),
   ),
+  repositoryQualityExclusions:
+    ReportRepositoryQualityExclusionSchema.array().optional(),
   repositoryEvidences: z.array(
     RepositoryEvidenceSchema.pick({
       id: true,
@@ -212,6 +233,7 @@ export const CandidateReportEvidenceSchema = z.object({
       status: z.enum(["complete", "partial", "empty", "unavailable"]),
       commitCountIsLowerBound: z.boolean(),
       provenance: ReportRepositoryProvenanceSchema.nullable(),
+      qualityFlags: RepositoryQualityFlagSchema.array().max(5).optional(),
       evidenceTrust: EvidenceTrustSchema.optional(),
     }),
   ),

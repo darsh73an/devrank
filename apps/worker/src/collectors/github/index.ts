@@ -15,6 +15,10 @@ import {
   type GithubClientOptions,
 } from "./client";
 import type { RepositoryAnalysisCache } from "./repositoryAnalysisCache";
+import {
+  inspectCommitDiversity,
+  type sourceSignatureSchema,
+} from "./repositoryQualitySignals";
 import { scanGithubRepository } from "./repositoryScanner";
 import {
   githubCommitsSchema,
@@ -394,6 +398,7 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
                 repo.owner.login,
                 repo.name,
                 repo.default_branch,
+                repo.is_template ?? false,
               ]);
             return (
               !issues.length &&
@@ -412,28 +417,87 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
         : await collectPlatform();
     await options.onScanStart?.();
     const repositoryScans = [];
+    const sourceGroups = new Map<string, Map<string, string>>();
+    const signatureByRepository = new Map<
+      string,
+      z.infer<typeof sourceSignatureSchema>
+    >();
+    const historyPins = new Map<
+      string,
+      { metadata: (typeof metrics.repositories)[number]; commitSha: string }
+    >();
     const acceptedTrees = new Map<string, string>();
     for (const [index, repo] of repos.entries()) {
-      const { scan, exclusion } = await scanGithubRepository(
-        client,
-        repo,
-        metrics.repositories[index],
-        {
-          candidateProfileId,
-          collectionRunId,
-          now,
-        },
-        acceptedTrees,
-        options.repositoryCache,
-        options.codeSampleLimits,
-      );
+      const metadata = metrics.repositories[index];
+      const { scan, exclusion, sourceSignature, commitSha } =
+        await scanGithubRepository(
+          client,
+          repo,
+          metadata,
+          {
+            candidateProfileId,
+            collectionRunId,
+            now,
+          },
+          acceptedTrees,
+          options.repositoryCache,
+          options.codeSampleLimits,
+        );
       if (exclusion) {
         exclusions.push(exclusion);
         continue;
       }
       repositoryScans.push(scan);
+      if (
+        commitSha &&
+        scan.detectedSignals.scanStatus === "complete" &&
+        !scan.detectedSignals.qualityFlags?.some(
+          ({ kind }) => kind === "trivial_implementation",
+        )
+      )
+        historyPins.set(scan.repoFullName, { metadata, commitSha });
+      if (sourceSignature && scan.deduplicationKey) {
+        const { digest } = sourceSignature;
+        const group = sourceGroups.get(digest) ?? new Map<string, string>();
+        if (!group.has(scan.deduplicationKey) || scan.evidence)
+          group.set(scan.deduplicationKey, scan.repoFullName);
+        sourceGroups.set(digest, group);
+        signatureByRepository.set(scan.repoFullName, sourceSignature);
+      }
       if (scan.evidence && scan.deduplicationKey)
         acceptedTrees.set(scan.deduplicationKey, scan.repoFullName);
+    }
+
+    // Optional history checks run only after all primary GitHub evidence is collected.
+    for (const scan of repositoryScans) {
+      const flags = [...(scan.detectedSignals.qualityFlags ?? [])];
+      const pin = historyPins.get(scan.repoFullName);
+      if (pin) {
+        const history = await inspectCommitDiversity(
+          client,
+          pin.metadata,
+          pin.commitSha,
+        );
+        if (history) flags.push(history);
+      }
+      const signature = signatureByRepository.get(scan.repoFullName);
+      const group = signature && sourceGroups.get(signature.digest);
+      if (signature && group && group.size >= 2) {
+        const names = [...group.entries()]
+          .filter(([tree]) => tree !== scan.deduplicationKey)
+          .map(([, name]) => name)
+          .sort();
+        flags.push({
+          kind: "shared_source",
+          sourceBlobs: signature.sourceBlobs,
+          files: signature.files,
+          relatedRepositories: names.slice(0, 5),
+          matchingRepositories: group.size,
+        });
+      }
+      if (!flags.length) continue;
+      scan.detectedSignals.qualityFlags = flags;
+      if (scan.evidence) scan.evidence.detectedSignals = scan.detectedSignals;
     }
 
     const normalizedMetrics = githubMetricsSchema.parse({

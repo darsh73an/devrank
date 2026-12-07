@@ -262,6 +262,49 @@ describe("component scoring", () => {
     },
   );
 
+  it("bounds a trivial repository contribution and leaves other evidence and partial scans alone", () => {
+    const flagged = repo(signals, {
+      detectedSignals: RepositoryEvidenceSchema.shape.detectedSignals.parse({
+        signals,
+        qualityFlags: [
+          {
+            kind: "trivial_implementation",
+            files: [{ path: "main.ts", blobSha: "b".repeat(40) }],
+          },
+        ],
+      }),
+    });
+    const evidenceFor = (...repositories: RepositoryEvidence[]) => ({
+      ...evidence,
+      platformSnapshots: [coding, github(repositories)],
+      repositories,
+    });
+    expect(component("projectDepth", evidenceFor(flagged))?.score).toBe(10);
+    expect(component("codingProfile", evidenceFor(flagged))).toEqual(
+      component("codingProfile", evidence),
+    );
+    const legitimate = repo(
+      signals,
+      { id: "other", repoFullName: "candidate/small" },
+      "c".repeat(40),
+    );
+    expect(
+      component("projectDepth", evidenceFor(flagged, legitimate))?.score,
+    ).toBe(54);
+    expect(
+      component(
+        "projectDepth",
+        evidenceFor({
+          ...flagged,
+          detectedSignals: {
+            ...flagged.detectedSignals,
+            scanStatus: "partial",
+          },
+        }),
+      )?.score,
+    ).toBe(54);
+  });
+
   it("distinguishes absent sources, failed collection and authoritative zero", () => {
     const missing = evaluateComponents("full_stack", run);
     expect(

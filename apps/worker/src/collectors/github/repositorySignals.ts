@@ -373,6 +373,15 @@ function composeServices(text: string) {
   return lines.slice(services + 1, end < 0 ? undefined : end).join("\n");
 }
 
+export function isImplementationSource(path: string) {
+  return (
+    textSource.test(path) &&
+    !testPath.test(path) &&
+    !integrationPath.test(path) &&
+    !/(?:^|\/)(?:docs?|examples?|scripts|\.github)\//i.test(path)
+  );
+}
+
 export const fileRules: FileRule[] = [
   {
     signals: [
@@ -549,11 +558,7 @@ export const fileRules: FileRule[] = [
   {
     signals: ["api_routes"],
     limit: 32,
-    matches: (path) =>
-      textSource.test(path) &&
-      !testPath.test(path) &&
-      !integrationPath.test(path) &&
-      !/(?:^|\/)(?:docs?|examples?|scripts|\.github)\//i.test(path),
+    matches: isImplementationSource,
     inspect: inspectRoutes,
   },
 ];

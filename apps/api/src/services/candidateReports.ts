@@ -13,6 +13,8 @@ import {
   PlatformSchema,
   ReportPlatformMetricsSchema,
   ReportRepositoryProvenanceSchema,
+  ReportRepositoryQualityExclusionSchema,
+  RepositoryQualityFlagSchema,
   ReportScoreExplanationSchema,
   ScoreComponentItemSchema,
   ScoreHistoryItemSchema,
@@ -78,11 +80,19 @@ export const coverageSchema = z.object({
     .default([]),
 });
 
+const githubScanExclusions = z.object({
+  repositoryScan: z.object({ exclusions: z.array(z.unknown()) }),
+});
+
 const repoDetails = z.object({
   scanStatus: z
     .enum(["complete", "partial", "empty", "unavailable"])
     .optional(),
   commitCountIsLowerBound: z.boolean().optional(),
+  qualityFlags: RepositoryQualityFlagSchema.array()
+    .max(5)
+    .optional()
+    .catch(undefined),
   provenance: ReportRepositoryProvenanceSchema.extend({
     files: ReportRepositoryProvenanceSchema.shape.files.default([]),
   }).optional(),
@@ -407,6 +417,16 @@ function presentEvidence(
       repoDetails.safeParse(detectedSignals).data,
     ]),
   );
+  const github = platforms.find(({ platform }) => platform === "github");
+  const excluded = githubScanExclusions.safeParse(
+    github?.normalizedMetrics,
+  ).data;
+  const repositoryQualityExclusions =
+    excluded?.repositoryScan.exclusions.flatMap((entry) => {
+      const exclusion =
+        ReportRepositoryQualityExclusionSchema.safeParse(entry).data;
+      return exclusion ? [exclusion] : [];
+    });
   const evidence = CandidateReportEvidenceSchema.parse({
     scoreId: score?.id ?? null,
     collectionRunId: score?.collectionRunId ?? null,
@@ -467,6 +487,7 @@ function presentEvidence(
         };
       },
     ),
+    repositoryQualityExclusions,
     repositoryEvidences: repos.flatMap(
       ({ id, repoFullName, qualityScore, commitCount, createdAt }) => {
         if (
@@ -483,6 +504,7 @@ function presentEvidence(
             id,
             repoFullName,
             qualityScore,
+            qualityFlags: facts?.qualityFlags,
             commitCount,
             repoUrl: `https://github.com/${repoFullName}`,
             origin: "fetched",

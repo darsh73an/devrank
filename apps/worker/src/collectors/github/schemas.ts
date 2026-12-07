@@ -27,6 +27,7 @@ export const githubRepositorySchema = z.object({
   private: z.boolean(),
   visibility: z.enum(["public", "private", "internal"]).optional(),
   fork: z.boolean(),
+  is_template: z.boolean().optional(),
   size: count,
   description: z.string().nullable(),
   language: z.string().nullable(),

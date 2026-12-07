@@ -133,7 +133,7 @@ describe("PostgreSQL scoring snapshots", () => {
           readiness: "Ready",
           scoringRuleId: rule.id,
           scoringRuleVersion: rule.version,
-          scoringVersion: 1,
+          scoringVersion: 2,
           provenance: {
             coding: [
               {
@@ -160,6 +160,54 @@ describe("PostgreSQL scoring snapshots", () => {
       ).not.toContain("Raw");
     },
   );
+
+  it("keeps a stored version 1 score on retry and applies the repository minimum to version 2", async () => {
+    const { id } = await candidate("full_stack");
+    const prior = await run(id);
+    const stored = await scoreCollectionRun(prisma, id, prior.collectionRunId);
+    await prisma.candidateScore.update({
+      where: { id: stored.id },
+      data: {
+        evidenceSummary: { ...stored.evidenceSummary, scoringVersion: 1 },
+      },
+    });
+    const current = await run(id);
+    await prisma.repositoryEvidence.update({
+      where: { id: current.repositories[0].id },
+      data: {
+        qualityScore: 0,
+        detectedSignals: {
+          signals: [],
+          scanStatus: "complete",
+          provenance: { treeSha: "a".repeat(40) },
+          qualityFlags: [
+            {
+              kind: "trivial_implementation",
+              files: [{ path: "main.ts", blobSha: "c".repeat(40) }],
+            },
+          ],
+        },
+      },
+    });
+    const score = await scoreCollectionRun(prisma, id, current.collectionRunId);
+    expect(score).toMatchObject({
+      isInsufficientData: true,
+      evidenceSummary: {
+        scoringVersion: 2,
+        difference: null,
+        provenance: {
+          repositoryEvidenceIds: current.repositories.map(({ id }) => id),
+        },
+        feedbackEvidence: { repositoryShortfall: 1 },
+      },
+    });
+    expect(await scoreCollectionRun(prisma, id, prior.collectionRunId)).toEqual(
+      {
+        ...stored,
+        evidenceSummary: { ...stored.evidenceSummary, scoringVersion: 1 },
+      },
+    );
+  });
 
   it("keeps one immutable snapshot per run across concurrent and later retries", async () => {
     const { id } = await candidate("sde");
