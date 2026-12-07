@@ -14,7 +14,11 @@ import {
   PlatformSchema,
 } from "./roles";
 import { EvidenceCoverageSchema } from "./candidateReport";
-import { CandidateReadinessSchema, ConfidenceLevelSchema } from "./scoring";
+import {
+  CandidateReadinessSchema,
+  ConfidenceLevelSchema,
+  ScoreComponentItemSchema,
+} from "./scoring";
 
 /**
  * Job posting lifecycle statuses aligned with Prisma `JobStatus`.
@@ -168,6 +172,26 @@ export type CandidateDiscoveryItem = z.infer<
   typeof CandidateDiscoveryItemSchema
 >;
 
+export const RecruiterMatchSummarySchema = z.object({
+  strengths: z
+    .array(
+      ScoreComponentItemSchema.pick({
+        key: true,
+        weightedScore: true,
+      }),
+    )
+    .max(2),
+  componentGaps: z.array(
+    ScoreComponentItemSchema.pick({ key: true }).extend({
+      kind: z.enum(["missing", "unavailable", "partial", "zero"]),
+    }),
+  ),
+  missingPlatforms: z.array(PlatformSchema),
+  platformShortfall: z.number().int().nonnegative().nullable(),
+  repositoryShortfall: z.number().int().nonnegative().nullable(),
+});
+export type RecruiterMatchSummary = z.infer<typeof RecruiterMatchSummarySchema>;
+
 export const RecruiterCandidateSchema = CandidateDiscoveryItemSchema.omit({
   userId: true,
   location: true,
@@ -177,6 +201,7 @@ export const RecruiterCandidateSchema = CandidateDiscoveryItemSchema.omit({
   readiness: CandidateReadinessSchema.nullable(),
   evidenceAvailable: z.boolean(),
   evidenceTrust: AssessmentEvidenceTrustSchema.optional(),
+  matchSummary: RecruiterMatchSummarySchema.optional(),
   skillOverlap: z.object({
     matched: z.array(z.string()),
     missing: z.array(z.string()),

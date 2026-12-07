@@ -186,9 +186,20 @@ it("requests a job-scoped comparison and renders missing, unavailable and observ
   expect(container.textContent).toContain("Rules-based evidence highlights");
 });
 
-it("renders provenance and freshness on discovery results and the candidate detail", async () => {
+it("renders match strengths, evidence gaps, and trust alongside the existing detail", async () => {
   const item: (typeof candidates)[number] = {
     ...candidates[0],
+    matchSummary: {
+      strengths: [{ key: "apiProjects", weightedScore: 18.2 }],
+      componentGaps: [
+        { key: "databaseEvidence", kind: "missing" },
+        { key: "frameworkRepos", kind: "partial" },
+        { key: "githubActivity", kind: "zero" },
+      ],
+      missingPlatforms: ["leetcode"],
+      platformShortfall: 1,
+      repositoryShortfall: 2,
+    },
     evidenceTrust: {
       provenance: ["fetched", "self_reported"],
       hasStaleEvidence: true,
@@ -206,12 +217,46 @@ it("renders provenance and freshness on discovery results and the candidate deta
         job={job}
         blind
         filters={{}}
-        items={[item, candidates[1]]}
+        items={[
+          item,
+          candidates[1],
+          {
+            ...candidates[2],
+            scoredAt: null,
+            overallScore: null,
+            readiness: null,
+            dataTrustScore: null,
+            topSkills: [],
+            skillOverlap: { matched: [], missing: job.requiredSkills },
+          },
+        ]}
         meta={meta}
         detail={item}
       />,
     ),
   );
+  const rows = container.querySelectorAll(
+    '[aria-label="Matching candidates"] tbody tr',
+  );
+  for (const text of [
+    "API projects (+18.2 pts)",
+    "Job skills supported by repository evidence",
+    "API development",
+    "Unconfirmed job skills Docker",
+    "Unit testing",
+    "Missing Database evidence",
+    "Partial coverage Framework repositories",
+    "Observed zero GitHub activity",
+    "Missing platform evidence for LeetCode.",
+    "Platform evidence shortfall of 1.",
+    "Repository evidence shortfall of 2.",
+    "Ready",
+    "86%",
+  ])
+    expect(rows[0].textContent).toContain(text);
+  expect(rows[1].textContent).toContain("Low assessment confidence.");
+  expect(rows[2].textContent).toContain("No assessment yet.");
+  expect(rows[2].textContent).not.toContain("Top score contributions");
   const labels = [
     ...container.querySelectorAll('[aria-label="Evidence labels"]'),
   ];

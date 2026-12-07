@@ -36,6 +36,13 @@
 - New snapshots persist the Ready and Trainable cutoffs. Older snapshots use the Ready cutoff and trust counts when those were recorded, with general explanations for unavailable details. Scoring, readiness, consent, and access behavior are preserved.
 - Typecheck, lint, format check, the production build, and `git diff --check` passed. All 520 tests passed with local PostgreSQL and Redis. Added coverage for stored explanation accuracy, historical snapshots, missing evidence, weighted ranking, UI rendering, and candidate-only access. The production build emitted a Next.js ESLint plugin detection warning.
 
+## A4 · Recruiter Why This Candidate Summary
+
+- Discovery results show up to two positive component contributions from the stored role snapshot, ordered by weighted points with component keys as tie-breakers. The summary highlights missing or unavailable observations, partial coverage, observed zero scores, low assessment confidence, and stored platform and repository shortfalls.
+- Job views show matching skills from assessment-linked, commit-pinned repository signals and flag unconfirmed requirements. Readiness, Data Trust Score, account ownership, provenance, and stale-evidence warnings use the existing discovery fields. Candidate consent, job ownership, blind review, ranking, and scoring are preserved.
+- Skill overlap uses case-insensitive exact matches against supported repository signals. Legacy snapshots can carry fewer coverage details, and stale warnings reflect the assessment's recorded observations.
+- Typecheck, lint, format check, the production build, and `git diff --check` passed. All 521 tests passed with PostgreSQL and Redis. Coverage includes API serialization, deterministic strength selection, job ownership, blind review, consent revocation, and UI rendering. The production build emitted the existing Next.js ESLint plugin detection warning.
+
 ## Milestone Tracker
 
 | Day | Milestone | Status | 

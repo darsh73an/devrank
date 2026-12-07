@@ -45,11 +45,111 @@ import {
   reportDate,
   roleLabel,
   scoreLabel,
+  scoreText,
   Table,
   tableHeader,
   TextTags,
   verifiedLabels,
 } from "./ui";
+
+const gapLabels = {
+  missing: "Missing",
+  unavailable: "Unavailable",
+  partial: "Partial coverage",
+  zero: "Observed zero",
+} as const;
+
+function CandidateMatchSummary({ candidate }: { candidate: Candidate }) {
+  const { matchSummary, skillOverlap, topSkills } = candidate;
+  const { matched, missing } = skillOverlap;
+  const otherSkills = topSkills.filter(
+    (skill) =>
+      !matched.some(
+        (requirement) => requirement.toLowerCase() === skill.toLowerCase(),
+      ),
+  );
+  const gaps = matchSummary?.componentGaps ?? [];
+  const gapGroups = Object.entries(gapLabels).map(([kind, label]) => ({
+    label,
+    components: gaps
+      .filter((gap) => gap.kind === kind)
+      .map(({ key }) => componentLabel(key)),
+  }));
+  const missingPlatforms = matchSummary?.missingPlatforms.map(
+    (platform) => PLATFORM_METADATA[platform].displayName,
+  );
+  const platformShortfall = matchSummary?.platformShortfall;
+  const repositoryShortfall = matchSummary?.repositoryShortfall;
+
+  return (
+    <div className="space-y-1.5 text-xs">
+      {!!matchSummary?.strengths.length && (
+        <p>
+          <strong>Top score contributions</strong>{" "}
+          {matchSummary.strengths
+            .map(
+              ({ key, weightedScore }) =>
+                `${componentLabel(key)} (+${scoreText(weightedScore)} pts)`,
+            )
+            .join(", ")}
+        </p>
+      )}
+      {!candidate.scoredAt && <p className={muted}>No assessment yet.</p>}
+      {!!matched.length && (
+        <div className="space-y-0.5">
+          <p className="font-semibold">
+            Job skills supported by repository evidence
+          </p>
+          <TextTags values={matched} />
+        </div>
+      )}
+      {!!missing.length && (
+        <p className="text-caution">
+          <strong>Unconfirmed job skills</strong> {missing.join(", ")}
+        </p>
+      )}
+      {!!otherSkills.length && (
+        <div className="space-y-0.5">
+          <p className={muted}>Repository skills</p>
+          <TextTags values={otherSkills} />
+        </div>
+      )}
+      {(gaps.length > 0 ||
+        !!missingPlatforms?.length ||
+        !!platformShortfall ||
+        !!repositoryShortfall ||
+        candidate.confidenceLevel === "low") && (
+        <ul className="space-y-0.5 text-caution">
+          {gapGroups.map(
+            ({ label, components }) =>
+              components.length > 0 && (
+                <li key={label}>
+                  <strong>{label}</strong> {components.join(", ")}
+                </li>
+              ),
+          )}
+          {!!missingPlatforms?.length && (
+            <li>
+              Missing platform evidence for {missingPlatforms.join(", ")}.
+            </li>
+          )}
+          {!!platformShortfall && (
+            <li>Platform evidence shortfall of {platformShortfall}.</li>
+          )}
+          {!!repositoryShortfall && (
+            <li>Repository evidence shortfall of {repositoryShortfall}.</li>
+          )}
+          {candidate.confidenceLevel === "low" && (
+            <li>Low assessment confidence.</li>
+          )}
+        </ul>
+      )}
+      {candidate.scoredAt && !candidate.evidenceAvailable && (
+        <p className={muted}>No observed score components.</p>
+      )}
+    </div>
+  );
+}
 
 function DiscoveryFilters({
   filters,
@@ -734,8 +834,8 @@ export function DiscoveryView({
                       "Candidate",
                       "Developer Score",
                       "Readiness",
-                      "Data Trust",
-                      "Repository skills",
+                      "Data Trust Score",
+                      "Why this candidate",
                       "Evidence",
                     ].map((label) => (
                       <th className={tableHeader} key={label} scope="col">
@@ -801,8 +901,8 @@ export function DiscoveryView({
                             ? "—"
                             : percent(item.dataTrustScore)}
                         </td>
-                        <td className={`${cell} min-w-36`}>
-                          <TextTags values={item.topSkills} />
+                        <td className={`${cell} min-w-64`}>
+                          <CandidateMatchSummary candidate={item} />
                         </td>
                         <td className={`${cell} min-w-40 space-y-1`}>
                           <EvidenceTrustBadges trust={item.evidenceTrust} />

@@ -1138,6 +1138,135 @@ describe("Day 25 recruiter review", () => {
     await detail(b.id).expect(404);
   });
 
+  it("serializes deterministic discovery summaries from the visible role snapshot", async () => {
+    const label = "a4-summary";
+    const owner = await reviewCandidate(label);
+    const unassessed = await reviewCandidate("a4-unassessed");
+    const score = await reviewScore(owner.id, 0, {
+      insufficient: true,
+      repositoryObservedAt: new Date(Date.now() - 91 * 86_400_000),
+    });
+    const component = {
+      label: secret,
+      notes: secret,
+      rawScore: 60,
+      weightedScore: 12,
+      weight: 0.2,
+      effectiveWeight: 0.2,
+      isAvailable: true,
+      isRequired: false,
+    };
+    await prisma.candidateScore.update({
+      where: { id: score.id },
+      data: {
+        componentBreakdown: [
+          { ...component, key: "testingAndDocker", weightedScore: 8 },
+          { ...component, key: "frameworkRepos" },
+          { ...component, key: "apiProjects" },
+          { ...component, key: "databaseEvidence", isAvailable: false },
+          { ...component, key: "deployedProjects", isAvailable: false },
+          {
+            ...component,
+            key: "githubActivity",
+            rawScore: 0,
+            weightedScore: 0,
+          },
+          { ...component, key: secret, weightedScore: 100 },
+        ],
+        evidenceSummary: {
+          ...(score.evidenceSummary as object),
+          feedbackEvidence: {
+            components: [
+              { key: "frameworkRepos", status: "observed", isLowerBound: true },
+              {
+                key: "databaseEvidence",
+                status: "missing",
+                isLowerBound: false,
+              },
+            ],
+            missingPlatforms: ["codeforces"],
+            platformShortfall: 1,
+            repositoryShortfall: 2,
+          },
+        },
+      },
+    });
+    await reviewScore(owner.id, 99, { role: "backend" });
+    const jobId = await openJob({
+      blindReview: true,
+      requiredSkills: ["react", "Docker"],
+    });
+    const query = { jobId, blindReview: false, limit: 100 };
+    const recruiter = await recruiterRecord("one");
+    const ref = (id: string) =>
+      "br_" +
+      createHash("sha256")
+        .update(`${jobId}:${id}:${recruiter.blindReviewKey}`)
+        .digest("hex");
+    const rows = (await getCandidates(query).expect(200)).body.data;
+    const item = rows.find(
+      (candidate: { candidateProfileId: string }) =>
+        candidate.candidateProfileId === ref(owner.id),
+    );
+    expect(item).toMatchObject({
+      blindReview: true,
+      name: null,
+      email: null,
+      overallScore: null,
+      readiness: "Insufficient Data",
+      dataTrustScore: 0.9,
+      components: [],
+      skillOverlap: { matched: ["react"], missing: ["Docker"] },
+      evidenceTrust: {
+        provenance: ["fetched"],
+        hasStaleEvidence: true,
+        staleWarnings: [{ kind: "repository", thresholdDays: 90 }],
+      },
+    });
+    expect(item.matchSummary).toEqual({
+      strengths: [
+        { key: "apiProjects", weightedScore: 12 },
+        { key: "frameworkRepos", weightedScore: 12 },
+      ],
+      componentGaps: [
+        { key: "databaseEvidence", kind: "missing" },
+        { key: "deployedProjects", kind: "unavailable" },
+        { key: "frameworkRepos", kind: "partial" },
+        { key: "githubActivity", kind: "zero" },
+      ],
+      missingPlatforms: ["codeforces"],
+      platformShortfall: 1,
+      repositoryShortfall: 2,
+    });
+    const unassessedRow = rows.find(
+      (candidate: { candidateProfileId: string }) =>
+        candidate.candidateProfileId === ref(unassessed.id),
+    );
+    expect(unassessedRow).toMatchObject({
+      readiness: null,
+      dataTrustScore: null,
+      skillOverlap: { matched: [], missing: ["react", "Docker"] },
+    });
+    expect(unassessedRow).not.toHaveProperty("matchSummary");
+    for (const privateValue of [
+      secret,
+      owner.id,
+      owner.userId,
+      score.id,
+      "github.com",
+    ])
+      expect(JSON.stringify(item)).not.toContain(privateValue);
+    expect((await getCandidates(query).expect(200)).body.data).toEqual(rows);
+    await getCandidates(query, "two").expect(404);
+    await getCandidates(query, label).expect(403);
+    await consent(label, "recruiter_discovery", false).expect(200);
+    expect(
+      (await getCandidates(query).expect(200)).body.data,
+    ).not.toContainEqual(
+      expect.objectContaining({ candidateProfileId: item.candidateProfileId }),
+    );
+  });
+
   it("isolates recruiter jobs and CSV, protects resume access and rejects changes to closed jobs", async () => {
     const a = await reviewCandidate("pipeline-isolation");
     await reviewScore(a.id, 80);

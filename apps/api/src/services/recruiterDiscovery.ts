@@ -10,9 +10,11 @@ import {
   RecruiterCandidateSchema,
   type AssessmentEvidenceTrust,
   type CandidateDiscoveryQuery,
+  type CandidateReportEvidenceSchema,
   type ConsentPurpose,
   type DeveloperRole,
   type ExperienceLevel,
+  type RecruiterMatchSummary,
 } from "@devrank/contracts";
 import {
   assessmentEvidenceScoreSelect,
@@ -156,12 +158,12 @@ export function reviewComponents(breakdown: unknown, evidenceSummary: unknown) {
   const summary =
     CandidateEvidenceSummarySchema.safeParse(evidenceSummary).data;
   const coverage = coverageSchema.safeParse(summary?.feedbackEvidence).data;
-  return projectComponents(breakdown, coverage);
+  return projectComponents(breakdown, coverage?.components);
 }
 
 function projectComponents(
   breakdown: unknown,
-  coverage: ReturnType<typeof coverageSchema.parse> | undefined,
+  coverage: ReturnType<typeof coverageSchema.parse>["components"] | undefined,
 ) {
   const components =
     CandidateScoreSchema.shape.componentBreakdown.safeParse(breakdown).data ??
@@ -169,9 +171,7 @@ function projectComponents(
   return components
     .filter(({ key }) => componentKeys.has(key))
     .map(({ notes: _notes, ...component }) => {
-      const observation = coverage?.components.find(
-        ({ key }) => key === component.key,
-      );
+      const observation = coverage?.find(({ key }) => key === component.key);
       return {
         ...component,
         rawScore: component.isAvailable ? component.rawScore : null,
@@ -187,11 +187,43 @@ function projectComponents(
     });
 }
 
+function summarizeMatch(
+  components: ReturnType<typeof projectComponents>,
+  evidence: Pick<
+    ReturnType<typeof CandidateReportEvidenceSchema.parse>,
+    "missingPlatforms" | "platformShortfall" | "repositoryShortfall"
+  >,
+): RecruiterMatchSummary {
+  const strengths = components.flatMap(({ key, weightedScore }) =>
+    weightedScore !== null && weightedScore > 0 ? [{ key, weightedScore }] : [],
+  );
+  strengths.sort(
+    (a, b) => b.weightedScore - a.weightedScore || a.key.localeCompare(b.key),
+  );
+  const componentGaps = components.flatMap<
+    RecruiterMatchSummary["componentGaps"][number]
+  >(({ key, status, rawScore, isLowerBound }) => {
+    if (status !== "observed") return [{ key, kind: status }];
+    if (isLowerBound) return [{ key, kind: "partial" }];
+    return rawScore === 0 ? [{ key, kind: "zero" }] : [];
+  });
+  componentGaps.sort((a, b) => a.key.localeCompare(b.key));
+  const { missingPlatforms, platformShortfall, repositoryShortfall } = evidence;
+  return {
+    strengths: strengths.slice(0, 2),
+    componentGaps,
+    missingPlatforms: [...new Set(missingPlatforms)].sort(),
+    platformShortfall,
+    repositoryShortfall,
+  };
+}
+
 function project(
   row: DiscoveryRow,
   blindReview: boolean,
   required: string[],
   evidenceTrust: AssessmentEvidenceTrust,
+  matchSummary?: RecruiterMatchSummary,
 ) {
   const skills = new Set(row.topSkills.map((item) => item.toLowerCase()));
   return RecruiterCandidateSchema.parse({
@@ -210,6 +242,7 @@ function project(
     scoredAt: row.scoredAt && new Date(row.scoredAt).toISOString(),
     evidenceAvailable: row.evidenceAvailable,
     evidenceTrust,
+    matchSummary,
     topSkills: row.topSkills,
     verifiedPlatforms: row.verifiedPlatforms.filter(
       (v) => PlatformSchema.safeParse(v).success,
@@ -222,7 +255,7 @@ function project(
     },
     components: projectComponents(
       row.components,
-      coverageSchema.safeParse(row.coverage).data,
+      coverageSchema.safeParse(row.coverage).data?.components,
     ),
   });
 }
@@ -332,16 +365,27 @@ export function discoverCandidates(options: {
         : [];
       const evidence = await loadAssessmentEvidence(tx, scores);
       const emptyTrust = evidence.empty().evidence.evidenceTrust;
-      const data = items.map((row) =>
-        project(
+      const includeMatchSummary = !candidateId && !exportCsv;
+      const data = items.map((row) => {
+        const assessment = row.scoreId
+          ? evidence.byScore.get(row.scoreId)
+          : undefined;
+        return project(
           row,
           blind,
           job?.requiredSkills ?? [],
-          (row.scoreId &&
-            evidence.byScore.get(row.scoreId)?.evidence.evidenceTrust) ||
-            emptyTrust,
-        ),
-      );
+          assessment?.evidence.evidenceTrust ?? emptyTrust,
+          includeMatchSummary && assessment
+            ? summarizeMatch(
+                projectComponents(
+                  assessment.components,
+                  assessment.evidence.componentCoverage,
+                ),
+                assessment.evidence,
+              )
+            : undefined,
+        );
+      });
       if (candidateId && !data.length)
         throw Object.assign(new Error("Candidate not found"), { status: 404 });
       if (exportCsv)
