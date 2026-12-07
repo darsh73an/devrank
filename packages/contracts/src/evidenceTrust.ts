@@ -1,17 +1,32 @@
 import { z } from "zod";
+import { PlatformSchema } from "./roles";
 
 export const EvidenceProvenanceSchema = z.enum(["fetched", "self_reported"]);
 export type EvidenceProvenance = z.infer<typeof EvidenceProvenanceSchema>;
 
+const thresholdDays = z.number().int().positive();
+export const EvidenceStaleWarningSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("platform"),
+    platform: PlatformSchema,
+    thresholdDays,
+  }),
+  z.object({ kind: z.literal("repository"), thresholdDays }),
+  z.object({ kind: z.literal("deployment"), thresholdDays }),
+]);
+export type EvidenceStaleWarning = z.infer<typeof EvidenceStaleWarningSchema>;
+
 export const EvidenceTrustSchema = z.object({
   provenance: EvidenceProvenanceSchema.nullable(),
   freshness: z.enum(["fresh", "stale"]).nullable(),
+  staleWarning: EvidenceStaleWarningSchema.optional(),
 });
 export type EvidenceTrust = z.infer<typeof EvidenceTrustSchema>;
 
 export const AssessmentEvidenceTrustSchema = z.object({
   provenance: z.array(EvidenceProvenanceSchema),
   hasStaleEvidence: z.boolean(),
+  staleWarnings: z.array(EvidenceStaleWarningSchema).optional(),
   hasUnavailableEvidence: z.boolean(),
   hasVerifiedDeploymentReachability: z.boolean(),
 });

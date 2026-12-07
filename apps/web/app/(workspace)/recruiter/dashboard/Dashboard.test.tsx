@@ -192,6 +192,10 @@ it("renders provenance and freshness on discovery results and the candidate deta
     evidenceTrust: {
       provenance: ["fetched", "self_reported"],
       hasStaleEvidence: true,
+      staleWarnings: [
+        { kind: "platform", platform: "codeforces", thresholdDays: 14 },
+        { kind: "deployment", thresholdDays: 7 },
+      ],
       hasUnavailableEvidence: true,
       hasVerifiedDeploymentReachability: true,
     },
@@ -219,6 +223,8 @@ it("renders provenance and freshness on discovery results and the candidate deta
       "Stale",
       "Unavailable",
       "Deployment reachability Verified",
+      "Codeforces evidence is older than 14 days.",
+      "A deployment check is older than 7 days.",
     ])
       expect(group.textContent).toContain(text);
   }

@@ -280,6 +280,7 @@ describe("candidate assessment reports", () => {
         candidateProfileId: owner.id,
         collectionRunId: run.id,
         url: "https://projects.example.test/work?secret=hidden#private",
+        verifiedAt: new Date(Date.now() - 8 * 86_400_000),
         isReachable: true,
         httpStatus: 200,
         hasSsl: true,
@@ -405,6 +406,7 @@ describe("candidate assessment reports", () => {
       role: "backend",
       overallScore: 80,
       readiness: "Ready",
+      dataTrustScore: 0.75,
       componentBreakdown: [
         expect.objectContaining({
           status: "observed",
@@ -428,6 +430,8 @@ describe("candidate assessment reports", () => {
     ]);
     expect(report.evidence.evidenceTrust).toMatchObject({
       provenance: ["fetched", "self_reported"],
+      hasStaleEvidence: true,
+      staleWarnings: [{ kind: "deployment", thresholdDays: 7 }],
       hasUnavailableEvidence: true,
       hasVerifiedDeploymentReachability: true,
     });
@@ -452,6 +456,11 @@ describe("candidate assessment reports", () => {
         expect.objectContaining({
           url: "https://projects.example.test/work",
           status: "verified_reachability",
+          evidenceTrust: {
+            provenance: "fetched",
+            freshness: "stale",
+            staleWarning: { kind: "deployment", thresholdDays: 7 },
+          },
         }),
         expect.objectContaining({ status: "unavailable" }),
       ]),

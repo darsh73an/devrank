@@ -8,6 +8,7 @@ import {
   type ReportPlatformMetricsSchema,
 } from "@devrank/contracts";
 import {
+  EvidenceAgeWarning,
   EvidenceBadge,
   VerifiedOwnership,
 } from "../../../../components/EvidenceTrust";
@@ -79,6 +80,7 @@ function ObservationBadges({
         label={(trust ? trust.provenance : fallback) ?? "unavailable"}
       />
       {trust?.freshness === "stale" && <EvidenceBadge label="stale" />}
+      <EvidenceAgeWarning warning={trust?.staleWarning} />
     </>
   );
 }
@@ -147,12 +149,14 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                     trust={snapshot.evidenceTrust}
                     fallback={snapshot.origin}
                   />
-                  <time
-                    className={`text-xs ${muted}`}
-                    dateTime={snapshot.fetchedAt}
-                  >
-                    {reportDate(snapshot.fetchedAt)}
-                  </time>
+                  {snapshot.fetchedAt && (
+                    <time
+                      className={`text-xs ${muted}`}
+                      dateTime={snapshot.fetchedAt}
+                    >
+                      {reportDate(snapshot.fetchedAt)}
+                    </time>
+                  )}
                 </div>
                 <Metrics
                   values={
@@ -316,12 +320,16 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                         </span>
                       )}
                     </div>
-                    <p className={`text-xs ${muted}`}>
-                      {status === "observed_failure" && "Observed failure · "}
-                      {httpStatus != null && `HTTP ${httpStatus} · `}
-                      <time dateTime={verifiedAt}>
-                        {reportDate(verifiedAt)}
-                      </time>
+                    <p className={`flex flex-wrap gap-x-2 text-xs ${muted}`}>
+                      {status === "observed_failure" && (
+                        <span>Observed failure</span>
+                      )}
+                      {httpStatus != null && <span>HTTP {httpStatus}</span>}
+                      {verifiedAt && (
+                        <time dateTime={verifiedAt}>
+                          {reportDate(verifiedAt)}
+                        </time>
+                      )}
                     </p>
                   </li>
                 ),

@@ -93,14 +93,22 @@ it("renders the stored result, measured zero and distinct coverage states with p
   ).toBeUndefined();
 });
 
-it("shows the same evidence labels in the dashboard and drawer while keeping ownership distinct", async () => {
+it("shows stale warnings and preserves the report and drawer provenance labels", async () => {
   const { evidence } = assessmentFixture;
+  const platform = {
+    kind: "platform",
+    platform: "github",
+    thresholdDays: 30,
+  } as const;
+  const repository = { kind: "repository", thresholdDays: 90 } as const;
+  const deployment = { kind: "deployment", thresholdDays: 7 } as const;
   const unavailable = {
     ...evidence.deploymentVerifications[0],
     id: "unavailable",
     url: "https://unavailable.example.test",
     status: "unavailable",
     httpStatus: null,
+    verifiedAt: null,
     evidenceTrust: { provenance: null, freshness: null },
   } as const;
   await act(() =>
@@ -114,17 +122,46 @@ it("shows the same evidence labels in the dashboard and drawer while keeping own
             evidenceTrust: {
               provenance: ["fetched", "self_reported"],
               hasStaleEvidence: true,
+              staleWarnings: [platform, repository, deployment],
               hasUnavailableEvidence: true,
               hasVerifiedDeploymentReachability: true,
             },
             platformSnapshots: [
               {
                 ...evidence.platformSnapshots[0],
-                evidenceTrust: { provenance: "fetched", freshness: "stale" },
+                evidenceTrust: {
+                  provenance: "fetched",
+                  freshness: "stale",
+                  staleWarning: platform,
+                },
+              },
+              {
+                ...evidence.platformSnapshots[0],
+                id: "undated",
+                platform: "codeforces",
+                fetchedAt: null,
+                evidenceTrust: { provenance: "fetched", freshness: null },
+              },
+            ],
+            repositoryEvidences: [
+              {
+                ...evidence.repositoryEvidences[0],
+                evidenceTrust: {
+                  provenance: "fetched",
+                  freshness: "stale",
+                  staleWarning: repository,
+                },
               },
             ],
             deploymentVerifications: [
-              ...evidence.deploymentVerifications,
+              {
+                ...evidence.deploymentVerifications[0],
+                evidenceTrust: {
+                  provenance: "fetched",
+                  freshness: "stale",
+                  staleWarning: deployment,
+                },
+              },
               unavailable,
             ],
           },
@@ -141,14 +178,26 @@ it("shows the same evidence labels in the dashboard and drawer while keeping own
     "Verified",
   ])
     expect(overview?.textContent).toContain(label);
+  expect(overview?.textContent).toContain(
+    "GitHub evidence is older than 30 days.",
+  );
+  expect(overview?.textContent).toContain(
+    "Some repository evidence is older than 90 days.",
+  );
+  expect(overview?.textContent).toContain(
+    "A deployment check is older than 7 days.",
+  );
   const drawer = container.querySelector("dialog")!;
   drawer.showModal = () => {
     drawer.open = true;
   };
   await click("Inspect evidence");
   expect(drawer.open).toBe(true);
-  const [github, leetcode] = drawer.querySelectorAll("article");
+  const [github, codeforces, leetcode] = drawer.querySelectorAll("article");
   expect(github.textContent).toMatch(/Fetched.*Stale/);
+  expect(github.textContent).toContain("This evidence is older than 30 days.");
+  expect(codeforces.textContent).not.toContain("older than");
+  expect(codeforces.querySelector("time")).toBeNull();
   expect(leetcode.textContent).toContain("Self-reported");
   expect(leetcode.textContent).not.toContain("Verified");
   expect(
@@ -156,6 +205,10 @@ it("shows the same evidence labels in the dashboard and drawer while keeping own
       ?.textContent,
   ).toMatch(/LeetCode.*Verified/);
   expect(drawer.textContent).toContain("Reachability Verified");
+  expect(drawer.querySelector("summary")?.textContent).toContain(
+    "This evidence is older than 90 days.",
+  );
+  expect(drawer.textContent).toContain("This evidence is older than 7 days.");
   expect(drawer.textContent).toMatch(/unavailable.example.test.*Unavailable/i);
 });
 

@@ -14,15 +14,18 @@ import {
   ScoreComponentItemSchema,
   type AssessmentEvidenceTrust,
   type EvidenceProvenance,
-  type EvidenceTrust,
+  type EvidenceStaleWarning,
 } from "@devrank/contracts";
 import { z } from "zod";
 import type { CandidateScore, Prisma } from "../generated/prisma/client";
-import {
-  cacheConfigFromEnv,
-  type EvidenceCacheTtls,
-} from "../collection/cachePolicy";
 import { withCandidateProfile } from "./candidateProfiles";
+import {
+  deploymentFreshnessDays,
+  observationTimestamp,
+  platformFreshnessDays,
+  presentFreshness,
+  repositoryFreshnessDays,
+} from "./evidenceFreshness";
 
 type ReportQuery = z.infer<typeof CandidateReportQuerySchema>;
 const provenanceSchema = z.object({
@@ -282,8 +285,6 @@ export async function loadAssessmentEvidence(
   const platformIndex = byId(platformRows);
   const repoIndex = byId(repoRows);
   const deploymentIndex = byId(deploymentRows);
-  const ttls = cacheConfigFromEnv();
-
   function present(
     score: AssessmentEvidenceScore | null,
     summary: z.infer<typeof CandidateEvidenceSummarySchema>,
@@ -311,7 +312,6 @@ export async function loadAssessmentEvidence(
       platformRows,
       repos,
       deployments,
-      ttls,
       now,
     );
   }
@@ -325,23 +325,6 @@ export async function loadAssessmentEvidence(
     ),
     empty: () => present(null, emptySummary),
   };
-}
-
-export function evidenceFreshness(
-  observedAt: Date | undefined,
-  ttl: number | undefined,
-  now: number,
-): EvidenceTrust["freshness"] {
-  const observed = observedAt?.getTime();
-  // A disabled cache supplies no freshness policy.
-  if (
-    !ttl ||
-    observed === undefined ||
-    !Number.isFinite(observed) ||
-    observed > now
-  )
-    return null;
-  return now - observed >= ttl ? "stale" : "fresh";
 }
 
 function hasMetrics(metrics: z.infer<typeof ReportPlatformMetricsSchema>) {
@@ -359,7 +342,6 @@ function presentEvidence(
   deployments: Prisma.DeploymentVerificationGetPayload<{
     select: typeof deploymentSelect;
   }>[],
-  ttls: EvidenceCacheTtls,
   now: number,
 ) {
   const coverage = coverageSchema.safeParse(summary.feedbackEvidence).data;
@@ -420,23 +402,23 @@ function presentEvidence(
         const metrics =
           ReportPlatformMetricsSchema.safeParse(normalizedMetrics).data ?? {};
         const available = hasMetrics(observedMetrics ?? metrics);
+        const thresholdDays = platformFreshnessDays[platform];
         return {
           id,
           platform,
           collectionMethod,
-          fetchedAt: fetchedAt.toISOString(),
+          fetchedAt: observationTimestamp(fetchedAt),
           origin,
           metrics,
           evidenceTrust: {
             provenance: available ? origin : null,
-            freshness:
-              available &&
-              collectionMethod === "auto_fetched" &&
-              (platform === "github" ||
-                platform === "codeforces" ||
-                platform === "leetcode")
-                ? evidenceFreshness(fetchedAt, ttls[platform], now)
-                : null,
+            ...presentFreshness(
+              fetchedAt,
+              available && collectionMethod === "auto_fetched" && thresholdDays
+                ? { kind: "platform", platform, thresholdDays }
+                : undefined,
+              now,
+            ),
           },
         };
       },
@@ -484,9 +466,16 @@ function presentEvidence(
             evidenceTrust: {
               provenance:
                 scanned || (!facts?.scanStatus && pinned) ? "fetched" : null,
-              freshness: scanned
-                ? evidenceFreshness(createdAt, ttls.repository, now)
-                : null,
+              ...presentFreshness(
+                createdAt,
+                scanned
+                  ? {
+                      kind: "repository",
+                      thresholdDays: repositoryFreshnessDays,
+                    }
+                  : undefined,
+                now,
+              ),
             },
           },
         ];
@@ -505,7 +494,7 @@ function presentEvidence(
             httpStatus,
             hasSsl,
             url: `${url.origin}${url.pathname}`,
-            verifiedAt: verifiedAt.toISOString(),
+            verifiedAt: observationTimestamp(verifiedAt),
             status: reachable
               ? "verified_reachability"
               : failed
@@ -513,7 +502,16 @@ function presentEvidence(
                 : "unavailable",
             evidenceTrust: {
               provenance: reachable || failed ? "fetched" : null,
-              freshness: null,
+              ...presentFreshness(
+                verifiedAt,
+                reachable || failed
+                  ? {
+                      kind: "deployment",
+                      thresholdDays: deploymentFreshnessDays,
+                    }
+                  : undefined,
+                now,
+              ),
             },
           },
         ];
@@ -538,13 +536,20 @@ function presentEvidence(
   const sources = new Set(
     observations.map(({ evidenceTrust }) => evidenceTrust?.provenance),
   );
+  const staleWarnings = new Map<string, EvidenceStaleWarning>();
+  for (const { evidenceTrust } of observations) {
+    const warning = evidenceTrust?.staleWarning;
+    if (warning) {
+      const key = warning.kind === "platform" ? warning.platform : warning.kind;
+      staleWarnings.set(key, warning);
+    }
+  }
   const evidenceTrust: AssessmentEvidenceTrust = {
     provenance: (
       ["fetched", "self_reported"] satisfies EvidenceProvenance[]
     ).filter((source) => sources.has(source)),
-    hasStaleEvidence: observations.some(
-      ({ evidenceTrust }) => evidenceTrust?.freshness === "stale",
-    ),
+    hasStaleEvidence: staleWarnings.size > 0,
+    ...(staleWarnings.size && { staleWarnings: [...staleWarnings.values()] }),
     hasUnavailableEvidence:
       !observations.length ||
       sources.has(null) ||

@@ -8,10 +8,25 @@
 
 - The candidate dashboard, evidence drawer, recruiter discovery results, and candidate detail use the same **Verified**, **Fetched**, **Self-reported**, **Stale**, and **Unavailable** labels. Verified account ownership reflects the selected assessment. Deployment verification reflects reachability at the time of the check.
 - Candidate report and recruiter API responses add evidence metadata compatible with older payloads. Discovery and pipeline CSVs append separate provenance, freshness, availability, account ownership, and deployment reachability columns. Pipeline CSVs use the assessment pinned when the candidate was shortlisted.
-- Freshness uses the worker's configured collection cache lifetimes and the original observation timestamps. Manual inputs, deployments, disabled cache policies, and historical observations without a reliable timestamp or policy have unknown freshness. This is a presentation change. Deterministic scoring, readiness thresholds, Data Trust Score, consent, and access rules keep their existing behavior.
+- A1 introduced presentation-only freshness labels based on collection cache lifetimes and original observation timestamps. A2 replaces that policy with evidence-specific thresholds.
 - Added coverage for serialization, label accuracy, UI rendering, CSV escaping and export columns, pinned pipeline assessments, and legacy payloads.
 - Verification rerun on December 7, 2026 passed typecheck, lint, format check, the production build, and `git diff --check`. All four focused A1 tests passed. An in-process run with mocked Prisma verified recruiter discovery and detail provenance, both CSV handlers, and the response for a legacy snapshot.
-- Full integration verification remains pending. Docker Compose could not start PostgreSQL and Redis because this session denied access to `/var/run/docker.sock`. The complete `npm test` rerun recorded 319 passes, 20 failures, and 169 skips after loopback socket errors blocked the database, queue, and HTTP integration suites.
+- A subsequent local rerun on December 7, 2026 passed all 508 tests with PostgreSQL and Redis, including the database, queue, and HTTP integration suites.
+
+## A2 · Stale Data Warnings
+
+| Evidence | Warn after | Rationale |
+| --- | --- | --- |
+| GitHub profile observations | 30 days | A monthly check keeps activity and public repository totals reasonably current. |
+| Codeforces observations | 14 days | Contest ratings can change several times within a month. |
+| LeetCode observations | 30 days | Cumulative practice totals are useful on a monthly cadence. |
+| GitHub repository scans | 90 days | Commit-pinned findings stay inspectable while the active branch evolves. |
+| Observed deployment reachability or HTTP failure | 7 days | A release or hosting change can quickly change whether an endpoint responds. |
+
+- The API computes age in elapsed 24-hour days at read time from the assessment's stored platform fetch, repository scan, and deployment check timestamps. An observation becomes stale once its age exceeds the threshold. Redis cache TTLs continue to govern cache reuse.
+- Candidate reports, evidence drawers, recruiter discovery, and candidate detail show threshold-specific warnings with the A1 labels. Report and recruiter contracts carry optional warning metadata. The existing CSV freshness column follows the new policy. Warnings are advisory. Scoring, readiness, Data Trust Score, consent, and access controls retain their existing behavior.
+- Missing, invalid, or future timestamps, unavailable observations, and manual inputs have unknown freshness. Manual snapshots record when inputs were copied into a run, so their age cannot establish when the stats were measured. Legacy evidence without a corresponding observation or supported policy has unknown freshness. Warnings update on the next request.
+- Local verification passed typecheck, lint, format check, the production build, and `git diff --check`. All 513 tests passed with PostgreSQL and Redis. Coverage includes threshold boundaries, disabled and short cache TTLs, timestamp gaps, serialization, warning rendering in all four views, and recruiter access after consent revocation.
 
 ## Milestone Tracker
 

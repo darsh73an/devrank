@@ -1,14 +1,12 @@
 import {
   CandidateReportEvidenceSchema,
   RecruiterCandidateSchema,
+  type EvidenceStaleWarning,
 } from "@devrank/contracts";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Prisma } from "../src/generated/prisma/client";
-import {
-  evidenceFreshness,
-  loadAssessmentEvidence,
-} from "../src/services/candidateReports";
-
+import { loadAssessmentEvidence } from "../src/services/candidateReports";
+import { presentFreshness } from "../src/services/evidenceFreshness";
 import {
   evidenceCsvCells,
   evidenceCsvHeaders,
@@ -17,23 +15,53 @@ import {
 
 afterEach(() => vi.unstubAllEnvs());
 
-it("uses the configured lifetime boundary and leaves unsupported freshness unknown", () => {
-  const observed = new Date("2026-11-30T12:00:00Z");
-  const start = observed.getTime();
-  expect(evidenceFreshness(observed, 1000, start + 999)).toBe("fresh");
-  expect(evidenceFreshness(observed, 1000, start + 1000)).toBe("stale");
-  expect(evidenceFreshness(observed, 0, start + 1000)).toBeNull();
-  expect(evidenceFreshness(observed, undefined, start + 1000)).toBeNull();
-  expect(evidenceFreshness(observed, 1000, start - 1)).toBeNull();
-  expect(evidenceFreshness(undefined, 1000, start + 1000)).toBeNull();
+const dayMs = 86_400_000;
+const observed = new Date("2026-11-30T12:00:00Z");
+const github = {
+  kind: "platform",
+  platform: "github",
+  thresholdDays: 30,
+} as const;
+const repository = { kind: "repository", thresholdDays: 90 } as const;
+const deployment = { kind: "deployment", thresholdDays: 7 } as const;
+
+it.each<EvidenceStaleWarning>([
+  github,
+  { kind: "platform", platform: "codeforces", thresholdDays: 14 },
+  { kind: "platform", platform: "leetcode", thresholdDays: 30 },
+  repository,
+  deployment,
+])(
+  "warns only after the full $thresholdDays-day window for $kind",
+  (policy) => {
+    const boundary = observed.getTime() + policy.thresholdDays * dayMs;
+    expect(presentFreshness(observed, policy, boundary - 1)).toEqual({
+      freshness: "fresh",
+    });
+    expect(presentFreshness(observed, policy, boundary)).toEqual({
+      freshness: "fresh",
+    });
+    expect(presentFreshness(observed, policy, boundary + 1)).toEqual({
+      freshness: "stale",
+      staleWarning: policy,
+    });
+  },
+);
+
+it("leaves missing, invalid, future and unsupported freshness unknown", () => {
+  const now = observed.getTime() - 1;
+  for (const date of [null, undefined, new Date(NaN), observed])
+    expect(presentFreshness(date, github, now)).toEqual({ freshness: null });
+  expect(presentFreshness(observed, undefined, Date.now())).toEqual({
+    freshness: null,
+  });
 });
 
 it("serializes provenance, freshness, ownership and observed failures independently", async () => {
-  vi.stubEnv("COLLECTION_CACHE_GITHUB_TTL_MS", "1000");
-  vi.stubEnv("COLLECTION_CACHE_REPOSITORY_TTL_MS", "2000");
+  vi.stubEnv("COLLECTION_CACHE_GITHUB_TTL_MS", "0");
+  vi.stubEnv("COLLECTION_CACHE_REPOSITORY_TTL_MS", "0");
   vi.stubEnv("COLLECTION_CACHE_CODEFORCES_TTL_MS", "1000");
-  const observed = new Date("2026-11-30T12:00:00Z");
-  const now = observed.getTime() + 1000;
+  const now = observed.getTime() + 91 * dayMs;
   const scope = { collectionRunId: "run", candidateProfileId: "owner" };
   const other = {
     collectionRunId: "other-run",
@@ -61,6 +89,22 @@ it("serializes provenance, freshness, ownership and observed failures independen
         {
           ...scope,
           id: "codeforces",
+          platform: "codeforces",
+          collectionMethod: "auto_fetched",
+          normalizedMetrics: { contestRating: 1200 },
+          fetchedAt: new Date(now - dayMs),
+        },
+        {
+          ...scope,
+          id: "codeforces-missing-date",
+          platform: "codeforces",
+          collectionMethod: "auto_fetched",
+          normalizedMetrics: { contestRating: 1200 },
+          fetchedAt: null,
+        },
+        {
+          ...scope,
+          id: "codeforces-unavailable",
           platform: "codeforces",
           collectionMethod: "auto_fetched",
           normalizedMetrics: { contestRating: null },
@@ -99,7 +143,7 @@ it("serializes provenance, freshness, ownership and observed failures independen
           isReachable: true,
           httpStatus: 204,
           hasSsl: true,
-          verifiedAt: observed,
+          verifiedAt: new Date(NaN),
         },
         {
           ...scope,
@@ -145,6 +189,16 @@ it("serializes provenance, freshness, ownership and observed failures independen
                 snapshotId: "codeforces",
               },
               {
+                platform: "codeforces",
+                source: "fetched",
+                snapshotId: "codeforces-missing-date",
+              },
+              {
+                platform: "codeforces",
+                source: "fetched",
+                snapshotId: "codeforces-unavailable",
+              },
+              {
                 platform: "codewars",
                 source: "self_reported",
                 snapshotId: null,
@@ -175,25 +229,35 @@ it("serializes provenance, freshness, ownership and observed failures independen
     now,
   );
   const report = CandidateReportEvidenceSchema.parse(
-    byScore.get("score")?.evidence,
+    JSON.parse(JSON.stringify(byScore.get("score")?.evidence)),
   );
   expect(report.evidenceTrust).toEqual({
     provenance: ["fetched", "self_reported"],
     hasStaleEvidence: true,
+    staleWarnings: [github, repository, deployment],
     hasUnavailableEvidence: true,
     hasVerifiedDeploymentReachability: true,
   });
   expect(report.verifiedOwnershipPlatforms).toEqual(["leetcode"]);
   expect(
-    report.platformSnapshots.map(({ platform, evidenceTrust }) => [
-      platform,
+    report.platformSnapshots.map(({ id, evidenceTrust }) => [
+      id,
       evidenceTrust,
     ]),
   ).toEqual([
-    ["codeforces", { provenance: null, freshness: null }],
-    ["github", { provenance: "fetched", freshness: "stale" }],
+    ["codeforces", { provenance: "fetched", freshness: "fresh" }],
+    ["codeforces-missing-date", { provenance: "fetched", freshness: null }],
+    ["codeforces-unavailable", { provenance: null, freshness: null }],
+    [
+      "github",
+      { provenance: "fetched", freshness: "stale", staleWarning: github },
+    ],
     ["leetcode", { provenance: "self_reported", freshness: null }],
   ]);
+  expect(
+    report.platformSnapshots.find(({ id }) => id === "codeforces-missing-date")
+      ?.fetchedAt,
+  ).toBeNull();
   expect(report.codingObservations).toMatchObject([
     {
       snapshotId: "leetcode",
@@ -208,7 +272,8 @@ it("serializes provenance, freshness, ownership and observed failures independen
   expect(report.repositoryEvidences).toHaveLength(1);
   expect(report.repositoryEvidences[0].evidenceTrust).toEqual({
     provenance: "fetched",
-    freshness: "fresh",
+    freshness: "stale",
+    staleWarning: repository,
   });
   expect(report.deploymentVerifications).toMatchObject([
     {
@@ -219,12 +284,17 @@ it("serializes provenance, freshness, ownership and observed failures independen
     {
       id: "failed",
       status: "observed_failure",
-      evidenceTrust: { provenance: "fetched", freshness: null },
+      evidenceTrust: {
+        provenance: "fetched",
+        freshness: "stale",
+        staleWarning: deployment,
+      },
     },
     {
       id: "reachable",
       url: "https://example.test/",
       status: "verified_reachability",
+      verifiedAt: null,
       evidenceTrust: { provenance: "fetched", freshness: null },
     },
   ]);
@@ -269,8 +339,9 @@ it("accepts legacy recruiter responses and preserves the separate evidence field
   const current = {
     ...legacy,
     evidenceTrust: {
-      provenance: ["self_reported"],
-      hasStaleEvidence: false,
+      provenance: ["fetched"],
+      hasStaleEvidence: true,
+      staleWarnings: [github, repository],
       hasUnavailableEvidence: false,
       hasVerifiedDeploymentReachability: false,
     },

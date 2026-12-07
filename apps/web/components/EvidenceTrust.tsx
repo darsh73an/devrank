@@ -3,6 +3,7 @@ import {
   PLATFORM_METADATA,
   type AssessmentEvidenceTrust,
   type EvidenceLabel,
+  type EvidenceStaleWarning,
   type Platform,
 } from "@devrank/contracts";
 import { Badge } from "./ui";
@@ -17,14 +18,35 @@ export function EvidenceBadge({ label }: { label: EvidenceLabel }) {
             ? "warning"
             : "default"
       }
-      title={
-        label === "stale"
-          ? "An observation is older than its collection cache lifetime."
-          : undefined
-      }
     >
       {EVIDENCE_LABELS[label]}
     </Badge>
+  );
+}
+
+function warningSubject(warning: EvidenceStaleWarning) {
+  switch (warning.kind) {
+    case "platform":
+      return `${PLATFORM_METADATA[warning.platform].displayName} evidence`;
+    case "repository":
+      return "Some repository evidence";
+    case "deployment":
+      return "A deployment check";
+  }
+}
+
+export function EvidenceAgeWarning({
+  warning,
+  subject = "This evidence",
+}: {
+  warning?: EvidenceStaleWarning;
+  subject?: string;
+}) {
+  if (!warning) return null;
+  return (
+    <span className="break-normal text-xs text-caution">
+      {subject} is older than {warning.thresholdDays} days.
+    </span>
   );
 }
 
@@ -49,6 +71,18 @@ export function EvidenceTrustBadges({
         <span className="inline-flex flex-wrap items-center gap-1 text-xs">
           Deployment reachability <EvidenceBadge label="verified" />
         </span>
+      )}
+      {!!trust.staleWarnings?.length && (
+        <ul className="w-full space-y-0.5">
+          {trust.staleWarnings.map((warning) => {
+            const subject = warningSubject(warning);
+            return (
+              <li key={subject}>
+                <EvidenceAgeWarning warning={warning} subject={subject} />
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

@@ -157,8 +157,8 @@ export const CandidateReportEvidenceSchema = z.object({
       id: true,
       platform: true,
       collectionMethod: true,
-      fetchedAt: true,
     }).extend({
+      fetchedAt: PlatformSnapshotSummarySchema.shape.fetchedAt.nullish(),
       origin: z.enum(["fetched", "self_reported"]),
       metrics: ReportPlatformMetricsSchema,
       evidenceTrust: EvidenceTrustSchema.optional(),
@@ -192,10 +192,10 @@ export const CandidateReportEvidenceSchema = z.object({
     DeploymentVerificationSchema.pick({
       id: true,
       url: true,
-      verifiedAt: true,
       httpStatus: true,
       hasSsl: true,
     }).extend({
+      verifiedAt: DeploymentVerificationSchema.shape.verifiedAt.nullish(),
       evidenceTrust: EvidenceTrustSchema.optional(),
       status: z.enum([
         "verified_reachability",

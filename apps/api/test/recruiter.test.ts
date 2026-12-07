@@ -593,6 +593,7 @@ async function reviewScore(
     lowerBound = false,
     insufficient = false,
     scoredAt = new Date("2026-11-20"),
+    repositoryObservedAt,
   }: {
     role?: "full_stack" | "backend";
     policy?: typeof scorePolicy;
@@ -600,6 +601,7 @@ async function reviewScore(
     lowerBound?: boolean;
     insufficient?: boolean;
     scoredAt?: Date;
+    repositoryObservedAt?: Date;
   } = {},
 ) {
   const run = await prisma.collectionRun.create({
@@ -612,7 +614,9 @@ async function reviewScore(
       repoFullName: "private/example",
       repoUrl: "https://github.com/private/example",
       qualityScore: 30,
+      createdAt: repositoryObservedAt,
       detectedSignals: {
+        ...(repositoryObservedAt && { scanStatus: "complete" }),
         signals: ["api_routes"],
         frontendFrameworks: ["React", secret],
         provenance: { source: "github_rest", commitSha: sha, treeSha: sha },
@@ -1065,7 +1069,9 @@ describe("Day 25 recruiter review", () => {
     const b = await reviewCandidate("day29-dossier-zero");
     const c = await reviewCandidate("day29-dossier-unavailable");
     await reviewScore(a.id, 0, { status: "missing", insufficient: true });
-    await reviewScore(b.id, 0);
+    await reviewScore(b.id, 0, {
+      repositoryObservedAt: new Date(Date.now() - 91 * 86_400_000),
+    });
     await reviewScore(c.id, 0, { status: "unavailable", insufficient: true });
     const job = await openJob({ blindReview: true });
     const { body } = await getCandidates({ jobId: job, limit: 100 }).expect(
@@ -1082,6 +1088,23 @@ describe("Day 25 recruiter review", () => {
         .get(`${candidates}/${ref(id)}`)
         .set(headers())
         .query({ jobId: job, blindReview: false });
+    const staleTrust = {
+      hasStaleEvidence: true,
+      staleWarnings: [{ kind: "repository", thresholdDays: 90 }],
+    };
+    expect(
+      body.data.find(
+        (item: { candidateProfileId: string }) =>
+          item.candidateProfileId === ref(b.id),
+      ),
+    ).toMatchObject({
+      name: null,
+      email: null,
+      overallScore: 0,
+      dataTrustScore: 0.9,
+      readiness: "Ready",
+      evidenceTrust: staleTrust,
+    });
     expect(
       body.data.some(
         (item: { candidateProfileId: string }) =>
@@ -1100,7 +1123,7 @@ describe("Day 25 recruiter review", () => {
         blindReview: true,
         evidenceTrust: {
           provenance: status === "observed" ? ["fetched"] : [],
-          hasStaleEvidence: false,
+          ...(status === "observed" ? staleTrust : { hasStaleEvidence: false }),
           hasUnavailableEvidence: status !== "observed",
           hasVerifiedDeploymentReachability: false,
         },
@@ -1109,10 +1132,10 @@ describe("Day 25 recruiter review", () => {
       if (rawScore === null)
         expect(dossier.body.data.dataTrustScore).toBeNull();
     }
-    await consent("day29-dossier-missing", "recruiter_discovery", false).expect(
+    await consent("day29-dossier-zero", "recruiter_discovery", false).expect(
       200,
     );
-    await detail(a.id).expect(404);
+    await detail(b.id).expect(404);
   });
 
   it("isolates recruiter jobs and CSV, protects resume access and rejects changes to closed jobs", async () => {
