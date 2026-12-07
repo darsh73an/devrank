@@ -186,6 +186,54 @@ it("requests a job-scoped comparison and renders missing, unavailable and observ
   expect(container.textContent).toContain("Rules-based evidence highlights");
 });
 
+it("renders provenance and freshness on discovery results and the candidate detail", async () => {
+  const item: (typeof candidates)[number] = {
+    ...candidates[0],
+    evidenceTrust: {
+      provenance: ["fetched", "self_reported"],
+      hasStaleEvidence: true,
+      hasUnavailableEvidence: true,
+      hasVerifiedDeploymentReachability: true,
+    },
+  };
+  await act(() =>
+    root.render(
+      <DiscoveryView
+        job={job}
+        blind
+        filters={{}}
+        items={[item, candidates[1]]}
+        meta={meta}
+        detail={item}
+      />,
+    ),
+  );
+  const labels = [
+    ...container.querySelectorAll('[aria-label="Evidence labels"]'),
+  ];
+  expect(labels).toHaveLength(2);
+  for (const group of labels) {
+    for (const text of [
+      "Fetched",
+      "Self-reported",
+      "Stale",
+      "Unavailable",
+      "Deployment reachability Verified",
+    ])
+      expect(group.textContent).toContain(text);
+  }
+  const ownership = [
+    ...container.querySelectorAll(
+      '[aria-label="Account ownership at assessment time"]',
+    ),
+  ];
+  expect(
+    ownership.filter((group) =>
+      group.textContent?.includes("GitHub, Codeforces Verified"),
+    ),
+  ).toHaveLength(2);
+});
+
 it("hides identity and contact details in blind dossiers and clears the view after revocation", async () => {
   vi.mocked(shortlist).mockResolvedValue({
     status: 404,

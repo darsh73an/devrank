@@ -93,6 +93,72 @@ it("renders the stored result, measured zero and distinct coverage states with p
   ).toBeUndefined();
 });
 
+it("shows the same evidence labels in the dashboard and drawer while keeping ownership distinct", async () => {
+  const { evidence } = assessmentFixture;
+  const unavailable = {
+    ...evidence.deploymentVerifications[0],
+    id: "unavailable",
+    url: "https://unavailable.example.test",
+    status: "unavailable",
+    httpStatus: null,
+    evidenceTrust: { provenance: null, freshness: null },
+  } as const;
+  await act(() =>
+    root.render(
+      <ReportView
+        report={{
+          ...assessmentFixture,
+          evidence: {
+            ...evidence,
+            verifiedOwnershipPlatforms: ["leetcode"],
+            evidenceTrust: {
+              provenance: ["fetched", "self_reported"],
+              hasStaleEvidence: true,
+              hasUnavailableEvidence: true,
+              hasVerifiedDeploymentReachability: true,
+            },
+            platformSnapshots: [
+              {
+                ...evidence.platformSnapshots[0],
+                evidenceTrust: { provenance: "fetched", freshness: "stale" },
+              },
+            ],
+            deploymentVerifications: [
+              ...evidence.deploymentVerifications,
+              unavailable,
+            ],
+          },
+        }}
+      />,
+    ),
+  );
+  const overview = container.querySelector('[aria-label="Evidence labels"]');
+  for (const label of [
+    "Fetched",
+    "Self-reported",
+    "Stale",
+    "Unavailable",
+    "Verified",
+  ])
+    expect(overview?.textContent).toContain(label);
+  const drawer = container.querySelector("dialog")!;
+  drawer.showModal = () => {
+    drawer.open = true;
+  };
+  await click("Inspect evidence");
+  expect(drawer.open).toBe(true);
+  const [github, leetcode] = drawer.querySelectorAll("article");
+  expect(github.textContent).toMatch(/Fetched.*Stale/);
+  expect(leetcode.textContent).toContain("Self-reported");
+  expect(leetcode.textContent).not.toContain("Verified");
+  expect(
+    drawer.querySelector('[aria-label="Account ownership at assessment time"]')
+      ?.textContent,
+  ).toMatch(/LeetCode.*Verified/);
+  expect(drawer.textContent).toContain("Reachability Verified");
+  expect(drawer.textContent).toMatch(/unavailable.example.test.*Unavailable/i);
+});
+
 it("keeps unavailable score and trust out of numerical meters and labels absent feedback", async () => {
   const score = assessmentFixture.latestScore!;
   await act(() =>

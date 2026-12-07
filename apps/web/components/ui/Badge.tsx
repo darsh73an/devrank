@@ -6,6 +6,7 @@ type BadgeVariant = "default" | "success" | "warning" | "danger" | "info";
 interface BadgeProps {
   variant?: BadgeVariant;
   className?: string;
+  title?: string;
   children: React.ReactNode;
 }
 
@@ -20,10 +21,12 @@ const variantStyles: Record<BadgeVariant, string> = {
 export function Badge({
   variant = "default",
   className,
+  title,
   children,
 }: BadgeProps) {
   return (
     <span
+      title={title}
       className={clsx(
         "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
         variantStyles[variant],

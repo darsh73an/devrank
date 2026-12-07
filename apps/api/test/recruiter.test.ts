@@ -497,6 +497,10 @@ describe("recruiter API", () => {
     expect(named.text).toContain("'=Example");
     expect(named.text).toContain('""Candidate""');
     expect(named.text).not.toContain("private@example.test");
+    expect(named.text.split("\r\n")[0]).toBe(
+      '"candidateReference","name","role","score","readiness","dataTrust","skills","evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"',
+    );
+    expect(named.text).toContain(',"Fetched","","","github",""\r\n');
     expect(named.headers["cache-control"]).toBe("no-store");
     const blind = await request(app)
       .get(path)
@@ -1094,6 +1098,12 @@ describe("Day 25 recruiter review", () => {
         name: null,
         email: null,
         blindReview: true,
+        evidenceTrust: {
+          provenance: status === "observed" ? ["fetched"] : [],
+          hasStaleEvidence: false,
+          hasUnavailableEvidence: status !== "observed",
+          hasVerifiedDeploymentReachability: false,
+        },
         components: [{ status, rawScore }],
       });
       if (rawScore === null)
@@ -1107,9 +1117,14 @@ describe("Day 25 recruiter review", () => {
 
   it("isolates recruiter jobs and CSV, protects resume access and rejects changes to closed jobs", async () => {
     const a = await reviewCandidate("pipeline-isolation");
+    await reviewScore(a.id, 80);
     const job = await openJob();
     await shortlist(job, a.id, { notes: secret }, "two").expect(404);
     await shortlist(job, a.id, { notes: secret }).expect(201);
+    await reviewScore(a.id, 0, {
+      status: "unavailable",
+      scoredAt: new Date("2026-11-21"),
+    });
     const csv = (label = "one") =>
       request(app)
         .get(`${pipelinePath(job)}/export.csv`)
@@ -1120,6 +1135,10 @@ describe("Day 25 recruiter review", () => {
     expect(exported.text).not.toMatch(
       /@example\.test|private-repository-link-and-contact/,
     );
+    expect(exported.text.split("\r\n")[0]).toContain(
+      '"evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"',
+    );
+    expect(exported.text).toContain(',"Fetched","","","github",""\r\n');
     expect(exported.headers["x-export-truncated"]).toBe("false");
     await prisma.candidateResume.create({
       data: { candidateProfileId: a.id, content: Uint8Array.from([1, 2, 3]) },

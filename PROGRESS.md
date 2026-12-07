@@ -4,6 +4,15 @@
 
 **Overall Status:** Local audit passed · Provider-backed release checks pending
 
+## A1 · Trust and Provenance Labels
+
+- The candidate dashboard, evidence drawer, recruiter discovery results, and candidate detail use the same **Verified**, **Fetched**, **Self-reported**, **Stale**, and **Unavailable** labels. Verified account ownership reflects the selected assessment. Deployment verification reflects reachability at the time of the check.
+- Candidate report and recruiter API responses add evidence metadata compatible with older payloads. Discovery and pipeline CSVs append separate provenance, freshness, availability, account ownership, and deployment reachability columns. Pipeline CSVs use the assessment pinned when the candidate was shortlisted.
+- Freshness uses the worker's configured collection cache lifetimes and the original observation timestamps. Manual inputs, deployments, disabled cache policies, and historical observations without a reliable timestamp or policy have unknown freshness. This is a presentation change. Deterministic scoring, readiness thresholds, Data Trust Score, consent, and access rules keep their existing behavior.
+- Added coverage for serialization, label accuracy, UI rendering, CSV escaping and export columns, pinned pipeline assessments, and legacy payloads.
+- Verification rerun on December 7, 2026 passed typecheck, lint, format check, the production build, and `git diff --check`. All four focused A1 tests passed. An in-process run with mocked Prisma verified recruiter discovery and detail provenance, both CSV handlers, and the response for a legacy snapshot.
+- Full integration verification remains pending. Docker Compose could not start PostgreSQL and Redis because this session denied access to `/var/run/docker.sock`. The complete `npm test` rerun recorded 319 passes, 20 failures, and 169 skips after loopback socket errors blocked the database, queue, and HTTP integration suites.
+
 ## Milestone Tracker
 
 | Day | Milestone | Status | 

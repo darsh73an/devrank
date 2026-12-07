@@ -4,6 +4,10 @@ import {
   PlatformSnapshotSummarySchema,
   RepositoryEvidenceSchema,
 } from "./assessment";
+import {
+  AssessmentEvidenceTrustSchema,
+  EvidenceTrustSchema,
+} from "./evidenceTrust";
 import { CodeAnalysisReportSchema } from "./codeAnalysis";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 import { DeveloperRoleSchema, PlatformSchema } from "./roles";
@@ -140,6 +144,7 @@ export const ReportRepositoryProvenanceSchema = z.object({
 
 export const CandidateReportEvidenceSchema = z.object({
   scoreId: IdSchema.nullable(),
+  evidenceTrust: AssessmentEvidenceTrustSchema.optional(),
   collectionRunId: IdSchema.nullable(),
   componentCoverage: z.array(coverage),
   missingRequiredComponents: z.array(z.string()),
@@ -156,6 +161,7 @@ export const CandidateReportEvidenceSchema = z.object({
     }).extend({
       origin: z.enum(["fetched", "self_reported"]),
       metrics: ReportPlatformMetricsSchema,
+      evidenceTrust: EvidenceTrustSchema.optional(),
     }),
   ),
   codingObservations: z.array(
@@ -164,6 +170,7 @@ export const CandidateReportEvidenceSchema = z.object({
       origin: z.enum(["fetched", "self_reported"]),
       snapshotId: IdSchema.nullable(),
       metrics: ReportPlatformMetricsSchema,
+      evidenceTrust: EvidenceTrustSchema.optional(),
     }),
   ),
   repositoryEvidences: z.array(
@@ -178,6 +185,7 @@ export const CandidateReportEvidenceSchema = z.object({
       status: z.enum(["complete", "partial", "empty", "unavailable"]),
       commitCountIsLowerBound: z.boolean(),
       provenance: ReportRepositoryProvenanceSchema.nullable(),
+      evidenceTrust: EvidenceTrustSchema.optional(),
     }),
   ),
   deploymentVerifications: z.array(
@@ -188,6 +196,7 @@ export const CandidateReportEvidenceSchema = z.object({
       httpStatus: true,
       hasSsl: true,
     }).extend({
+      evidenceTrust: EvidenceTrustSchema.optional(),
       status: z.enum([
         "verified_reachability",
         "observed_failure",

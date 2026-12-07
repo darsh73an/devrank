@@ -8,12 +8,17 @@ import {
   EmailSchema,
   PlatformSchema,
   RecruiterCandidateSchema,
+  type AssessmentEvidenceTrust,
   type CandidateDiscoveryQuery,
   type ConsentPurpose,
   type DeveloperRole,
   type ExperienceLevel,
 } from "@devrank/contracts";
-import { coverageSchema } from "./candidateReports";
+import {
+  assessmentEvidenceScoreSelect,
+  coverageSchema,
+  loadAssessmentEvidence,
+} from "./candidateReports";
 import { jobNotFound } from "./recruiterJobs";
 
 // All callers bind the candidate through the profile alias.
@@ -120,6 +125,7 @@ export const verifiedSkills = Prisma.sql`
 const exportLimit = 500;
 
 type DiscoveryRow = {
+  scoreId: string | null;
   id: string;
   name: string | null;
   email: string | null;
@@ -181,7 +187,12 @@ function projectComponents(
     });
 }
 
-function project(row: DiscoveryRow, blindReview: boolean, required: string[]) {
+function project(
+  row: DiscoveryRow,
+  blindReview: boolean,
+  required: string[],
+  evidenceTrust: AssessmentEvidenceTrust,
+) {
   const skills = new Set(row.topSkills.map((item) => item.toLowerCase()));
   return RecruiterCandidateSchema.parse({
     candidateProfileId: row.id,
@@ -198,6 +209,7 @@ function project(row: DiscoveryRow, blindReview: boolean, required: string[]) {
     isInsufficientData: row.isInsufficientData ?? true,
     scoredAt: row.scoredAt && new Date(row.scoredAt).toISOString(),
     evidenceAvailable: row.evidenceAvailable,
+    evidenceTrust,
     topSkills: row.topSkills,
     verifiedPlatforms: row.verifiedPlatforms.filter(
       (v) => PlatformSchema.safeParse(v).success,
@@ -279,7 +291,7 @@ export function discoverCandidates(options: {
         { total: number; items: DiscoveryRow[] }[]
       >`
       WITH assessed AS (
-        SELECT ${alias} AS id,
+        SELECT ${alias} AS id, score.id AS "scoreId",
           ${blind ? Prisma.sql`NULL::text` : Prisma.sql`owner.name`} AS name,
           ${canViewContact ? Prisma.sql`CASE WHEN ${currentGrant("contact_sharing")} THEN owner.email END` : Prisma.sql`NULL::text`} AS email,
           profile."targetRole", profile."experienceLevel",
@@ -309,8 +321,26 @@ export function discoverCandidates(options: {
           SELECT * FROM filtered ORDER BY ${order[query.sort ?? "score"]}, id ASC LIMIT ${limit} OFFSET ${offset}
         ) page), '[]'::jsonb) AS items
     `;
+      const scoreIds = items.flatMap(({ scoreId }) =>
+        scoreId ? [scoreId] : [],
+      );
+      const scores = scoreIds.length
+        ? await tx.candidateScore.findMany({
+            where: { id: { in: scoreIds } },
+            select: assessmentEvidenceScoreSelect,
+          })
+        : [];
+      const evidence = await loadAssessmentEvidence(tx, scores);
+      const emptyTrust = evidence.empty().evidence.evidenceTrust;
       const data = items.map((row) =>
-        project(row, blind, job?.requiredSkills ?? []),
+        project(
+          row,
+          blind,
+          job?.requiredSkills ?? [],
+          (row.scoreId &&
+            evidence.byScore.get(row.scoreId)?.evidence.evidenceTrust) ||
+            emptyTrust,
+        ),
       );
       if (candidateId && !data.length)
         throw Object.assign(new Error("Candidate not found"), { status: 404 });

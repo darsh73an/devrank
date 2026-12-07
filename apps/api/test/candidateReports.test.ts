@@ -426,11 +426,17 @@ describe("candidate assessment reports", () => {
     expect(report.codeAnalysisReports).toEqual([
       { ...advisory, advisory: true },
     ]);
+    expect(report.evidence.evidenceTrust).toMatchObject({
+      provenance: ["fetched", "self_reported"],
+      hasUnavailableEvidence: true,
+      hasVerifiedDeploymentReachability: true,
+    });
     expect(report.evidence.verifiedOwnershipPlatforms).toEqual(["leetcode"]);
     expect(report.evidence.platformSnapshots).toMatchObject([
       {
         id: snapshot.id,
         origin: "self_reported",
+        evidenceTrust: { provenance: "self_reported", freshness: null },
         metrics: { problemsSolved: 12 },
       },
     ]);

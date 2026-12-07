@@ -15,7 +15,11 @@ import {
 } from "../generated/prisma/client";
 import { candidateConsentGranted } from "./candidateConsents";
 import { lockCandidateProfileForSharing } from "./candidateProfiles";
-import { findReportScore } from "./candidateReports";
+import {
+  assessmentEvidenceScoreSelect,
+  findReportScore,
+  loadAssessmentEvidence,
+} from "./candidateReports";
 import { candidateReference, currentGrant } from "./recruiterDiscovery";
 import { jobNotFound, lockOwnedJob } from "./recruiterJobs";
 
@@ -398,6 +402,30 @@ export function listPipeline(options: {
       });
       const byId = new Map(entries.map((entry) => [entry.id, entry]));
       if (exportCsv) {
+        const scoreIds = entries.flatMap(({ candidateScoreId }) =>
+          candidateScoreId ? [candidateScoreId] : [],
+        );
+        const scores = scoreIds.length
+          ? await tx.candidateScore.findMany({
+              where: { id: { in: scoreIds }, role: job.targetRole },
+              select: {
+                ...assessmentEvidenceScoreSelect,
+                collectionRun: { select: { candidateProfileId: true } },
+              },
+            })
+          : [];
+        const scopedScores = scores.filter(
+          (score) =>
+            score.collectionRun.candidateProfileId === score.candidateProfileId,
+        );
+        const ownersByScore = new Map(
+          scopedScores.map(({ id, candidateProfileId }) => [
+            id,
+            candidateProfileId,
+          ]),
+        );
+        const evidence = await loadAssessmentEvidence(tx, scopedScores);
+        const emptyEvidence = evidence.empty().evidence;
         await tx.auditLog.create({
           data: {
             actorUserId,
@@ -412,10 +440,24 @@ export function listPipeline(options: {
           },
         });
         return {
-          data: items.map((candidate) => ({
-            ...project(byId.get(candidate.entryId)!, candidate, blind),
-            history: [],
-          })),
+          data: items.map((candidate) => {
+            const entry = byId.get(candidate.entryId)!;
+            const report =
+              entry.candidateScoreId &&
+              evidence.byScore.get(entry.candidateScoreId)?.evidence;
+            const assessment =
+              report &&
+              entry.candidateScoreId &&
+              ownersByScore.get(entry.candidateScoreId) === candidate.id
+                ? report
+                : emptyEvidence;
+            return {
+              ...project(entry, candidate, blind),
+              history: [],
+              verifiedPlatforms: assessment.verifiedOwnershipPlatforms,
+              evidenceTrust: assessment.evidenceTrust,
+            };
+          }),
           meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
         };
       }

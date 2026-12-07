@@ -12,9 +12,16 @@ import {
   ReportPlatformMetricsSchema,
   ReportRepositoryProvenanceSchema,
   ScoreComponentItemSchema,
+  type AssessmentEvidenceTrust,
+  type EvidenceProvenance,
+  type EvidenceTrust,
 } from "@devrank/contracts";
 import { z } from "zod";
 import type { CandidateScore, Prisma } from "../generated/prisma/client";
+import {
+  cacheConfigFromEnv,
+  type EvidenceCacheTtls,
+} from "../collection/cachePolicy";
 import { withCandidateProfile } from "./candidateProfiles";
 
 type ReportQuery = z.infer<typeof CandidateReportQuerySchema>;
@@ -28,9 +35,10 @@ const provenanceSchema = z.object({
         snapshotId: IdSchema.nullish(),
       }),
     )
-    .max(20),
-  repositoryEvidenceIds: z.array(IdSchema).max(100),
-  deploymentVerificationIds: z.array(IdSchema).max(100),
+    .max(20)
+    .default([]),
+  repositoryEvidenceIds: z.array(IdSchema).max(100).default([]),
+  deploymentVerificationIds: z.array(IdSchema).max(100).default([]),
 });
 
 const count = z.number().int().nonnegative();
@@ -68,7 +76,9 @@ const repoDetails = z.object({
     .enum(["complete", "partial", "empty", "unavailable"])
     .optional(),
   commitCountIsLowerBound: z.boolean().optional(),
-  provenance: ReportRepositoryProvenanceSchema.optional(),
+  provenance: ReportRepositoryProvenanceSchema.extend({
+    files: ReportRepositoryProvenanceSchema.shape.files.default([]),
+  }).optional(),
   codeSample: z
     .array(z.object({ path: z.string(), blobSha: z.string() }))
     .max(16)
@@ -129,18 +139,233 @@ function scoreNotFound() {
   return Object.assign(new Error("Score snapshot not found"), { status: 404 });
 }
 
-async function loadEvidence(
-  tx: Prisma.TransactionClient,
-  score: CandidateScore | null,
+export const assessmentEvidenceScoreSelect = {
+  id: true,
+  candidateProfileId: true,
+  collectionRunId: true,
+  evidenceSummary: true,
+  componentBreakdown: true,
+} as const satisfies Prisma.CandidateScoreSelect;
+
+const emptySummary = CandidateEvidenceSummarySchema.parse({});
+
+type AssessmentEvidenceScore = Pick<
+  CandidateScore,
+  | "id"
+  | "candidateProfileId"
+  | "collectionRunId"
+  | "evidenceSummary"
+  | "componentBreakdown"
+>;
+
+function findScopedEvidence<
+  T extends { id: string; candidateProfileId: string; collectionRunId: string },
+>(
+  rows: Map<string, T>,
+  ids: readonly (string | undefined | null)[],
+  score: AssessmentEvidenceScore | null,
 ) {
-  const summary = CandidateEvidenceSummarySchema.parse(
-    score?.evidenceSummary ?? {},
+  return [...new Set(ids)]
+    .flatMap((id) => {
+      const row = id ? rows.get(id) : undefined;
+      return row &&
+        score &&
+        row.candidateProfileId === score.candidateProfileId &&
+        row.collectionRunId === score.collectionRunId
+        ? [row]
+        : [];
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+const snapshotIds = (
+  provenance: z.infer<typeof provenanceSchema> | undefined,
+) => [
+  provenance?.githubSnapshotId,
+  ...(provenance?.coding.map(({ snapshotId }) => snapshotId) ?? []),
+];
+
+const platformSelect = {
+  id: true,
+  candidateProfileId: true,
+  collectionRunId: true,
+  platform: true,
+  collectionMethod: true,
+  normalizedMetrics: true,
+  fetchedAt: true,
+} as const;
+
+const repoSelect = {
+  id: true,
+  candidateProfileId: true,
+  collectionRunId: true,
+  repoFullName: true,
+  commitCount: true,
+  qualityScore: true,
+  detectedSignals: true,
+  createdAt: true,
+} as const;
+
+const deploymentSelect = {
+  id: true,
+  candidateProfileId: true,
+  collectionRunId: true,
+  url: true,
+  httpStatus: true,
+  hasSsl: true,
+  verifiedAt: true,
+  isReachable: true,
+} as const;
+
+export async function loadAssessmentEvidence(
+  tx: Prisma.TransactionClient,
+  scores: readonly AssessmentEvidenceScore[],
+  now = Date.now(),
+) {
+  const entries = scores.map((score) => {
+    const summary =
+      CandidateEvidenceSummarySchema.safeParse(score.evidenceSummary).data ??
+      emptySummary;
+    return {
+      score,
+      summary,
+      provenance: provenanceSchema.safeParse(summary.provenance).data,
+    };
+  });
+  const runIds = [
+    ...new Set(scores.map(({ collectionRunId }) => collectionRunId)),
+  ];
+  function ids(
+    pick: (
+      entry: (typeof entries)[number],
+    ) => readonly (string | undefined | null)[],
+  ) {
+    return [
+      ...new Set(entries.flatMap(pick).filter((id): id is string => !!id)),
+    ];
+  }
+  const platforms = ids(({ provenance }) => snapshotIds(provenance));
+  const repos = ids(
+    ({ provenance }) => provenance?.repositoryEvidenceIds ?? [],
   );
-  const provenance = provenanceSchema.safeParse(summary.provenance).data;
+  const deployments = ids(
+    ({ provenance }) => provenance?.deploymentVerificationIds ?? [],
+  );
+  const scope = { collectionRunId: { in: runIds } };
+  const [platformRows, repoRows, deploymentRows] = await Promise.all([
+    platforms.length
+      ? tx.platformSnapshot.findMany({
+          where: { ...scope, id: { in: platforms } },
+          select: platformSelect,
+        })
+      : [],
+    repos.length
+      ? tx.repositoryEvidence.findMany({
+          where: {
+            ...scope,
+            id: { in: repos },
+            isFork: false,
+            isDuplicate: false,
+          },
+          select: repoSelect,
+        })
+      : [],
+    deployments.length
+      ? tx.deploymentVerification.findMany({
+          where: { ...scope, id: { in: deployments } },
+          select: deploymentSelect,
+        })
+      : [],
+  ]);
+  const byId = <T extends { id: string }>(rows: T[]) =>
+    new Map(rows.map((row) => [row.id, row]));
+  const platformIndex = byId(platformRows);
+  const repoIndex = byId(repoRows);
+  const deploymentIndex = byId(deploymentRows);
+  const ttls = cacheConfigFromEnv();
+
+  function present(
+    score: AssessmentEvidenceScore | null,
+    summary: z.infer<typeof CandidateEvidenceSummarySchema>,
+    provenance?: z.infer<typeof provenanceSchema>,
+  ) {
+    const platformRows = findScopedEvidence(
+      platformIndex,
+      snapshotIds(provenance),
+      score,
+    );
+    const repos = findScopedEvidence(
+      repoIndex,
+      provenance?.repositoryEvidenceIds ?? [],
+      score,
+    );
+    const deployments = findScopedEvidence(
+      deploymentIndex,
+      provenance?.deploymentVerificationIds ?? [],
+      score,
+    );
+    return presentEvidence(
+      score,
+      summary,
+      provenance,
+      platformRows,
+      repos,
+      deployments,
+      ttls,
+      now,
+    );
+  }
+
+  return {
+    byScore: new Map(
+      entries.map(({ score, summary, provenance }) => [
+        score.id,
+        present(score, summary, provenance),
+      ]),
+    ),
+    empty: () => present(null, emptySummary),
+  };
+}
+
+export function evidenceFreshness(
+  observedAt: Date | undefined,
+  ttl: number | undefined,
+  now: number,
+): EvidenceTrust["freshness"] {
+  const observed = observedAt?.getTime();
+  // A disabled cache supplies no freshness policy.
+  if (
+    !ttl ||
+    observed === undefined ||
+    !Number.isFinite(observed) ||
+    observed > now
+  )
+    return null;
+  return now - observed >= ttl ? "stale" : "fresh";
+}
+
+function hasMetrics(metrics: z.infer<typeof ReportPlatformMetricsSchema>) {
+  return Object.values(metrics).some((value) => typeof value === "number");
+}
+
+function presentEvidence(
+  score: AssessmentEvidenceScore | null,
+  summary: z.infer<typeof CandidateEvidenceSummarySchema>,
+  provenance: z.infer<typeof provenanceSchema> | undefined,
+  platformRows: Prisma.PlatformSnapshotGetPayload<{
+    select: typeof platformSelect;
+  }>[],
+  repos: Prisma.RepositoryEvidenceGetPayload<{ select: typeof repoSelect }>[],
+  deployments: Prisma.DeploymentVerificationGetPayload<{
+    select: typeof deploymentSelect;
+  }>[],
+  ttls: EvidenceCacheTtls,
+  now: number,
+) {
   const coverage = coverageSchema.safeParse(summary.feedbackEvidence).data;
-  const components = ScoreComponentItemSchema.array().parse(
-    score?.componentBreakdown ?? [],
-  );
+  const components =
+    ScoreComponentItemSchema.array().safeParse(score?.componentBreakdown)
+      .data ?? [];
   const componentCoverage = components.map(
     ({ key, isAvailable }) =>
       coverage?.components.find((item) => item.key === key) ?? {
@@ -149,79 +374,25 @@ async function loadEvidence(
         isLowerBound: false,
       },
   );
-  const scope = score && {
-    candidateProfileId: score.candidateProfileId,
-    collectionRunId: score.collectionRunId,
-  };
-  const snapshotIds = provenance
-    ? [
-        provenance.githubSnapshotId,
-        ...provenance.coding.map(({ snapshotId }) => snapshotId),
-      ].filter((id): id is string => !!id)
-    : [];
-  const [platformRows, repos, deployments] =
-    scope && provenance
-      ? await Promise.all([
-          tx.platformSnapshot.findMany({
-            where: { ...scope, id: { in: snapshotIds } },
-            select: {
-              id: true,
-              platform: true,
-              collectionMethod: true,
-              normalizedMetrics: true,
-              fetchedAt: true,
-            },
-            orderBy: { platform: "asc" },
-          }),
-          tx.repositoryEvidence.findMany({
-            where: {
-              ...scope,
-              id: { in: provenance.repositoryEvidenceIds },
-              isFork: false,
-              isDuplicate: false,
-            },
-            select: {
-              id: true,
-              repoFullName: true,
-              commitCount: true,
-              qualityScore: true,
-              detectedSignals: true,
-            },
-            orderBy: { id: "asc" },
-          }),
-          tx.deploymentVerification.findMany({
-            where: {
-              ...scope,
-              id: { in: provenance.deploymentVerificationIds },
-            },
-            select: {
-              id: true,
-              url: true,
-              httpStatus: true,
-              hasSsl: true,
-              verifiedAt: true,
-              isReachable: true,
-            },
-            orderBy: { id: "asc" },
-          }),
-        ])
-      : [[], [], []];
-  const platforms = platformRows.filter((row) => {
-    if (row.platform === "github")
-      return (
-        row.id === provenance?.githubSnapshotId &&
-        row.collectionMethod === "auto_fetched"
+
+  const platforms = platformRows
+    .filter((row) => {
+      if (row.platform === "github")
+        return (
+          row.id === provenance?.githubSnapshotId &&
+          row.collectionMethod === "auto_fetched"
+        );
+      const origin =
+        row.collectionMethod === "manual_entry" ? "self_reported" : "fetched";
+      return provenance?.coding.some(
+        (item) =>
+          item.snapshotId === row.id &&
+          item.platform === row.platform &&
+          item.source === origin,
       );
-    const origin =
-      row.collectionMethod === "manual_entry" ? "self_reported" : "fetched";
-    return provenance?.coding.some(
-      (item) =>
-        item.snapshotId === row.id &&
-        item.platform === row.platform &&
-        item.source === origin,
-    );
-  });
-  const knownSnapshots = new Set(platforms.map(({ id }) => id));
+    })
+    .sort((a, b) => a.platform.localeCompare(b.platform));
+
   const repositories = new Map(
     repos.map(({ id, detectedSignals }) => [
       id,
@@ -238,14 +409,38 @@ async function loadEvidence(
     repositoryShortfall: coverage?.repositoryShortfall ?? null,
     verifiedOwnershipPlatforms:
       coverage?.dataTrust?.verifiedOwnershipPlatforms ?? [],
-    platformSnapshots: platforms.map(({ normalizedMetrics, ...item }) => ({
-      ...item,
-      fetchedAt: item.fetchedAt.toISOString(),
-      origin:
-        item.collectionMethod === "manual_entry" ? "self_reported" : "fetched",
-      metrics:
-        ReportPlatformMetricsSchema.safeParse(normalizedMetrics).data ?? {},
-    })),
+    platformSnapshots: platforms.map(
+      ({ id, platform, collectionMethod, normalizedMetrics, fetchedAt }) => {
+        const origin =
+          collectionMethod === "manual_entry" ? "self_reported" : "fetched";
+        const observedMetrics = coverage?.coding.find(
+          (observation) =>
+            observation.platform === platform && observation.source === origin,
+        );
+        const metrics =
+          ReportPlatformMetricsSchema.safeParse(normalizedMetrics).data ?? {};
+        const available = hasMetrics(observedMetrics ?? metrics);
+        return {
+          id,
+          platform,
+          collectionMethod,
+          fetchedAt: fetchedAt.toISOString(),
+          origin,
+          metrics,
+          evidenceTrust: {
+            provenance: available ? origin : null,
+            freshness:
+              available &&
+              collectionMethod === "auto_fetched" &&
+              (platform === "github" ||
+                platform === "codeforces" ||
+                platform === "leetcode")
+                ? evidenceFreshness(fetchedAt, ttls[platform], now)
+                : null,
+          },
+        };
+      },
+    ),
     codingObservations: (coverage?.coding ?? []).map(
       ({ platform, source, ...metrics }) => {
         const id = provenance?.coding.find(
@@ -254,53 +449,124 @@ async function loadEvidence(
         return {
           platform,
           origin: source,
-          snapshotId: id && knownSnapshots.has(id) ? id : null,
+          snapshotId:
+            id && platforms.some((snapshot) => snapshot.id === id) ? id : null,
           metrics,
+          evidenceTrust: {
+            provenance: hasMetrics(metrics) ? source : null,
+            freshness: null,
+          },
         };
       },
     ),
     repositoryEvidences: repos.flatMap(
-      ({ detectedSignals: _signals, ...repo }) => {
+      ({ id, repoFullName, qualityScore, commitCount, createdAt }) => {
         if (
-          !/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repo.repoFullName) ||
-          /\/\.{1,2}$/.test(repo.repoFullName)
+          !/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repoFullName) ||
+          /\/\.{1,2}$/.test(repoFullName)
         )
           return [];
-        const facts = repositories.get(repo.id);
+        const facts = repositories.get(id);
+        const scanned = facts?.scanStatus && facts.scanStatus !== "unavailable";
+        const pinned = facts?.provenance?.commitSha && facts.provenance.treeSha;
+
         return [
           {
-            ...repo,
-            repoUrl: `https://github.com/${repo.repoFullName}`,
+            id,
+            repoFullName,
+            qualityScore,
+            commitCount,
+            repoUrl: `https://github.com/${repoFullName}`,
             origin: "fetched",
             status: facts?.scanStatus ?? "unavailable",
             commitCountIsLowerBound: facts?.commitCountIsLowerBound ?? false,
             provenance: facts?.provenance ?? null,
+            evidenceTrust: {
+              provenance:
+                scanned || (!facts?.scanStatus && pinned) ? "fetched" : null,
+              freshness: scanned
+                ? evidenceFreshness(createdAt, ttls.repository, now)
+                : null,
+            },
           },
         ];
       },
     ),
     deploymentVerifications: deployments.flatMap(
-      ({ isReachable, ...value }) => {
-        const url = URL.parse(value.url);
+      ({ id, url: rawUrl, httpStatus, hasSsl, verifiedAt, isReachable }) => {
+        const url = URL.parse(rawUrl);
         if (!url || !["https:", "http:"].includes(url.protocol)) return [];
-        const status = value.httpStatus ?? 0;
+        const status = httpStatus ?? 0;
+        const reachable = isReachable && status >= 200 && status < 300;
+        const failed = status >= 400 && status <= 599;
         return [
           {
-            ...value,
+            id,
+            httpStatus,
+            hasSsl,
             url: `${url.origin}${url.pathname}`,
-            verifiedAt: value.verifiedAt.toISOString(),
-            status:
-              isReachable && status >= 200 && status < 300
-                ? "verified_reachability"
-                : status >= 400 && status <= 599
-                  ? "observed_failure"
-                  : "unavailable",
+            verifiedAt: verifiedAt.toISOString(),
+            status: reachable
+              ? "verified_reachability"
+              : failed
+                ? "observed_failure"
+                : "unavailable",
+            evidenceTrust: {
+              provenance: reachable || failed ? "fetched" : null,
+              freshness: null,
+            },
           },
         ];
       },
     ),
   });
-  return { summary, evidence, repositories, components };
+  const snapshots = new Map(
+    evidence.platformSnapshots.map((item) => [item.id, item]),
+  );
+  for (const observation of evidence.codingObservations) {
+    const snapshot =
+      observation.snapshotId && snapshots.get(observation.snapshotId);
+    if (snapshot) observation.evidenceTrust = snapshot.evidenceTrust;
+  }
+
+  const observations = [
+    ...evidence.platformSnapshots,
+    ...evidence.codingObservations.filter(({ snapshotId }) => !snapshotId),
+    ...evidence.repositoryEvidences,
+    ...evidence.deploymentVerifications,
+  ];
+  const sources = new Set(
+    observations.map(({ evidenceTrust }) => evidenceTrust?.provenance),
+  );
+  const evidenceTrust: AssessmentEvidenceTrust = {
+    provenance: (
+      ["fetched", "self_reported"] satisfies EvidenceProvenance[]
+    ).filter((source) => sources.has(source)),
+    hasStaleEvidence: observations.some(
+      ({ evidenceTrust }) => evidenceTrust?.freshness === "stale",
+    ),
+    hasUnavailableEvidence:
+      !observations.length ||
+      sources.has(null) ||
+      componentCoverage.some(({ status }) => status === "unavailable"),
+    hasVerifiedDeploymentReachability: evidence.deploymentVerifications.some(
+      ({ status }) => status === "verified_reachability",
+    ),
+  };
+  return {
+    summary,
+    evidence: { ...evidence, evidenceTrust },
+    repositories,
+    components,
+  };
+}
+
+async function loadEvidence(
+  tx: Prisma.TransactionClient,
+  score: CandidateScore | null,
+) {
+  const result = await loadAssessmentEvidence(tx, score ? [score] : []);
+  return score ? result.byScore.get(score.id)! : result.empty();
 }
 
 export function getCandidateEvidence(userId: string, query: ReportQuery) {

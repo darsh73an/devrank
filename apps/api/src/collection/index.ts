@@ -11,6 +11,8 @@ export {
   type CollectionConfig,
 } from "./config";
 
+export { cacheConfigFromEnv, type EvidenceCacheTtls } from "./cachePolicy";
+
 export const collectionQueueName = "candidate-collection";
 export const collectionQueuePrefix = "devrank";
 export type CollectionJob = { collectionRunId: string };

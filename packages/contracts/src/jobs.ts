@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AssessmentEvidenceTrustSchema } from "./evidenceTrust";
 import {
   EmailSchema,
   HttpUrlSchema,
@@ -175,6 +176,7 @@ export const RecruiterCandidateSchema = CandidateDiscoveryItemSchema.omit({
   blindReview: z.boolean(),
   readiness: CandidateReadinessSchema.nullable(),
   evidenceAvailable: z.boolean(),
+  evidenceTrust: AssessmentEvidenceTrustSchema.optional(),
   skillOverlap: z.object({
     matched: z.array(z.string()),
     missing: z.array(z.string()),

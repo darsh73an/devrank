@@ -14,6 +14,10 @@ import {
   type JobPosting,
   type PaginationMeta,
 } from "@devrank/contracts";
+import {
+  EvidenceTrustBadges,
+  VerifiedOwnership,
+} from "../../../../components/EvidenceTrust";
 import { Alert, Badge, Button } from "../../../../components/ui";
 import { useOperation } from "../../../../lib/use-operation";
 import { compare, shortlist } from "./actions";
@@ -314,6 +318,7 @@ export function Dossier({
           </strong>
         </div>
       </div>
+      <EvidenceTrustBadges trust={candidate.evidenceTrust} />
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
           <h3 className="mb-1 text-xs font-semibold">
@@ -328,10 +333,13 @@ export function Dossier({
           <h3 className="mb-1 text-xs font-semibold">
             Verified account ownership
           </h3>
-          <TextTags
-            values={verifiedLabels(candidate.verifiedPlatforms)}
-            empty="No verified ownership recorded."
-          />
+          {candidate.verifiedPlatforms.length ? (
+            <VerifiedOwnership platforms={candidate.verifiedPlatforms} />
+          ) : (
+            <p className={`text-xs ${muted}`}>
+              No verified ownership recorded.
+            </p>
+          )}
         </div>
         {job?.requiredSkills.length ? (
           <>
@@ -727,7 +735,8 @@ export function DiscoveryView({
                       "Developer Score",
                       "Readiness",
                       "Data Trust",
-                      "Verified skills",
+                      "Repository skills",
+                      "Evidence",
                     ].map((label) => (
                       <th className={tableHeader} key={label} scope="col">
                         {label}
@@ -794,6 +803,19 @@ export function DiscoveryView({
                         </td>
                         <td className={`${cell} min-w-36`}>
                           <TextTags values={item.topSkills} />
+                        </td>
+                        <td className={`${cell} min-w-40 space-y-1`}>
+                          <EvidenceTrustBadges trust={item.evidenceTrust} />
+                          {item.verifiedPlatforms.length > 0 && (
+                            <div className="space-y-0.5">
+                              <p className={`text-xs ${muted}`}>
+                                Account ownership
+                              </p>
+                              <VerifiedOwnership
+                                platforms={item.verifiedPlatforms}
+                              />
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );

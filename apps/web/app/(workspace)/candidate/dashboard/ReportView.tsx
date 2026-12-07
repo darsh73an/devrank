@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { DEVELOPER_ROLE_METADATA, PLATFORM_METADATA } from "@devrank/contracts";
+import {
+  EvidenceTrustBadges,
+  VerifiedOwnership,
+} from "../../../../components/EvidenceTrust";
 import { Badge, Card, CardContent } from "../../../../components/ui";
 import type { Report } from "./data";
 import { EvidenceDrawer } from "./EvidenceDrawer";
@@ -33,6 +37,7 @@ function EvidenceOverview({ report }: { report: Report }) {
           <h2 className="text-sm font-semibold">Skill and evidence coverage</h2>
           <EvidenceDrawer evidence={evidence} />
         </div>
+        <EvidenceTrustBadges trust={evidence.evidenceTrust} />
         <div className="space-y-1">
           <h3 className="text-xs font-semibold">Repository skill signals</h3>
           {skills.length ? (
@@ -54,15 +59,9 @@ function EvidenceOverview({ report }: { report: Report }) {
             Verified account ownership at assessment time
           </h3>
           {evidence.verifiedOwnershipPlatforms.length ? (
-            <ul className="flex flex-wrap gap-1.5">
-              {evidence.verifiedOwnershipPlatforms.map((platform) => (
-                <li key={platform}>
-                  <Badge variant="success">
-                    {PLATFORM_METADATA[platform].displayName}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <VerifiedOwnership
+              platforms={evidence.verifiedOwnershipPlatforms}
+            />
           ) : (
             <p className={`text-sm ${muted}`}>
               No verified ownership recorded in this snapshot.

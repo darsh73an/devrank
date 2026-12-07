@@ -3,8 +3,14 @@
 import { useRef } from "react";
 import {
   PLATFORM_METADATA,
+  type EvidenceProvenance,
+  type EvidenceTrust,
   type ReportPlatformMetricsSchema,
 } from "@devrank/contracts";
+import {
+  EvidenceBadge,
+  VerifiedOwnership,
+} from "../../../../components/EvidenceTrust";
 import { Badge, Button } from "../../../../components/ui";
 import type { Report } from "./data";
 import { evidenceSignalLabel } from "./evidence-labels";
@@ -60,6 +66,23 @@ function Metrics({
   );
 }
 
+function ObservationBadges({
+  trust,
+  fallback,
+}: {
+  trust?: EvidenceTrust;
+  fallback: EvidenceProvenance | null;
+}) {
+  return (
+    <>
+      <EvidenceBadge
+        label={(trust ? trust.provenance : fallback) ?? "unavailable"}
+      />
+      {trust?.freshness === "stale" && <EvidenceBadge label="stale" />}
+    </>
+  );
+}
+
 export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -96,13 +119,14 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
           <section className="space-y-2">
             <h3 className="text-sm font-semibold">Platform observations</h3>
             {!!evidence.verifiedOwnershipPlatforms.length && (
-              <p className={`text-xs ${muted}`}>
-                Ownership verified at assessment time for{" "}
-                {evidence.verifiedOwnershipPlatforms
-                  .map((platform) => PLATFORM_METADATA[platform].displayName)
-                  .join(", ")}
-                . Self-reported metrics retain their original source.
-              </p>
+              <div className="space-y-1">
+                <p className={`text-xs ${muted}`}>
+                  Account ownership at assessment time
+                </p>
+                <VerifiedOwnership
+                  platforms={evidence.verifiedOwnershipPlatforms}
+                />
+              </div>
             )}
             {!evidence.platformSnapshots.length &&
               !evidence.codingObservations.length && (
@@ -119,11 +143,10 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                   <h4 className="text-sm">
                     {PLATFORM_METADATA[snapshot.platform].displayName}
                   </h4>
-                  <Badge>
-                    {snapshot.origin === "fetched"
-                      ? "Fetched"
-                      : "Self-reported"}
-                  </Badge>
+                  <ObservationBadges
+                    trust={snapshot.evidenceTrust}
+                    fallback={snapshot.origin}
+                  />
                   <time
                     className={`text-xs ${muted}`}
                     dateTime={snapshot.fetchedAt}
@@ -151,11 +174,10 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                     <h4 className="text-sm">
                       {PLATFORM_METADATA[observation.platform].displayName}
                     </h4>
-                    <Badge>
-                      {observation.origin === "fetched"
-                        ? "Fetched"
-                        : "Self-reported"}
-                    </Badge>
+                    <ObservationBadges
+                      trust={observation.evidenceTrust}
+                      fallback={observation.origin}
+                    />
                   </div>
                   <Metrics values={observation.metrics} />
                 </article>
@@ -183,9 +205,17 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                 >
                   <summary className="cursor-pointer break-all text-sm font-medium">
                     {repoFullName}{" "}
-                    <Badge>
-                      {status === "empty" ? "Empty scan" : `${status} scan`}
-                    </Badge>
+                    <ObservationBadges
+                      trust={repository.evidenceTrust}
+                      fallback={
+                        status === "unavailable" ? null : repository.origin
+                      }
+                    />
+                    {status !== "unavailable" && (
+                      <Badge>
+                        {status === "empty" ? "Empty scan" : `${status} scan`}
+                      </Badge>
+                    )}
                   </summary>
                   <div className="mt-2 space-y-2">
                     <p className={`text-xs ${muted}`}>
@@ -262,19 +292,33 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
             )}
             <ul className="space-y-2">
               {evidence.deploymentVerifications.map(
-                ({ id, url, status, verifiedAt, httpStatus }) => (
+                ({
+                  id,
+                  url,
+                  status,
+                  verifiedAt,
+                  httpStatus,
+                  evidenceTrust,
+                }) => (
                   <li
                     key={id}
                     className="rounded-md border border-line px-3 py-2"
                   >
                     <p className="break-all text-sm font-medium">{url}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <ObservationBadges
+                        trust={evidenceTrust}
+                        fallback={status === "unavailable" ? null : "fetched"}
+                      />
+                      {status === "verified_reachability" && (
+                        <span className="inline-flex flex-wrap items-center gap-1 text-xs">
+                          Reachability <EvidenceBadge label="verified" />
+                        </span>
+                      )}
+                    </div>
                     <p className={`text-xs ${muted}`}>
-                      {status === "verified_reachability"
-                        ? "Reachability verified"
-                        : status === "observed_failure"
-                          ? "Observed failure"
-                          : "Check unavailable"}
-                      {httpStatus != null && ` · HTTP ${httpStatus}`} ·{" "}
+                      {status === "observed_failure" && "Observed failure · "}
+                      {httpStatus != null && `HTTP ${httpStatus} · `}
                       <time dateTime={verifiedAt}>
                         {reportDate(verifiedAt)}
                       </time>

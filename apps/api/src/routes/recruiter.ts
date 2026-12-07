@@ -29,6 +29,11 @@ import {
   shortlistCandidate,
   updatePipeline,
 } from "../services/recruiterPipeline";
+import {
+  evidenceCsvCells,
+  evidenceCsvHeaders,
+  serializeCsv,
+} from "../services/recruiterCsv";
 import { discoverCandidates } from "../services/recruiterDiscovery";
 import {
   createJob,
@@ -59,16 +64,6 @@ const decisions = {
   reject: "rejected",
 } as const;
 const discoveryQuery = CandidateDiscoveryQuerySchema.strict();
-
-function csvCell(value: unknown) {
-  const text = value == null ? "" : String(value);
-  const safe = /^(?:[\s\u200b-\u200f\ufeff]*[=+\-@＝＋－＠]|[\t\r\n])/u.test(
-    text,
-  )
-    ? "'" + text
-    : text;
-  return '"' + safe.replace(/"/g, '""') + '"';
-}
 
 export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   const router = Router();
@@ -216,6 +211,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
           "readiness",
           "dataTrust",
           "skills",
+          ...evidenceCsvHeaders,
         ],
         ...data.map((item) => [
           item.candidateProfileId,
@@ -225,6 +221,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
           item.readiness,
           item.dataTrustScore,
           item.topSkills.join(", "),
+          ...evidenceCsvCells(item),
         ]),
       ];
       res.set({
@@ -234,9 +231,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
       res
         .attachment("candidates.csv")
         .type("text/csv")
-        .send(
-          rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n",
-        );
+        .send(serializeCsv(rows));
     }),
   );
   router.get(
@@ -381,6 +376,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
           "hiredOutcome",
           "shortlistedAt",
           "updatedAt",
+          ...evidenceCsvHeaders,
         ],
         ...data.map((item) => [
           item.candidateProfileId,
@@ -390,18 +386,14 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
           item.hiredOutcome,
           item.createdAt,
           item.updatedAt,
+          ...evidenceCsvCells("evidenceTrust" in item ? item : {}),
         ]),
       ];
       res.set({
         "X-Content-Type-Options": "nosniff",
         "X-Export-Truncated": String(meta.total > data.length),
       });
-      res
-        .attachment("pipeline.csv")
-        .type("text/csv")
-        .send(
-          rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n",
-        );
+      res.attachment("pipeline.csv").type("text/csv").send(serializeCsv(rows));
     }),
   );
   router.get(
