@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   CandidateScoreSchema,
   DeploymentVerificationSchema,
+  FALLBACK_MODEL_VERSION,
   FeedbackReportSchema,
   PlatformSnapshotSummarySchema,
   RepositoryEvidenceSchema,
@@ -17,7 +18,6 @@ import {
   buildDeterministicFeedback,
   buildFeedbackEvidence,
   deterministicFeedbackSchema,
-  FALLBACK_MODEL_VERSION,
 } from "./feedback";
 import { buildFeedbackCatalog, readGroundedCache } from "./feedbackGrounding";
 import type { OpenAIFeedback } from "./openAIFeedback";

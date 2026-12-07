@@ -7,6 +7,8 @@ import {
 import { IdSchema, IsoDateTimeSchema, NonEmptyStringSchema } from "./common";
 import { DeveloperRoleSchema, PlatformSchema } from "./roles";
 
+export const FALLBACK_MODEL_VERSION = "deterministic-v1";
+
 /**
  * Confidence level assigned to a deterministic candidate score.
  */

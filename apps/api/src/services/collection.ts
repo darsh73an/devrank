@@ -21,6 +21,7 @@ import {
 } from "../collection";
 import { prisma } from "../db";
 import type { CollectionRun, Prisma } from "../generated/prisma/client";
+import { readOperationalMetrics } from "./adminMetrics";
 import {
   requireCandidateDataCollectionConsent,
   withCandidateDataCollectionConsent,
@@ -189,6 +190,8 @@ export function createCollectionService(
   }
 
   return {
+    operationalMetrics: () => readOperationalMetrics(queuePrefix),
+
     async trigger(userId: string, input: TriggerCollectionRun) {
       const settings = config();
       const run = await withCandidateDataCollectionConsent(

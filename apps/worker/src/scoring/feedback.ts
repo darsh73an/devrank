@@ -116,8 +116,6 @@ export function hashScoringData(value: unknown) {
   return createHash("sha256").update(serialized).digest("hex");
 }
 
-export const FALLBACK_MODEL_VERSION = "deterministic-v1";
-
 export const deterministicFeedbackSchema = FeedbackReportSchema.pick({
   summary: true,
   strengths: true,

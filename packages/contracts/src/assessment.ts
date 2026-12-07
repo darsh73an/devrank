@@ -90,6 +90,12 @@ export const CollectionUpstreamIssueSchema = z.object({
   retryAt: IsoDateTimeSchema.optional(),
 });
 
+export function collectionEvidenceIssueMessage(
+  reason: z.infer<typeof CollectionUpstreamIssueSchema>["reason"],
+) {
+  return `Evidence incomplete (${reason}).`;
+}
+
 export const CollectionFailureCodeSchema = z.enum([
   "consent_required",
   "target_role_required",

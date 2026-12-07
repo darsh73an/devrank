@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import {
+  AdminOperationalMetricsSchema,
+  AdminRecentFailedRunsSchema,
   ApiSuccessResponseSchema,
   CollectionDeadLetterSchema,
   CollectionRunSchema,
@@ -17,8 +19,13 @@ import {
   requireOnboardingComplete,
   requireRole,
 } from "../middleware/auth";
+import { readRecentFailedRuns } from "../services/adminMetrics";
 import { collectionService } from "../services/collection";
 
+const metricsResponse = ApiSuccessResponseSchema(AdminOperationalMetricsSchema);
+const recentFailuresResponse = ApiSuccessResponseSchema(
+  AdminRecentFailedRunsSchema,
+);
 const invitationResponse = ApiSuccessResponseSchema(RecruiterInvitationSchema);
 const listResponse = ApiSuccessResponseSchema(
   RecruiterInvitationSchema.array(),
@@ -47,6 +54,36 @@ export function createAdminRouter(
 ) {
   const router = Router();
   const guards = [auth, requireOnboardingComplete, requireRole("admin")];
+
+  router.get("/metrics", ...guards, async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      res.json(
+        metricsResponse.parse({
+          success: true,
+          data: await collection.operationalMetrics(),
+          requestId: req.requestId,
+        }),
+      );
+    } catch {
+      next(new Error("Operational metrics unavailable"));
+    }
+  });
+
+  router.get("/metrics/failed-runs", ...guards, async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      res.json(
+        recentFailuresResponse.parse({
+          success: true,
+          data: await readRecentFailedRuns(),
+          requestId: req.requestId,
+        }),
+      );
+    } catch {
+      next(new Error("Recent failed runs unavailable"));
+    }
+  });
 
   router.get("/dlq", ...guards, async (req, res, next) => {
     res.set("Cache-Control", "no-store");

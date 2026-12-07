@@ -60,6 +60,87 @@
 - Coverage includes safe link guidance, challenge renewal, duplicate conflicts and the PostgreSQL uniqueness constraint, provider failure and missing-profile responses, and wizard error rendering. Provider responses are simulated locally. A provider that does not return a clear missing-profile response is treated as an upstream failure.
 - Typecheck, lint, format check, the production build, and `git diff --check` passed. All 537 tests passed with local PostgreSQL and Redis (16 contracts, 51 web, 195 API, and 275 worker). The build emitted the existing Next.js ESLint plugin detection warning.
 
+## B1 · Admin Operational Metrics
+
+- `GET /api/v1/admin/metrics` reports collection run counts by status, durable DLQ entries, automatically scheduled retries, admin replays, deterministic feedback and code analysis usage, and recorded external collection failures by platform. The failed run total is `collectionRuns.byStatus.failed`.
+- `GET /api/v1/admin/metrics/failed-runs` returns up to 20 failed runs, ordered by completion time with creation time as the fallback. It returns run IDs, timestamps, and allowlisted reason codes. Unknown reasons are `null`. Both endpoints use the existing admin guards, API envelopes, and request IDs, with private, no-store responses.
+- Each request reads the newest 5,000 runs created in the previous seven days and sets `window.truncated` if more runs qualify. The metrics query runs with a 2.5-second PostgreSQL statement timeout. The DLQ count uses the configured collection queue and the same durable failed-run criteria as the existing DLQ endpoint. Admin replays count successor runs in the window.
+- Retry counts come from persisted scheduling events. Platform counts come from recorded partial-evidence events and use automated snapshots alongside those events to report run coverage. Cached snapshots can establish coverage. Manual-only platforms and LeetCode access-disabled events supply no fetch telemetry. These counts omit individual HTTP attempts, deployment checks, and platform verification requests.
+- AI fallback counts describe persisted deterministic outputs, including those generated when a provider is disabled. Those reports do not distinguish disabled providers, cache reuse, and unsuccessful provider calls. Counts with no telemetry are `null`. A numeric zero means the recorded data had no matching events or reports. Legacy and missing metadata can reduce coverage.
+
+Example response data from `GET /api/v1/admin/metrics`:
+
+```json
+{
+  "window": {
+    "from": "2026-11-30T12:00:00.000Z",
+    "to": "2026-12-07T12:00:00.000Z",
+    "runLimit": 5000,
+    "truncated": false
+  },
+  "collectionRuns": {
+    "total": 4,
+    "byStatus": {
+      "pending": 1,
+      "collecting": 0,
+      "scanning": 0,
+      "scoring": 0,
+      "generating_feedback": 0,
+      "done": 2,
+      "failed": 1
+    },
+    "deadLettered": 1,
+    "retries": {
+      "automaticScheduled": 2,
+      "runsWithRetryTelemetry": 4,
+      "adminReplays": 1
+    }
+  },
+  "aiFallback": {
+    "feedback": { "observedReports": 2, "deterministicReports": 1 },
+    "codeAnalysis": { "observedReports": 0, "deterministicReports": null }
+  },
+  "externalFetchFailures": {
+    "github": { "observedRuns": 3, "recordedFailures": 2 },
+    "leetcode": { "observedRuns": 0, "recordedFailures": null },
+    "codeforces": { "observedRuns": 1, "recordedFailures": 0 },
+    "codewars": { "observedRuns": 0, "recordedFailures": null },
+    "atcoder": { "observedRuns": 0, "recordedFailures": null },
+    "gfg": { "observedRuns": 0, "recordedFailures": null },
+    "codechef": { "observedRuns": 0, "recordedFailures": null }
+  }
+}
+```
+
+Example response from `GET /api/v1/admin/metrics/failed-runs`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "window": {
+      "from": "2026-11-30T12:00:00.000Z",
+      "to": "2026-12-07T12:00:00.000Z",
+      "runLimit": 5000,
+      "truncated": false
+    },
+    "runs": [
+      {
+        "collectionRunId": "run_example",
+        "createdAt": "2026-12-07T10:00:00.000Z",
+        "completedAt": "2026-12-07T10:01:00.000Z",
+        "reason": "upstream_retry",
+        "upstreamReason": "timeout"
+      }
+    ]
+  },
+  "requestId": "example-request"
+}
+```
+
+- Changed `apps/api/src/routes/admin.ts`, `apps/api/src/services/adminMetrics.ts`, and `apps/api/src/services/collection.ts`. Added `apps/api/test/adminMetrics.test.ts`. Updated `packages/contracts/src/admin.ts`, `assessment.ts`, and `scoring.ts` with response schemas and shared metadata definitions, and wired the definitions into `apps/worker/src/collection/state.ts`, `apps/worker/src/scoring/feedback.ts`, and `apps/worker/src/scoring/persistence.ts`.
+- Typecheck, lint, format check, the production build, and `git diff --check` passed. All 543 tests passed with PostgreSQL and Redis (16 contracts, 51 web, 201 API, and 275 worker). The six new B1 tests cover authorization, metric accuracy, response shapes, redaction, and query and response limits. The build emitted the existing Next.js ESLint plugin detection warning.
+
 ## Milestone Tracker
 
 | Day | Milestone | Status | 

@@ -1,4 +1,5 @@
 import {
+  collectionEvidenceIssueMessage,
   CollectionEventLogSchema,
   PlatformSchema,
   type CollectionEventLog,
@@ -250,7 +251,7 @@ export function createCollectionState(
           result.issue ? "evidence_partial" : "evidence_saved",
           run.status,
           result.issue
-            ? `Evidence incomplete (${result.issue.reason}).`
+            ? collectionEvidenceIssueMessage(result.issue.reason)
             : "Evidence recorded.",
           platform,
         );
