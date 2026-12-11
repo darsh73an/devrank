@@ -10,7 +10,7 @@ export function WorkspaceHeader({ role }: { role: "Candidate" | "Recruiter" }) {
           <Brand />
           <span aria-hidden="true" className="h-5 w-px bg-line" />
           <span className="text-sm font-medium text-foreground-muted">
-            {role}
+            {role} workspace
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-3">

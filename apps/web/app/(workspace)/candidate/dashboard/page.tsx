@@ -85,23 +85,21 @@ export default async function CandidateDashboard({
           </Link>
         </nav>
       </header>
+
+      <nav aria-label="Assessment roles" className="role-switcher">
+        {DeveloperRoleSchema.options.map((value) => (
+          <Link
+            key={value}
+            href={dashboardUrl(value)}
+            aria-current={actualRole === value ? "page" : undefined}
+            className="rail-link"
+          >
+            {DEVELOPER_ROLE_METADATA[value].shortLabel}
+          </Link>
+        ))}
+      </nav>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)]">
         <div className="min-w-0 space-y-4">
-          <nav
-            aria-label="Assessment roles"
-            className="flex flex-wrap gap-1.5 border-b border-line pb-2"
-          >
-            {DeveloperRoleSchema.options.map((value) => (
-              <Link
-                key={value}
-                href={dashboardUrl(value)}
-                aria-current={actualRole === value ? "page" : undefined}
-                className="rail-link"
-              >
-                {DEVELOPER_ROLE_METADATA[value].shortLabel}
-              </Link>
-            ))}
-          </nav>
           {report.status === "fulfilled" && report.value ? (
             <ReportView
               report={report.value}

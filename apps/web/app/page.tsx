@@ -4,6 +4,7 @@ import {
   DeveloperRoleSchema,
 } from "@devrank/contracts";
 import Link from "next/link";
+import { RoleWeights } from "../components/RoleWeights";
 import { PublicFooter } from "../components/nav/PublicFooter";
 import { PublicNav } from "../components/nav/PublicNav";
 import { Icon, type IconName } from "../components/ui/Icon";
@@ -46,17 +47,17 @@ export default async function HomePage() {
         <section className="landing-hero">
           <div className="site-container landing-hero-grid">
             <div>
-              <p className="flex items-center gap-2 text-sm font-semibold text-accent">
+              <p className="section-label flex items-center gap-2">
                 <Icon name="shield" /> Evidence-based developer assessment
               </p>
               <h1 className="mt-4 max-w-xl">
-                Evaluate developers by the work they do.
+                Evaluate developers by{" "}
+                <span className="text-accent">the work they do.</span>
               </h1>
               <p className="mt-5 max-w-lg text-base leading-relaxed text-foreground-muted">
-                DevRank turns coding profiles, GitHub repositories and live
-                projects into role-specific assessments. Candidates can see what
-                drives their scores, and recruiters can review the evidence
-                behind them.
+                Turn coding profiles, repositories and live projects into
+                role-specific assessments. Trace each score to the work behind
+                it.
               </p>
               <div className="mt-6 flex flex-wrap gap-2.5">
                 <Link
@@ -71,33 +72,26 @@ export default async function HomePage() {
                 </Link>
               </div>
             </div>
-            <div className="workflow-preview">
-              <div className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm font-semibold sm:px-5">
-                <Icon name="pipeline" className="text-accent" />
-                How an assessment works
-              </div>
-              <ol className="divide-y divide-line-muted px-4 sm:px-5">
-                {workflow.map(({ icon, label, detail }) => (
-                  <li key={label} className="flex items-center gap-3 py-3.5">
-                    <span className="icon-tile">
-                      <Icon name={icon} />
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold">{label}</p>
-                      <p className="text-xs text-foreground-muted">{detail}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              <div className="flex items-center gap-2 border-t border-line bg-surface-muted px-4 py-3 text-xs text-foreground-muted sm:px-5">
-                <Icon name="lock" className="shrink-0 text-accent" />
-                Candidates control recruiter visibility and sharing
-              </div>
-            </div>
+            <RoleWeights />
           </div>
         </section>
+        <section className="workflow-band" aria-label="Assessment workflow">
+          <ol className="site-container grid sm:grid-cols-3">
+            {workflow.map(({ icon, label, detail }) => (
+              <li key={label} className="flex items-start gap-3">
+                <span className="icon-tile">
+                  <Icon name={icon} />
+                </span>
+                <div>
+                  <h2 className="text-sm">{label}</h2>
+                  <p className="mt-1 text-xs text-foreground-muted">{detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
         <section
-          className="site-container py-9 sm:py-11"
+          className="site-container py-7 sm:py-9"
           aria-labelledby="roles"
         >
           <h2 id="roles" className="text-2xl tracking-tight">
@@ -110,7 +104,7 @@ export default async function HomePage() {
             {DeveloperRoleSchema.options.map((role) => {
               const { label, description } = DEVELOPER_ROLE_METADATA[role];
               return (
-                <article key={role} className="ui-card p-4">
+                <article key={role} className="role-card ui-card p-4">
                   <span className="icon-tile mb-3">
                     <Icon name={roleIcons[role]} />
                   </span>
@@ -127,8 +121,8 @@ export default async function HomePage() {
           className="border-t border-line bg-surface"
           aria-label="Candidate and recruiter tools"
         >
-          <div className="site-container grid gap-5 py-8 sm:grid-cols-2 sm:gap-10">
-            <article className="flex gap-3">
+          <div className="site-container grid gap-3 py-6 sm:grid-cols-2">
+            <article className="ui-card flex gap-3 p-4">
               <span className="icon-tile">
                 <Icon name="user" />
               </span>
@@ -140,7 +134,7 @@ export default async function HomePage() {
                 </p>
               </div>
             </article>
-            <article className="flex gap-3">
+            <article className="ui-card flex gap-3 p-4">
               <span className="icon-tile">
                 <Icon name="briefcase" />
               </span>

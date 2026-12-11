@@ -427,15 +427,15 @@ export function Wizard({
               return (
                 <li
                   key={purpose}
-                  className="flex flex-wrap items-center justify-between gap-2 p-3 sm:flex-nowrap"
+                  className="grid grid-cols-1 items-center gap-x-4 gap-y-2.5 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-4"
                 >
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold">
-                      {info.label}{" "}
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="text-sm font-semibold">{info.label}</p>
                       <Badge variant={granted ? "success" : "default"}>
                         {granted ? "Granted" : "Off"}
                       </Badge>
-                    </p>
+                    </div>
                     <p className="text-sm text-foreground-muted">
                       {info.description}{" "}
                       {info.requiredForEvaluation &&
@@ -445,7 +445,8 @@ export function Wizard({
                   <Button
                     type="button"
                     size="sm"
-                    variant={granted ? "ghost" : "secondary"}
+                    className="w-22 justify-self-start"
+                    variant="secondary"
                     disabled={operation.busy}
                     aria-label={`${granted ? "Revoke" : "Grant"} ${info.label}`}
                     onClick={() =>
@@ -497,9 +498,12 @@ export function Wizard({
       </header>
       <div className="grid items-start gap-4 xl:grid-cols-[12.5rem_minmax(0,1fr)]">
         <Card as="nav" className="p-2">
+          <p className="step-count">
+            Step {steps.indexOf(section) + 1} of {steps.length}
+          </p>
           <ol
             aria-label="Evaluation setup steps"
-            className="grid grid-cols-2 gap-1 sm:grid-cols-4 xl:grid-cols-1"
+            className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-1"
           >
             {steps.map((item, position) => (
               <li key={item}>
@@ -513,11 +517,11 @@ export function Wizard({
                     (!profile.targetRole && position > 0)
                   }
                   onClick={() => navigate(item)}
-                  className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-medium transition-colors enabled:hover:bg-surface-muted aria-[current=step]:bg-accent-subtle aria-[current=step]:text-accent disabled:opacity-50"
+                  className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-medium whitespace-nowrap transition-colors max-[26rem]:px-1.5 max-[26rem]:text-[0.8125rem] enabled:hover:bg-surface-muted aria-[current=step]:bg-accent-subtle aria-[current=step]:text-accent disabled:opacity-50"
                 >
                   <span
                     aria-hidden="true"
-                    className="grid size-5 shrink-0 place-items-center rounded-full border border-line bg-surface text-[0.65rem] tabular-nums"
+                    className="grid size-5 shrink-0 place-items-center rounded-full border border-line bg-surface text-[0.65rem] tabular-nums max-[26rem]:hidden"
                   >
                     {position + 1}
                   </span>

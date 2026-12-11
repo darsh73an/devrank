@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkspaceNav } from "./WorkspaceNav";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "../ui/Icon";
@@ -13,7 +14,7 @@ const links = [
 export function CandidateNav() {
   const pathname = usePathname();
   return (
-    <nav className="workspace-rail" aria-label="Candidate navigation">
+    <WorkspaceNav label="Candidate navigation">
       {links.map(({ href, label, icon }) => (
         <Link
           key={href}
@@ -25,6 +26,6 @@ export function CandidateNav() {
           {label}
         </Link>
       ))}
-    </nav>
+    </WorkspaceNav>
   );
 }

@@ -3,11 +3,43 @@ import {
   type PublicScorecardSchema,
 } from "@devrank/contracts";
 import type { ReactNode } from "react";
-import { Badge, Card, CardContent } from "../../../../components/ui";
+import { Badge, Card, CardHeader } from "../../../../components/ui";
 import { Icon } from "../../../../components/ui/Icon";
 import { muted, percent, reportDate, scoreText } from "./score-format";
 
 type Score = Omit<ReturnType<typeof PublicScorecardSchema.parse>, "expiresAt">;
+
+function ScoreRing({ value }: { value: number }) {
+  return (
+    <svg viewBox="0 0 72 72" className="score-ring" aria-hidden="true">
+      <circle
+        cx="36"
+        cy="36"
+        r="29"
+        fill="none"
+        stroke="var(--color-border-muted)"
+        strokeWidth="6"
+      />
+      <circle
+        cx="36"
+        cy="36"
+        r="29"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="6"
+        pathLength="100"
+        strokeDasharray={`${value} 100`}
+        transform="rotate(-90 36 36)"
+      />
+      <path
+        d="M25 43v-8m10 8V25m10 18V30"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+      />
+    </svg>
+  );
+}
 
 export function ScoreSummary({
   score,
@@ -28,66 +60,61 @@ export function ScoreSummary({
   } = score;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Card as="section" className="score-card">
-        <CardContent className="space-y-2 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm">
-              <Icon name="chart" className="text-accent" />
-              Developer Score
-            </h2>
-            <Badge
-              variant={
-                readiness === "Ready"
-                  ? "success"
-                  : readiness === "Needs Growth" ||
-                      readiness === "Insufficient Data"
-                    ? "warning"
-                    : "default"
-              }
-            >
-              {readiness ?? "Readiness unavailable"}
-            </Badge>
+      <Card as="section" className="metric-card">
+        <CardHeader>
+          <h2>
+            <Icon name="chart" /> Developer Score
+          </h2>
+        </CardHeader>
+        <div className="metric-body">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="score-value">
+                {overallScore === null ? "—" : scoreText(overallScore)}{" "}
+                {overallScore !== null && <small>/ 100</small>}
+              </p>
+              <Badge
+                variant={
+                  readiness === "Ready"
+                    ? "success"
+                    : readiness === "Needs Growth" ||
+                        readiness === "Insufficient Data"
+                      ? "warning"
+                      : "default"
+                }
+              >
+                {readiness ?? "Readiness unavailable"}
+              </Badge>
+            </div>
+            {overallScore !== null && <ScoreRing value={overallScore} />}
           </div>
-          <p className="score-value tabular-nums">
-            {overallScore === null ? (
-              "—"
-            ) : (
-              <>
-                {scoreText(overallScore)}{" "}
-                <span className={`text-sm font-normal ${muted}`}>/ 100</span>
-              </>
-            )}
-          </p>
-          {overallScore !== null && (
-            <meter
-              className="score-meter block h-2 w-full"
-              aria-label="Developer Score"
-              min={0}
-              max={100}
-              value={overallScore}
-            />
-          )}
           <p className={`text-xs ${muted}`}>
-            {DEVELOPER_ROLE_METADATA[role].shortLabel} · Deterministic
-            assessment · <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
+            {DEVELOPER_ROLE_METADATA[role].shortLabel} ·{" "}
+            <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
           </p>
-          {readinessDetail}
-        </CardContent>
+        </div>
+        {readinessDetail && (
+          <details className="metric-detail">
+            <summary>Readiness explanation</summary>
+            {readinessDetail}
+          </details>
+        )}
       </Card>
-      <Card as="section" className="score-card score-card-trust">
-        <CardContent className="space-y-2 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm">
-              <Icon name="shield" className="text-[var(--color-trust)]" />
-              Data Trust Score
-            </h2>
+      <Card as="section" className="metric-card">
+        <CardHeader>
+          <h2>
+            <Icon name="shield" /> Data Trust Score
+          </h2>
+        </CardHeader>
+        <div className="metric-body">
+          <div>
+            <p className="score-value">
+              {dataTrustScore === null ? "—" : percent(dataTrustScore)}
+            </p>
             {dataTrustScore !== null && (
               <Badge>{confidenceLevel.replaceAll("_", " ")} confidence</Badge>
             )}
           </div>
-          <p className="score-value tabular-nums">
-            {dataTrustScore === null ? "—" : percent(dataTrustScore)}
-          </p>
           {dataTrustScore !== null && (
             <meter
               className="score-meter block h-2 w-full"
@@ -97,14 +124,20 @@ export function ScoreSummary({
               value={dataTrustScore}
             />
           )}
-          {trustDetail ?? (
+          {!trustDetail && (
             <p className={`text-xs ${muted}`}>
               {dataTrustScore === null
                 ? "No trust ratio is available for this snapshot."
                 : "Share of scored observations from fetched or verified sources."}
             </p>
           )}
-        </CardContent>
+        </div>
+        {trustDetail && (
+          <details className="metric-detail">
+            <summary>Observation sources</summary>
+            {trustDetail}
+          </details>
+        )}
       </Card>
     </div>
   );

@@ -18,7 +18,10 @@ export function PublicNav({
       >
         <Brand />
         {!minimal && (
-          <Link href="/methodology" className="nav-link hidden sm:inline-flex">
+          <Link
+            href="/methodology"
+            className="nav-link mr-auto ml-3 hidden sm:inline-flex"
+          >
             Methodology
           </Link>
         )}

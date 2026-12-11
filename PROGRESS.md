@@ -4,6 +4,66 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Responsive UI fixes · December 11, 2026
+
+Chromium reproduced split Grant and Revoke labels at 768px and 1440px. At 768px, some consent controls shrank to about 51px wide and grew from 32px to 50px tall. Four setup step labels wrapped at 320px. The configured Clerk forms also had 40px of inner padding on each side at that width, clipping the email placeholder and splitting the footer link.
+
+| File | Change |
+| --- | --- |
+| `apps/web/components/ui/Button.tsx` | Keep labels on one line, prevent flex shrink, and give compact actions consistent horizontal padding. |
+| `apps/web/app/(workspace)/candidate/onboarding/Wizard.tsx` | Give all six permission rows an 88px action, a flexible description, and a title/badge group. Keep the 1px row dividers. Below 640px the action sits beneath the description. The step index adapts its column count and uses the existing step counter on narrow phones. |
+| `apps/web/app/globals.css` | Keep action links and navigation labels on one line. Reclaim space inside mobile sign-in and sign-up forms and keep the footer link together. |
+
+Chromium checked 28 fixture-backed views and states at 320, 375, 768, 1024 and 1440px in both themes. Coverage included the landing page, authentication fallback, account-role selection and the recruiter invitation field, all eight candidate setup steps, a manual-stats dialog, candidate profile and dashboard, history, score breakdown, evidence drawer, job management, discovery, dossier, comparison, pipeline and entry editor, calibration, methodology and public scorecards. Browser checks measured document overflow and button text wrapping across the page, including content below the fold. The permission checks also measured alignment and dividers across all six rows and toggled a permission in both directions. Four 320px cases were rerun successfully after the development fixture server reloaded during the initial pass.
+
+| Viewport | Permissions in light mode | Permissions in dark mode |
+| --- | --- | --- |
+| 320px | [Light](docs/screenshots/layout-fixes/permissions-light-320.png) | [Dark](docs/screenshots/layout-fixes/permissions-dark-320.png) |
+| 375px | [Light](docs/screenshots/layout-fixes/permissions-light-375.png) | [Dark](docs/screenshots/layout-fixes/permissions-dark-375.png) |
+| 768px | [Light](docs/screenshots/layout-fixes/permissions-light-768.png) | [Dark](docs/screenshots/layout-fixes/permissions-dark-768.png) |
+| 1024px | [Light](docs/screenshots/layout-fixes/permissions-light-1024.png) | [Dark](docs/screenshots/layout-fixes/permissions-dark-1024.png) |
+| 1440px | [Light](docs/screenshots/layout-fixes/permissions-light-1440.png) | [Dark](docs/screenshots/layout-fixes/permissions-dark-1440.png) |
+
+The full onboarding layout is captured at [320px](docs/screenshots/layout-fixes/onboarding-dark-320.png) and [1440px](docs/screenshots/layout-fixes/onboarding-light-1440.png). Protected views and the public scorecard used synthetic records in a separate loopback frontend.
+
+The configured Clerk sign-in and sign-up forms also passed the same ten viewport/theme combinations in the local production build. The 320px email field now shows its full placeholder, and both footer links fit on one line. Verification stopped before credential submission. [Mobile sign-in](docs/screenshots/layout-fixes/sign-in-dark-320.png) · [Mobile sign-up](docs/screenshots/layout-fixes/sign-up-dark-320.png)
+
+Typecheck, ESLint, Prettier, the full automated suite, the production build and `git diff --check` passed. The suite ran 586 tests across 32 files with disposable PostgreSQL and Redis instances.
+
+## Enterprise dashboard refinement · December 11, 2026
+
+DevRank’s candidate and recruiter workspaces now have a full-height navigation surface, a divided header and a neutral canvas. Shared panels use visible 1px outlines, 8px corners and divided section headings in both themes. Tables have ruled columns, separated rows and hover feedback. The pipeline table uses the full workspace until a reviewer opens an entry.
+
+The candidate dashboard and public scorecard use a score ring for the returned Developer Score and a separate meter for Data Trust. The candidate can expand the readiness rationale and observation sources, and inspect platform, repository and deployment evidence in separate drawer panels. Recruiter discovery and comparison show the returned scores with compact bars. Missing values retain their unavailable treatment.
+
+The landing page includes a role selector that visualizes the default weights from shared role metadata. Authentication groups the introduction and provider controls in one panel. Evaluation setup pairs its step index with the active form. Methodology has a bordered contents panel and a ruled role-weight table.
+
+### Visual verification
+
+Matched Chromium captures cover 13 views at 1440px in light mode and 390px in dark mode. The workspace and public report captures used existing test fixtures in a separate loopback frontend. The authentication captures include the unconfigured state and configured Clerk sign-in and sign-up forms. The final configured forms were captured from the production build on localhost without submitting credentials. The screenshots include the open evidence drawer and the result of selecting two candidates and running a comparison.
+
+| View | Desktop before | Desktop after | Mobile before | Mobile after |
+| --- | --- | --- | --- | --- |
+| Landing | [Light](docs/screenshots/enterprise/before/landing-light-1440.png) | [Light](docs/screenshots/enterprise/after/landing-light-1440.png) | [Dark](docs/screenshots/enterprise/before/landing-dark-390.png) | [Dark](docs/screenshots/enterprise/after/landing-dark-390.png) |
+| Authentication | [Light](docs/screenshots/enterprise/before/authentication-light-1440.png) | [Light](docs/screenshots/enterprise/after/authentication-light-1440.png) | [Dark](docs/screenshots/enterprise/before/authentication-dark-390.png) | [Dark](docs/screenshots/enterprise/after/authentication-dark-390.png) |
+| Clerk sign-in | [Light](docs/screenshots/enterprise/before/sign-in-light-1440.png) | [Light](docs/screenshots/enterprise/after/sign-in-light-1440.png) | [Dark](docs/screenshots/enterprise/before/sign-in-dark-390.png) | [Dark](docs/screenshots/enterprise/after/sign-in-dark-390.png) |
+| Clerk sign-up | [Light](docs/screenshots/enterprise/before/sign-up-light-1440.png) | [Light](docs/screenshots/enterprise/after/sign-up-light-1440.png) | [Dark](docs/screenshots/enterprise/before/sign-up-dark-390.png) | [Dark](docs/screenshots/enterprise/after/sign-up-dark-390.png) |
+| Methodology | [Light](docs/screenshots/enterprise/before/methodology-light-1440.png) | [Light](docs/screenshots/enterprise/after/methodology-light-1440.png) | [Dark](docs/screenshots/enterprise/before/methodology-dark-390.png) | [Dark](docs/screenshots/enterprise/after/methodology-dark-390.png) |
+| Evaluation setup | [Light](docs/screenshots/enterprise/before/onboarding-light-1440.png) | [Light](docs/screenshots/enterprise/after/onboarding-light-1440.png) | [Dark](docs/screenshots/enterprise/before/onboarding-dark-390.png) | [Dark](docs/screenshots/enterprise/after/onboarding-dark-390.png) |
+| Candidate dashboard | [Light](docs/screenshots/enterprise/before/candidate-light-1440.png) | [Light](docs/screenshots/enterprise/after/candidate-light-1440.png) | [Dark](docs/screenshots/enterprise/before/candidate-dark-390.png) | [Dark](docs/screenshots/enterprise/after/candidate-dark-390.png) |
+| Evidence drawer | [Light](docs/screenshots/enterprise/before/evidence-light-1440.png) | [Light](docs/screenshots/enterprise/after/evidence-light-1440.png) | [Dark](docs/screenshots/enterprise/before/evidence-dark-390.png) | [Dark](docs/screenshots/enterprise/after/evidence-dark-390.png) |
+| Job listings | [Light](docs/screenshots/enterprise/before/jobs-light-1440.png) | [Light](docs/screenshots/enterprise/after/jobs-light-1440.png) | [Dark](docs/screenshots/enterprise/before/jobs-dark-390.png) | [Dark](docs/screenshots/enterprise/after/jobs-dark-390.png) |
+| Discovery | [Light](docs/screenshots/enterprise/before/discovery-light-1440.png) | [Light](docs/screenshots/enterprise/after/discovery-light-1440.png) | [Dark](docs/screenshots/enterprise/before/discovery-dark-390.png) | [Dark](docs/screenshots/enterprise/after/discovery-dark-390.png) |
+| Comparison | [Light](docs/screenshots/enterprise/before/comparison-light-1440.png) | [Light](docs/screenshots/enterprise/after/comparison-light-1440.png) | [Dark](docs/screenshots/enterprise/before/comparison-dark-390.png) | [Dark](docs/screenshots/enterprise/after/comparison-dark-390.png) |
+| Interview pipeline | [Light](docs/screenshots/enterprise/before/pipeline-light-1440.png) | [Light](docs/screenshots/enterprise/after/pipeline-light-1440.png) | [Dark](docs/screenshots/enterprise/before/pipeline-dark-390.png) | [Dark](docs/screenshots/enterprise/after/pipeline-dark-390.png) |
+| Public scorecard | [Light](docs/screenshots/enterprise/before/scorecard-light-1440.png) | [Light](docs/screenshots/enterprise/after/scorecard-light-1440.png) | [Dark](docs/screenshots/enterprise/before/scorecard-dark-390.png) | [Dark](docs/screenshots/enterprise/after/scorecard-dark-390.png) |
+
+Additional browser checks covered light and dark desktop and phone layouts, plus tablet layouts at 820px. At 320px the landing page, setup, candidate dashboard and discovery kept horizontal scrolling inside the table region. Computed-style checks confirmed solid 1px panel borders. Browser interactions covered the four role models, the Data Trust disclosure, opening and dismissing the evidence drawer, and candidate selection and comparison.
+
+### Quality checks
+
+Type checking, ESLint, Prettier, the complete test suite, scoring validation, the production build and `git diff --check` passed. The suite ran 586 tests across 32 files using disposable PostgreSQL and Redis instances. Next.js emitted its existing ESLint plugin configuration notice.
+
 ## Premium UI/UX redesign · December 11, 2026
 
 The frontend now uses a shared indigo and slate visual system in light and dark modes. The public site explains the evidence-to-review workflow with product copy and role descriptions from the existing contracts. Signed-in views use a desktop sidebar and a responsive navigation row, with compact page headings, cards, filters, tables and controls.

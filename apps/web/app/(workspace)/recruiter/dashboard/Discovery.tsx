@@ -61,6 +61,23 @@ const gapLabels = {
   zero: "Observed zero",
 } as const;
 
+function ReviewScore({ value }: { value: number | null }) {
+  return (
+    <div className="review-score">
+      <strong>{scoreLabel(value)}</strong>
+      {value !== null && (
+        <meter
+          className="score-meter block h-1.5 w-16"
+          aria-label="Developer Score"
+          min={0}
+          max={100}
+          value={value}
+        />
+      )}
+    </div>
+  );
+}
+
 function CandidateMatchSummary({ candidate }: { candidate: Candidate }) {
   const { matchSummary, skillOverlap, topSkills } = candidate;
   const { matched, missing } = skillOverlap;
@@ -581,7 +598,7 @@ export function ComparisonView({ result }: { result: Comparison }) {
             </th>
             {candidates.map((item) => (
               <td className={cell} key={item.candidateProfileId}>
-                <strong>{scoreLabel(item.overallScore)}</strong>
+                <ReviewScore value={item.overallScore} />
                 <div className={`text-xs ${muted}`}>
                   {item.readiness ?? "Readiness unavailable"}
                 </div>
@@ -897,7 +914,7 @@ export function DiscoveryView({
                           </div>
                         </th>
                         <td className={`${cell} tabular-nums`}>
-                          {scoreLabel(item.overallScore)}
+                          <ReviewScore value={item.overallScore} />
                         </td>
                         <td className={cell}>{item.readiness ?? "—"}</td>
                         <td className={cell}>

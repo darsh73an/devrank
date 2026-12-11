@@ -59,7 +59,7 @@ export default async function PublicScorecardPage({
         <h1>Shared developer scorecard</h1>
       </header>
       <ScoreSummary score={score} />
-      <p className={`text-sm ${muted}`}>
+      <p className={`ui-card px-4 py-3 text-xs ${muted}`}>
         Link expires{" "}
         <time dateTime={score.expiresAt}>{reportDate(score.expiresAt)}</time>.
       </p>

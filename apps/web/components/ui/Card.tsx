@@ -23,12 +23,14 @@ export function Card({ className, children, as: Tag = "div" }: CardProps) {
 
 export function CardHeader({ className, children }: CardHeaderProps) {
   return (
-    <div className={clsx("border-b border-line px-4 py-3 sm:px-5", className)}>
+    <div
+      className={clsx("panel-header border-b border-line px-4 py-3", className)}
+    >
       {children}
     </div>
   );
 }
 
 export function CardContent({ className, children }: CardContentProps) {
-  return <div className={clsx("p-4", className)}>{children}</div>;
+  return <div className={clsx("panel-body p-4", className)}>{children}</div>;
 }

@@ -15,7 +15,7 @@ export function ThemeToggle() {
           ? "Switch to light theme"
           : "Switch to dark theme"
       }
-      className="grid size-9 place-items-center rounded-lg text-foreground-muted hover:bg-surface-muted transition-colors"
+      className="grid size-9 place-items-center rounded-md border border-line bg-surface text-foreground-muted hover:bg-surface-muted transition-colors"
     >
       {resolvedTheme === "dark" ? (
         <svg

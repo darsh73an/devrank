@@ -40,7 +40,13 @@ export function PipelineView({
   );
   const returnUrl = workspaceUrl({ ...query, page: meta.page });
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div
+      className={
+        entry
+          ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+          : "space-y-4"
+      }
+    >
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="break-words text-lg">Pipeline · {job.title}</h2>

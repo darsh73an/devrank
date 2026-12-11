@@ -1,3 +1,4 @@
+import { WorkspaceNav } from "../../../../components/nav/WorkspaceNav";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { tabs, tabTitles, type Tab, workspaceUrl } from "./queries";
@@ -27,7 +28,7 @@ export function WorkspaceFrame({
 }) {
   return (
     <div className="workspace-grid">
-      <nav aria-label="Recruiter dashboard views" className="workspace-rail">
+      <WorkspaceNav label="Recruiter dashboard views">
         {tabs.map((tab) => (
           <Link
             prefetch={false}
@@ -47,10 +48,12 @@ export function WorkspaceFrame({
             {tabTitles[tab]}
           </Link>
         ))}
-      </nav>
+      </WorkspaceNav>
       <section className="workspace-content space-y-5">
         <header className="page-heading">
-          <h1>Recruiter dashboard</h1>
+          <h1>
+            {tabTitles[view] === "Jobs" ? "Job listings" : tabTitles[view]}
+          </h1>
           {(company || title) && (
             <p>{[company, title].filter(Boolean).join(" · ")}</p>
           )}

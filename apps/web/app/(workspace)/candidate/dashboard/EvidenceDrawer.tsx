@@ -122,7 +122,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
           </Button>
         </header>
         <div className="space-y-4 px-4 py-4">
-          <section className="space-y-2">
+          <section className="drawer-section ui-card space-y-2 p-4">
             <h3 className="text-sm font-semibold">Platform observations</h3>
             {!!evidence.verifiedOwnershipPlatforms.length && (
               <div className="space-y-1">
@@ -191,7 +191,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                 </article>
               ))}
           </section>
-          <section className="space-y-2">
+          <section className="drawer-section ui-card space-y-2 p-4">
             <h3 className="text-sm font-semibold">
               Repositories and pinned files
             </h3>
@@ -303,7 +303,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
               />
             )}
           </section>
-          <section className="space-y-2">
+          <section className="drawer-section ui-card space-y-2 p-4">
             <h3 className="text-sm font-semibold">Deployment checks</h3>
             {!evidence.deploymentVerifications.length && (
               <p className={`text-sm ${muted}`}>
