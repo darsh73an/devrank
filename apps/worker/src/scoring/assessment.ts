@@ -11,6 +11,8 @@ import {
 import {
   evaluateRunEvidence,
   roleComponents,
+  SCORING_VERSION,
+  type ScoringVersion,
   type ScoringEvidence,
 } from "./index";
 import { compareText } from "./evidence";
@@ -43,12 +45,17 @@ const round = (value: number, precision: number) =>
   Number(value.toFixed(precision));
 const knownSignals = (Object.keys(signalWeights) as Signal[]).sort(compareText);
 
-export function assessCandidate(input: unknown, evidence: ScoringEvidence) {
+export function assessCandidate(
+  input: unknown,
+  evidence: ScoringEvidence,
+  version: ScoringVersion = SCORING_VERSION,
+) {
   const rule = parseActiveScoringRule(input);
   const { role, weights, thresholds, minEvidenceRules: minimums } = rule;
   const { scores: evaluated, evidence: selected } = evaluateRunEvidence(
     role,
     evidence,
+    version,
   );
   const { dataTrust, scoringVersion } = evaluated;
   const {
@@ -77,7 +84,9 @@ export function assessCandidate(input: unknown, evidence: ScoringEvidence) {
   const repositoryShortfall = Math.max(
     0,
     minimums.minRepositories -
-      repositories.filter((repo) => !hasTrivialImplementation(repo)).length,
+      repositories.filter(
+        (repo) => version === 1 || !hasTrivialImplementation(repo),
+      ).length,
   );
   const required = new Set(minimums.requiredComponents);
   const observedWeight = evaluated.components.reduce(

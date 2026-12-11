@@ -6,6 +6,7 @@ import {
   AdminOperationalMetricsSchema,
   AdminRecentFailedRunsSchema,
   ApiSuccessResponseSchema,
+  collectionEvidenceIssueMessage,
   FALLBACK_MODEL_VERSION,
 } from "@devrank/contracts";
 import { pendingCollectionPipeline } from "../src/collection";
@@ -228,6 +229,16 @@ describe("admin operational metrics", () => {
                 step("evidence_partial", "codeforces", secret),
                 step(
                   "evidence_partial",
+                  "leetcode",
+                  collectionEvidenceIssueMessage("invalid_response"),
+                ),
+                step(
+                  "evidence_partial",
+                  "leetcode",
+                  collectionEvidenceIssueMessage("rate_limited"),
+                ),
+                step(
+                  "evidence_partial",
                   "private-platform",
                   "Evidence incomplete (timeout).",
                 ),
@@ -357,7 +368,7 @@ describe("admin operational metrics", () => {
       expect(data.externalFetchFailures).toEqual({
         github: { observedRuns: 1, recordedFailures: 2 },
         codeforces: { observedRuns: 1, recordedFailures: 0 },
-        leetcode: { observedRuns: 0, recordedFailures: null },
+        leetcode: { observedRuns: 1, recordedFailures: 2 },
         codewars: { observedRuns: 0, recordedFailures: null },
         atcoder: { observedRuns: 0, recordedFailures: null },
         codechef: { observedRuns: 0, recordedFailures: null },

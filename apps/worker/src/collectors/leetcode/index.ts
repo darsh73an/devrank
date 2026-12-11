@@ -133,7 +133,7 @@ export function createLeetCodeCollector(
       const identityError = hasError(["matchedUser", "username"]);
       const missingUserError = errors.some(({ message }) =>
         /\b(?:user|username)\b.*\b(?:not found|does not exist)\b/i.test(
-          message,
+          message.slice(0, 512),
         ),
       );
       if (

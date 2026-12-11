@@ -792,7 +792,7 @@ describe("GitHub collector", () => {
     await expect(collector(fetchHttp)(input)).rejects.toMatchObject({
       name: "GithubRequestError",
       status: 404,
-      message: "GitHub request failed (http_error, HTTP 404)",
+      message: "GitHub request failed (not_found, HTTP 404)",
     });
     expect(fetchHttp).toHaveBeenCalledTimes(1);
   });

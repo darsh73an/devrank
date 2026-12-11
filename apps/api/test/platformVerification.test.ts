@@ -143,6 +143,163 @@ describe("public profile fetchers", () => {
     },
   );
 
+  it.each([
+    [
+      "github",
+      () => new Response("private-payload", { status: 503 }),
+      "http_error",
+    ],
+    ["github", () => new Response("{private-payload"), "invalid_response"],
+    [
+      "leetcode",
+      () =>
+        Response.json({
+          data: { matchedUser: null },
+          errors: [{ message: "private-payload" }],
+        }),
+      "graphql_error",
+    ],
+    [
+      "codeforces",
+      () =>
+        Response.json(
+          { status: "FAILED", comment: "handle: dev not found" },
+          { status: 400 },
+        ),
+      "not_found",
+    ],
+  ] as const)(
+    "classifies %s failures without leaking lookup details",
+    async (platform, response, reason) => {
+      const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const fetchHttp = vi.fn<typeof fetch>().mockResolvedValue(response());
+        const verifier = createPlatformVerifier(
+          createVerificationFetchers(fetchHttp),
+        );
+        await expect(
+          verifier.hasToken(platform, "dev", token),
+        ).rejects.toMatchObject({
+          upstream: { reason },
+        });
+        expect(fetchHttp).toHaveBeenCalledTimes(1);
+        if (reason !== "not_found") {
+          expect(log).toHaveBeenCalledWith(
+            "Platform verification lookup failed",
+            {
+              platform,
+              operation: "token",
+              reason,
+              ...(reason === "http_error" ? { status: 503 } : {}),
+            },
+          );
+        }
+        expect(JSON.stringify(log.mock.calls)).not.toContain("private-payload");
+        expect(JSON.stringify(log.mock.calls)).not.toContain(token);
+      } finally {
+        log.mockRestore();
+      }
+    },
+  );
+
+  it("times out a stalled verification response body", async () => {
+    const fetchHttp = vi.fn<typeof fetch>(
+      async (_url, init) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              init?.signal?.addEventListener(
+                "abort",
+                () => controller.error(new Error("private-transport-detail")),
+                { once: true },
+              );
+            },
+          }),
+        ),
+    );
+    const verifier = createPlatformVerifier(
+      createVerificationFetchers(fetchHttp, 20),
+    );
+    await expect(
+      verifier.hasToken("github", "dev", token),
+    ).rejects.toMatchObject({
+      reason: "upstream_unavailable",
+      upstream: { reason: "timeout" },
+    });
+    expect(fetchHttp).toHaveBeenCalledTimes(1);
+  });
+
+  it("honors a provider rate limit without retrying or logging credentials", async () => {
+    const fetchHttp = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(
+        async () =>
+          new Response("private-payload", {
+            status: 429,
+            headers: { "Retry-After": "60" },
+          }),
+      )
+      .mockImplementationOnce(async () =>
+        Response.json({ username: "dev", name: token }),
+      );
+    const verifier = createPlatformVerifier(
+      createVerificationFetchers(fetchHttp),
+    );
+    for (const handle of ["dev", "another-user"]) {
+      await expect(
+        verifier.hasToken("github", handle, token),
+      ).rejects.toMatchObject({
+        reason: "upstream_unavailable",
+        upstream: {
+          reason: "rate_limited",
+          status: 429,
+          retryAt: expect.any(String),
+        },
+      });
+    }
+    expect(fetchHttp).toHaveBeenCalledTimes(1);
+    await expect(verifier.hasToken("codewars", "dev", token)).resolves.toBe(
+      true,
+    );
+  });
+
+  it.each([404, 503])(
+    "skips optional GitHub link requests after a profile HTTP %s",
+    async (status) => {
+      const fetchHttp = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response(null, { status }));
+      const verifier = createPlatformVerifier(
+        createVerificationFetchers(fetchHttp),
+      );
+      await expect(
+        verifier.findCrossLinks("dev", [
+          { platform: "leetcode", handle: "dev" },
+        ]),
+      ).rejects.toMatchObject({
+        upstream: { reason: status === 404 ? "not_found" : "http_error" },
+      });
+      expect(fetchHttp).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("skips GitHub link sources once the profile proves all requested accounts", async () => {
+    const fetchHttp = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        login: "dev",
+        blog: "https://leetcode.com/u/dev",
+      }),
+    );
+    const verifier = createPlatformVerifier(
+      createVerificationFetchers(fetchHttp),
+    );
+    const accounts = [{ platform: "leetcode", handle: "dev" }] as const;
+    await expect(
+      verifier.findCrossLinks("dev", [...accounts]),
+    ).resolves.toEqual(accounts);
+    expect(fetchHttp).toHaveBeenCalledTimes(1);
+  });
+
   it("uses GitHub profile, social links and public root README without requesting embedded links", async () => {
     const fixtures = new Map<string, Response>([
       [
@@ -407,7 +564,10 @@ describe("candidate verification API", () => {
     );
     const upstream = await post("invalid", "leetcode/verify");
     expect(expectError(upstream, 502, "EXTERNAL_SERVICE_ERROR")).toMatchObject({
-      details: { reason: "upstream_unavailable" },
+      details: {
+        reason: "upstream_unavailable",
+        upstreamReason: "network_error",
+      },
       message: expect.stringContaining("Try again shortly"),
     });
     expect(upstream.text).not.toContain("private-provider-token");
@@ -415,7 +575,7 @@ describe("candidate verification API", () => {
     expect(
       expectError(await post("invalid", "leetcode/verify"), 404, "NOT_FOUND"),
     ).toMatchObject({
-      details: { reason: "profile_unavailable" },
+      details: { reason: "profile_unavailable", upstreamReason: "not_found" },
       message: expect.stringContaining("Check that the linked handle"),
     });
     expect(
@@ -493,7 +653,10 @@ describe("candidate verification API", () => {
     expect(
       expectError(unavailable, 502, "EXTERNAL_SERVICE_ERROR"),
     ).toMatchObject({
-      details: { reason: "upstream_unavailable" },
+      details: {
+        reason: "upstream_unavailable",
+        upstreamReason: "network_error",
+      },
       message: expect.stringContaining("GitHub"),
     });
     expect(unavailable.text).not.toContain("private-github-details");
@@ -515,7 +678,10 @@ describe("candidate verification API", () => {
     const result = await post("cross", "github/cross-links");
     expect(result.status).toBe(200);
     const { data } = listResponse.parse(result.body);
-    expect(githubLinkSources).toHaveBeenLastCalledWith(handle("cross"));
+    expect(githubLinkSources).toHaveBeenLastCalledWith(
+      handle("cross"),
+      expect.any(Function),
+    );
     expect(data.map((account) => account.platform)).toEqual(linkedPlatforms);
     expect(
       data.every(

@@ -1,0 +1,1293 @@
+{
+  "reportSchemaVersion": 1,
+  "methodologyVersion": "devrank-validation-v1",
+  "dataset": {
+    "id": "devrank-synthetic-v1",
+    "schemaVersion": 1,
+    "kind": "synthetic",
+    "inputHash": "08f40e087ef9d6a2953fba9d0658d240e91e3f62ade01459f40eab7c38fb7a00",
+    "rubricVersion": null,
+    "baseCases": 12,
+    "pairedScenarios": 11,
+    "pairedComparisons": 44,
+    "humanReferences": 0
+  },
+  "methodology": {
+    "scoringVersions": [1, 2],
+    "policyComparison": "Identical evidence and role rules. V1 applies the pre-B3 scoring formula to the supplied normalized evidence.",
+    "readiness": "Reference rows, predicted columns. Insufficient Data is a prediction abstention and counts against recall for the true class. Macro F1 averages classes with defined F1.",
+    "numeric": "MAE and RMSE use scored pairs on the 0–100 scale. Common score metrics restrict both policies to the same scored rows. Spearman uses average ranks and requires at least three nonconstant pairs.",
+    "minimumHumanSamples": 5,
+    "sensitivityThreshold": 5,
+    "sensitivity": "Five absolute score points flags review. Readiness and coverage changes are reported independently; the threshold is descriptive."
+  },
+  "limitations": [
+    "Synthetic evidence scenarios have no human reference labels and establish neither accuracy nor fairness in real candidates.",
+    "Matched cases isolate specified evidence changes. Normalized counterfactuals and the repository size fixture do not reproduce every collector, role or access pattern."
+  ],
+  "roles": [
+    {
+      "role": "sde",
+      "n": 3,
+      "ruleVersion": 1,
+      "ruleHash": "2b3e2dd2e6a6aa15ae446a97dab899bd3d2da998a3190c7ec8579e18bce4f0e8",
+      "references": {
+        "score": 0,
+        "readiness": 0
+      },
+      "policies": [
+        {
+          "version": 1,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 2,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        }
+      ],
+      "baselineResults": [
+        {
+          "caseId": "synthetic-sde-sparse",
+          "policies": [
+            {
+              "version": 1,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-sde-established",
+          "policies": [
+            {
+              "version": 1,
+              "score": 42.98,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 42.98,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-sde-extensive",
+          "policies": [
+            {
+              "version": 1,
+              "score": 76.97,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 76.97,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      }
+    },
+    {
+      "role": "frontend",
+      "n": 3,
+      "ruleVersion": 1,
+      "ruleHash": "7a326b68b499777519e867c312a24d29487f3edf156d7c1bc95d6f7cb4f638f9",
+      "references": {
+        "score": 0,
+        "readiness": 0
+      },
+      "policies": [
+        {
+          "version": 1,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 2,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        }
+      ],
+      "baselineResults": [
+        {
+          "caseId": "synthetic-frontend-sparse",
+          "policies": [
+            {
+              "version": 1,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-frontend-established",
+          "policies": [
+            {
+              "version": 1,
+              "score": 47.17,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 47.17,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-frontend-extensive",
+          "policies": [
+            {
+              "version": 1,
+              "score": 69.38,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 69.38,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      }
+    },
+    {
+      "role": "backend",
+      "n": 3,
+      "ruleVersion": 1,
+      "ruleHash": "a55f1726b7bbd35b7170b99aecce1dda8b0df3a5f0ac4ad44c7b1180d4ca7579",
+      "references": {
+        "score": 0,
+        "readiness": 0
+      },
+      "policies": [
+        {
+          "version": 1,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 2,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        }
+      ],
+      "baselineResults": [
+        {
+          "caseId": "synthetic-backend-sparse",
+          "policies": [
+            {
+              "version": 1,
+              "score": 26.8,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 26.8,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-backend-established",
+          "policies": [
+            {
+              "version": 1,
+              "score": 69.21,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 69.21,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-backend-extensive",
+          "policies": [
+            {
+              "version": 1,
+              "score": 85.78,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 85.78,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      }
+    },
+    {
+      "role": "full_stack",
+      "n": 3,
+      "ruleVersion": 1,
+      "ruleHash": "9287b7361adb334f8d42f03b324fbbe1cb1a26833c0ea722e659d4c114a08e6f",
+      "references": {
+        "score": 0,
+        "readiness": 0
+      },
+      "policies": [
+        {
+          "version": 1,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 2,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        }
+      ],
+      "baselineResults": [
+        {
+          "caseId": "synthetic-full-stack-sparse",
+          "policies": [
+            {
+              "version": 1,
+              "score": 31.46,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 31.46,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-full-stack-established",
+          "policies": [
+            {
+              "version": 1,
+              "score": 77.88,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 77.88,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-full-stack-extensive",
+          "policies": [
+            {
+              "version": 1,
+              "score": 90.52,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 90.52,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      }
+    }
+  ],
+  "pairedScenarios": [
+    {
+      "category": "fairness",
+      "scenario": "coding_missing",
+      "change": "Remove coding account and observation",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.245000000000001,
+            "maxAbsoluteDelta": 33.27,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.27,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": []
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.245000000000001,
+            "maxAbsoluteDelta": 33.27,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.27,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": []
+          }
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "coding_unavailable",
+      "change": "Simulate a failed coding fetch with the account still linked",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.245000000000001,
+            "maxAbsoluteDelta": 33.27,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.27,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": []
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.245000000000001,
+            "maxAbsoluteDelta": 33.27,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.27,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": []
+          }
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "repository_unavailable",
+      "change": "Remove GitHub observations while keeping the linked account",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 3
+            },
+            {
+              "before": "Trainable",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 3
+            },
+            {
+              "before": "Trainable",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "deployment_unavailable",
+      "change": "Keep a submitted endpoint with no observed result",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 2,
+            "meanAbsoluteDelta": 3.4000000000000004,
+            "maxAbsoluteDelta": 7.15,
+            "atLeastFivePoints": 2
+          },
+          "largestSyntheticChange": {
+            "role": "full_stack",
+            "trustDelta": 0,
+            "scoreDelta": 7.15,
+            "before": "Ready",
+            "after": "Ready",
+            "components": []
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 2,
+            "meanAbsoluteDelta": 3.4000000000000004,
+            "maxAbsoluteDelta": 7.15,
+            "atLeastFivePoints": 2
+          },
+          "largestSyntheticChange": {
+            "role": "full_stack",
+            "trustDelta": 0,
+            "scoreDelta": 7.15,
+            "before": "Ready",
+            "after": "Ready",
+            "components": []
+          }
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "platform_swap",
+      "change": "Switch Codeforces to LeetCode with equal solve, contest and normalized rating contributions",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "manual_fallback",
+      "change": "Use the same coding totals and rating through the manual fallback",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0.333333,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0.333333,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "repository_size",
+      "change": "Run the analyzer on the same three meaningful files with 200 additional fixture files",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "sensitivity",
+      "scenario": "one_solve",
+      "change": "Increase confirmed solves from 275 to 276",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 0.042499999999999996,
+            "maxAbsoluteDelta": 0.09,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": 0.09,
+            "before": "Ready",
+            "after": "Ready",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 0.23
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 0.042499999999999996,
+            "maxAbsoluteDelta": 0.09,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": 0.09,
+            "before": "Ready",
+            "after": "Ready",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 0.23
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "category": "sensitivity",
+      "scenario": "quality_floor",
+      "change": "Increase the primary repository quality input from 11 to 12, holding signal availability fixed",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.432500000000001,
+            "maxAbsoluteDelta": 11.37,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "backend",
+            "trustDelta": 0,
+            "scoreDelta": 11.37,
+            "before": "Needs Growth",
+            "after": "Needs Growth",
+            "components": [
+              {
+                "key": "apiProjects",
+                "delta": 20
+              },
+              {
+                "key": "projectDepth",
+                "delta": 12
+              },
+              {
+                "key": "databaseEvidence",
+                "delta": 2.5
+              },
+              {
+                "key": "githubActivity",
+                "delta": 28
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.432500000000001,
+            "maxAbsoluteDelta": 11.37,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "backend",
+            "trustDelta": 0,
+            "scoreDelta": 11.37,
+            "before": "Needs Growth",
+            "after": "Needs Growth",
+            "components": [
+              {
+                "key": "apiProjects",
+                "delta": 20
+              },
+              {
+                "key": "projectDepth",
+                "delta": 12
+              },
+              {
+                "key": "databaseEvidence",
+                "delta": 2.5
+              },
+              {
+                "key": "githubActivity",
+                "delta": 28
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "category": "anti_gaming",
+      "scenario": "trivial_flag",
+      "change": "Add a complete-scan trivial implementation flag to isolate the scoring rule",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 4,
+        "gainedCoverage": 0,
+        "readinessChanges": 4,
+        "transitions": [
+          {
+            "before": "Ready",
+            "after": "Insufficient Data",
+            "n": 3
+          },
+          {
+            "before": "Trainable",
+            "after": "Insufficient Data",
+            "n": 1
+          }
+        ],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 3
+            },
+            {
+              "before": "Trainable",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "anti_gaming",
+      "scenario": "repetitive_history",
+      "change": "Add a complete authored-chain unchanged-tree finding",
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 3,
+          "meanAbsoluteDelta": 0.5625,
+          "maxAbsoluteDelta": 0.75,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": {
+          "role": "sde",
+          "trustDelta": 0,
+          "scoreDelta": -0.75,
+          "before": "Ready",
+          "after": "Ready",
+          "components": [
+            {
+              "key": "githubActivity",
+              "delta": -5
+            }
+          ]
+        }
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 3,
+            "meanAbsoluteDelta": 0.5625,
+            "maxAbsoluteDelta": 0.75,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -0.75,
+            "before": "Ready",
+            "after": "Ready",
+            "components": [
+              {
+                "key": "githubActivity",
+                "delta": -5
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

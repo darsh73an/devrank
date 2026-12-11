@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { readJson, requestTimeoutSchema, retryAfterTime, sleep } from "../http";
+import type { PlatformFailureReason } from "@devrank/contracts";
+import {
+  githubRateLimitReset,
+  platformHttpFailure,
+  platformRetryAfter,
+  platformRetryDeadline,
+  readJson,
+  requestTimeoutSchema,
+  retryAfterTime,
+  sleep,
+} from "../http";
 
 const api = "https://api.github.com";
 const maxWaitMs = 60_000;
@@ -14,32 +24,20 @@ export type GithubClientOptions = {
   sleep?: (delayMs: number) => Promise<void>;
   timeoutMs?: number;
   deferRateLimits?: boolean;
+  retries?: number;
 };
 
-export type GithubFailureReason =
-  | "http_error"
-  | "rate_limited"
-  | "timeout"
-  | "network_error"
-  | "invalid_response";
+export type GithubFailureReason = PlatformFailureReason;
 
 export class GithubRequestError extends Error {
   constructor(
     public readonly status: number,
-    public readonly reason: GithubFailureReason = "http_error",
+    public readonly reason: GithubFailureReason = platformHttpFailure(status),
     public readonly retryAt?: Date,
   ) {
     super(`GitHub request failed (${reason}, HTTP ${status})`);
     this.name = "GithubRequestError";
   }
-}
-
-function primaryReset(headers: Headers): number {
-  if (headers.get("x-ratelimit-remaining") !== "0") return 0;
-  const reset = Number(headers.get("x-ratelimit-reset")) * 1000;
-  return Number.isFinite(new Date(reset + 1000).getTime()) && reset > 0
-    ? reset + 1000
-    : 0;
 }
 
 export function createGithubClient(options: GithubClientOptions = {}) {
@@ -69,8 +67,9 @@ export function createGithubClient(options: GithubClientOptions = {}) {
   ) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response | undefined;
     try {
-      const response = await fetchHttp(`${api}${path}`, {
+      const result = await fetchHttp(`${api}${path}`, {
         headers: {
           accept: "application/vnd.github+json",
           "x-github-api-version": "2022-11-28",
@@ -81,17 +80,28 @@ export function createGithubClient(options: GithubClientOptions = {}) {
         redirect: "error",
         signal: controller.signal,
       });
+      response = result;
+      const { status, headers } = result;
       const invalidResponse = () =>
-        new GithubRequestError(response.status, "invalid_response");
-      const reset = primaryReset(response.headers);
+        new GithubRequestError(status, "invalid_response");
+      const reset = githubRateLimitReset(headers);
       const currentTime = now().getTime();
-      if (reset > currentTime) credential.blockedUntil = reset;
+      if (reset > currentTime)
+        credential.blockedUntil = platformRetryDeadline(currentTime, reset);
 
       if (!response.ok) {
         const retryAt = retryAfterTime(response.headers, currentTime);
-        if (response.status === 503 && retryAt) {
-          secondaryBlockedUntil = retryAt;
-          throw new GithubRequestError(503, "rate_limited", new Date(retryAt));
+        if (status === 503 && retryAt) {
+          secondaryBlockedUntil = platformRetryAfter(
+            response,
+            currentTime,
+            true,
+          );
+          throw new GithubRequestError(
+            status,
+            "http_error",
+            new Date(secondaryBlockedUntil),
+          );
         }
         // A secondary limit can apply across credentials.
         if (response.status === 403 || response.status === 429) {
@@ -108,11 +118,14 @@ export function createGithubClient(options: GithubClientOptions = {}) {
             secondary = /rate limit|abuse detection/i.test(message ?? "");
           }
           if (secondary || retryAt) {
-            secondaryBlockedUntil = Math.max(
-              retryAt ||
-                currentTime +
-                  60_000 * 2 ** Math.min(consecutiveSecondaryLimits, 5),
-              reset,
+            secondaryBlockedUntil = platformRetryDeadline(
+              currentTime,
+              Math.max(
+                retryAt ||
+                  currentTime +
+                    60_000 * 2 ** Math.min(consecutiveSecondaryLimits, 5),
+                reset,
+              ),
             );
             consecutiveSecondaryLimits++;
             throw new GithubRequestError(
@@ -122,8 +135,10 @@ export function createGithubClient(options: GithubClientOptions = {}) {
             );
           }
           if (primary) {
-            credential.blockedUntil =
-              reset > currentTime ? reset : currentTime + maxWaitMs;
+            credential.blockedUntil = platformRetryDeadline(
+              currentTime,
+              reset > currentTime ? reset : 0,
+            );
             throw new GithubRequestError(
               response.status,
               "rate_limited",
@@ -142,6 +157,7 @@ export function createGithubClient(options: GithubClientOptions = {}) {
       if (error instanceof GithubRequestError) throw error;
       throw new GithubRequestError(503, "network_error");
     } finally {
+      if (!response?.ok) void response?.body?.cancel().catch(() => {});
       clearTimeout(timer);
       controller.abort();
     }
@@ -168,7 +184,7 @@ export function createGithubClient(options: GithubClientOptions = {}) {
           const delay = next - currentTime;
           if (
             options.deferRateLimits ||
-            retries >= maxRetries ||
+            retries >= (options.retries ?? maxRetries) ||
             delay > remainingWait
           )
             throw limitError?.retryAt?.getTime() === next
@@ -201,7 +217,7 @@ export function createGithubClient(options: GithubClientOptions = {}) {
           if (
             error.reason === "invalid_response" ||
             error.status < 500 ||
-            retries >= maxRetries ||
+            retries >= (options.retries ?? maxRetries) ||
             delay > remainingWait
           )
             throw error;

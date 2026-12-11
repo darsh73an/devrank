@@ -1,4 +1,8 @@
-import { PLATFORM_METADATA, PlatformHandleSchema } from "@devrank/contracts";
+import {
+  classifyCodeforcesFailure,
+  PLATFORM_METADATA,
+  PlatformHandleSchema,
+} from "@devrank/contracts";
 import { z } from "zod";
 import {
   CodingRequestError,
@@ -56,18 +60,6 @@ const envelopeSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("FAILED"), comment: z.string().min(1) }),
 ]);
 
-function classifyError(data: unknown) {
-  const envelope = envelopeSchema.safeParse(data).data;
-  if (envelope?.status !== "FAILED") return;
-  if (/^call limit exceeded\b/i.test(envelope.comment)) return "rate_limited";
-  if (
-    /\b(?:user|handle)\b.*\b(?:not found|does not exist)\b/i.test(
-      envelope.comment,
-    )
-  )
-    return "not_found";
-}
-
 function isoTime(seconds: number) {
   return new Date(seconds * 1000).toISOString();
 }
@@ -112,7 +104,7 @@ export function createCodeforcesCollector(
   const request = createCodingClient(options.fetch ?? fetch, options, {
     intervalMs: 2_000,
     retries: 2,
-    classifyError,
+    classifyError: classifyCodeforcesFailure,
   });
   const createSnapshot = createCodingSnapshot("codeforces", options);
 
@@ -171,14 +163,13 @@ export function createCodeforcesCollector(
           `${submissionsEndpoint}&from=${from}&count=${pageSize}`,
           submissionPageSchema,
         );
-        let added = 0;
-        for (const row of rows) {
-          if (submissions.has(row.id)) continue;
-          submissions.set(row.id, row);
-          added++;
-        }
-        if (rows.length !== added)
+        const ids = new Set(rows.map(({ id }) => id));
+        if (
+          ids.size !== rows.length ||
+          rows.some(({ id }) => submissions.has(id))
+        )
           throw new CodingRequestError("invalid_response", 200);
+        for (const row of rows) submissions.set(row.id, row);
         if (rows.length < pageSize) {
           submissionHistoryComplete = true;
           break;

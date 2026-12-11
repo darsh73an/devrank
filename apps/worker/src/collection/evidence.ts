@@ -38,6 +38,7 @@ export type CollectionTransports = {
 type Checkpoint = ReturnType<
   typeof readCollectionState
 >["state"]["checkpoints"][string];
+const maxPlatformRetryDelayMs = 5 * 60_000;
 const autoPlatforms: ReadonlySet<Platform> = new Set([
   "github",
   "codeforces",
@@ -134,7 +135,13 @@ export function createEvidenceCollection(options: {
     issue: UpstreamIssue | undefined,
     platform?: Platform,
   ): Checkpoint {
-    const retry = !!issue && retryable(issue) && hasRetry;
+    const retry =
+      !!issue &&
+      retryable(issue) &&
+      hasRetry &&
+      (!platform ||
+        !issue.retryAt ||
+        Date.parse(issue.retryAt) - Date.now() <= maxPlatformRetryDelayMs);
     if (retry) retryFailures.push({ platform, issue });
     return { retry, ...(issue && { issue }) };
   }
@@ -165,6 +172,7 @@ export function createEvidenceCollection(options: {
               ...base,
               fetch: transport.wrap(platform, transports.github),
               deferRateLimits: true,
+              retries: 0,
               onScanStart,
               codeSampleLimits,
               platformCache: (load, validateHit) =>
@@ -222,6 +230,7 @@ export function createEvidenceCollection(options: {
                 const result = await createCodeforcesCollector({
                   ...base,
                   fetch: transport.wrap(platform, transports.codeforces),
+                  retries: 0,
                 })(input);
                 issues = result.snapshot.normalizedMetrics.issues as unknown[];
                 return result.snapshot;

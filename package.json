@@ -20,6 +20,8 @@
     "format:check": "prettier --check .",
     "pretest": "npm run build --workspace=@devrank/contracts",
     "test": "npm run test --workspaces --if-present",
+    "prevalidate:scoring": "npm run --silent build --workspace=@devrank/contracts",
+    "validate:scoring": "tsx --conditions=development apps/worker/scripts/validateScoring.ts",
     "benchmark": "tsx --conditions=development apps/worker/scripts/benchmark.ts"
   },
   "devDependencies": {

@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type Redis from "ioredis";
 import { CodingRequestError } from "../collectors/coding";
 import { GithubRequestError } from "../collectors/github";
-import { retryAfterTime } from "../collectors/http";
+import { platformRetryAfter } from "../collectors/http";
 
 export type AutoPlatform = "github" | "codeforces" | "leetcode";
 
@@ -31,6 +31,10 @@ export function createCollectionTransport(
     fetchHttp: typeof fetch = fetch,
   ): typeof fetch {
     return async (url, init) => {
+      const requestSignal = init?.signal
+        ? AbortSignal.any([signal, init.signal])
+        : signal;
+      requestSignal.throwIfAborted();
       await beforeRequest();
       const limited = async () => {
         const ttl = await redis.pttl(key(platform));
@@ -45,7 +49,7 @@ export function createCollectionTransport(
         const paceKey = `${prefix}:pace:codeforces`;
         while (!(await redis.set(paceKey, "1", "PX", 2_000, "NX"))) {
           const ttl = await redis.pttl(paceKey);
-          await wait(Math.max(25, ttl));
+          await delay(Math.max(25, ttl), undefined, { signal: requestSignal });
           await beforeRequest();
           await limited();
         }
@@ -53,32 +57,12 @@ export function createCollectionTransport(
         await limited();
       }
 
-      const requestSignal = init?.signal
-        ? AbortSignal.any([signal, init.signal])
-        : signal;
       requestSignal.throwIfAborted();
       const response = await fetchHttp(url, { ...init, signal: requestSignal });
-      const now = Date.now();
-      const retryAfter = [403, 429, 503].includes(response.status)
-        ? retryAfterTime(response.headers, now)
-        : 0;
-      const reset = Number(response.headers.get("x-ratelimit-reset")) * 1000;
-      const primaryLimit =
-        platform === "github" &&
-        response.headers.get("x-ratelimit-remaining") === "0" &&
-        Number.isFinite(new Date(reset).getTime())
-          ? reset + 1000
-          : 0;
       try {
         await rememberLimit(
           platform,
-          Math.max(
-            retryAfter,
-            primaryLimit,
-            response.status === 429 && !retryAfter && !primaryLimit
-              ? now + 60_000
-              : 0,
-          ),
+          platformRetryAfter(response, Date.now(), platform === "github"),
         );
       } catch (error) {
         void response.body?.cancel().catch(() => {});

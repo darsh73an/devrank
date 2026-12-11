@@ -5,6 +5,7 @@ import {
   IsoDateTimeSchema,
   NonEmptyStringSchema,
 } from "./common";
+import { PlatformFailureReasonSchema } from "./platformFailures";
 import {
   CollectionMethodSchema,
   CollectionStatusSchema,
@@ -55,6 +56,8 @@ export const PlatformErrorDetailsSchema = z.object({
     "profile_unavailable",
     "upstream_unavailable",
   ]),
+  upstreamReason: PlatformFailureReasonSchema.optional(),
+  retryAt: IsoDateTimeSchema.optional(),
 });
 export type PlatformErrorReason = z.infer<
   typeof PlatformErrorDetailsSchema

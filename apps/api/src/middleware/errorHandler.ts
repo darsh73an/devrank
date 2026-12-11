@@ -24,7 +24,11 @@ export const errorHandler: ErrorRequestHandler = (
   let details: unknown;
   if (error instanceof PlatformError) {
     ({ status, code, message } = error);
-    details = { reason: error.reason };
+    details = {
+      reason: error.reason,
+      ...(error.upstream && { upstreamReason: error.upstream.reason }),
+      ...(error.upstream?.retryAt && { retryAt: error.upstream.retryAt }),
+    };
   } else if (error instanceof ZodError) {
     status = 400;
     code = "VALIDATION_ERROR";

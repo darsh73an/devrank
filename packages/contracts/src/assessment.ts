@@ -6,6 +6,10 @@ import {
   NonEmptyStringSchema,
 } from "./common";
 import {
+  PlatformFailureSchema,
+  PlatformFailureReasonSchema,
+} from "./platformFailures";
+import {
   CollectionMethodSchema,
   CollectionStatusSchema,
   PlatformSchema,
@@ -63,16 +67,9 @@ export type CollectionStatusResponse = z.infer<
   typeof CollectionStatusResponseSchema
 >;
 
-export const CollectionUpstreamIssueSchema = z.object({
+export const CollectionUpstreamIssueSchema = PlatformFailureSchema.extend({
   reason: z.enum([
-    "rate_limited",
-    "timeout",
-    "network_error",
-    "http_error",
-    "invalid_response",
-    "not_found",
-    "graphql_error",
-    "access_unavailable",
+    ...PlatformFailureReasonSchema.options,
     "invalid_url",
     "unsupported_protocol",
     "credentials_not_allowed",
@@ -86,8 +83,6 @@ export const CollectionUpstreamIssueSchema = z.object({
     "redirect_loop",
     "too_many_redirects",
   ]),
-  status: z.number().int().min(100).max(599).optional(),
-  retryAt: IsoDateTimeSchema.optional(),
 });
 
 export function collectionEvidenceIssueMessage(

@@ -284,6 +284,8 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
       repositoryScanLimit = defaultScanLimit,
     } = inputSchema.parse(rawInput);
     const client = createGithubClient({ ...options, userToken });
+    let revalidatedListing:
+      { handle: string; repositories: GithubRepository[] } | undefined;
     async function collectPlatform(): Promise<PlatformObservation> {
       const profilePath = `/users/${handle}` as const;
       const response = await client.request(profilePath);
@@ -294,12 +296,15 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
       const issues: GithubCollectionIssue[] = [];
       const repositoryPath =
         `/users/${profile.login}/repos?type=owner&sort=pushed&direction=desc&per_page=100` as const;
-      const listed = await listRepositories(
-        client,
-        profile.login,
-        repositoryPath,
-        issues,
-      );
+      const listed =
+        revalidatedListing?.handle.toLowerCase() === profile.login.toLowerCase()
+          ? revalidatedListing.repositories
+          : await listRepositories(
+              client,
+              profile.login,
+              repositoryPath,
+              issues,
+            );
       const repositoryListingComplete = issues.length === 0;
       const candidates = listed.filter((repo) => !repo.fork);
       const repos = candidates.slice(0, repositoryScanLimit);
@@ -391,6 +396,17 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
               path,
               issues,
             );
+            const [issue] = issues;
+            if (issue)
+              throw new GithubRequestError(
+                issue.status,
+                issue.reason,
+                issue.retryAt ? new Date(issue.retryAt) : undefined,
+              );
+            revalidatedListing = {
+              handle: cached.profile.login,
+              repositories: listed,
+            };
             const current = listed.filter((repo) => !repo.fork);
             const identity = (repo: GithubRepository) =>
               JSON.stringify([
@@ -401,7 +417,6 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
                 repo.is_template ?? false,
               ]);
             return (
-              !issues.length &&
               current.length === cached.metrics.eligibleRepositoryCount &&
               Math.min(current.length, repositoryScanLimit) ===
                 cached.repos.length &&

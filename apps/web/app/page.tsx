@@ -226,9 +226,12 @@ export default async function HomePage() {
               © {new Date().getFullYear()} DevRank. Developer evaluation
               platform.
             </p>
-            <p className="text-xs text-foreground-subtle">
-              Developer assessment and recruitment.
-            </p>
+            <Link
+              href="/methodology"
+              className="text-sm text-foreground-muted underline underline-offset-4 hover:text-accent-hover"
+            >
+              Scoring methodology and limitations
+            </Link>
           </div>
         </footer>
       </main>

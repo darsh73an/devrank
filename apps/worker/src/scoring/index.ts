@@ -26,6 +26,7 @@ export {
 } from "./differences";
 
 export const SCORING_VERSION = 2;
+export type ScoringVersion = 1 | typeof SCORING_VERSION;
 
 export const roleComponents = {
   sde: ["codingProfile", "projectDepth", "testingAndDocker", "githubActivity"],
@@ -144,14 +145,16 @@ function bestRepository(
   evaluate: (repo: Repository) => number,
   incomplete: (repo: Repository) => boolean,
   basis: string,
+  version: ScoringVersion,
 ): ComponentScore {
   let best = 0;
   let repoName: string | undefined;
   for (const repo of catalog.repositories) {
     const rawScore = evaluate(repo);
-    const score = hasTrivialImplementation(repo)
-      ? Math.min(rawScore, 10)
-      : rawScore;
+    const score =
+      version === 2 && hasTrivialImplementation(repo)
+        ? Math.min(rawScore, 10)
+        : rawScore;
     if (score > best) {
       best = score;
       repoName = repo.repoFullName;
@@ -179,7 +182,10 @@ function projectIncomplete(repo: Repository) {
   );
 }
 
-function scoreGithubActivity(catalog: RepositoryEvidenceSet): ComponentScore {
+function scoreGithubActivity(
+  catalog: RepositoryEvidenceSet,
+  version: ScoringVersion,
+): ComponentScore {
   const dayMs = 86_400_000;
   const age = (repo: Repository) =>
     (Date.parse(catalog.fetchedAt ?? "") -
@@ -196,6 +202,7 @@ function scoreGithubActivity(catalog: RepositoryEvidenceSet): ComponentScore {
           : 0;
       const score = 80 * fraction(repo.commitCount, 100) + recency;
       const repetitiveHistory =
+        version === 2 &&
         repo.detectedSignals.scanStatus === "complete" &&
         !repo.commitCountIsLowerBound &&
         repo.detectedSignals.qualityFlags?.some(
@@ -212,6 +219,7 @@ function scoreGithubActivity(catalog: RepositoryEvidenceSet): ComponentScore {
           repo.commitCountIsLowerBound ||
           ((repo.commitCount ?? 0) > 0 && !(age(repo) >= 0)))),
     "candidate-authored activity on an eligible default branch",
+    version,
   );
 }
 
@@ -227,7 +235,10 @@ const engineeringMaximum = engineeringSignals.reduce(
   0,
 );
 
-function repositoryScores(catalog: RepositoryEvidenceSet) {
+function repositoryScores(
+  catalog: RepositoryEvidenceSet,
+  version: ScoringVersion,
+) {
   const withSignal = (signal: Signal, cap: number, basis: string) =>
     bestRepository(
       catalog,
@@ -239,6 +250,7 @@ function repositoryScores(catalog: RepositoryEvidenceSet) {
         signalUnavailable(repo, signal) ||
         (hasSignal(repo, signal) && projectIncomplete(repo)),
       basis,
+      version,
     );
   return {
     projectDepth: bestRepository(
@@ -246,8 +258,9 @@ function repositoryScores(catalog: RepositoryEvidenceSet) {
       (repo) => (projectEligible(repo) ? repo.qualityScore : 0),
       projectIncomplete,
       "implementation depth",
+      version,
     ),
-    githubActivity: scoreGithubActivity(catalog),
+    githubActivity: scoreGithubActivity(catalog, version),
     frameworkRepos: withSignal(
       "frontend_framework",
       65,
@@ -273,6 +286,7 @@ function repositoryScores(catalog: RepositoryEvidenceSet) {
           hasSignal(repo, "database_migrations")) &&
           qualityUnavailable(repo)),
       "database schema and migration evidence",
+      version,
     ),
     testingAndDocker: bestRepository(
       catalog,
@@ -287,6 +301,7 @@ function repositoryScores(catalog: RepositoryEvidenceSet) {
       (repo) =>
         engineeringSignals.some((signal) => signalUnavailable(repo, signal)),
       "testing, CI and container evidence on one project",
+      version,
     ),
   };
 }
@@ -327,10 +342,11 @@ function dataTrust(
 export function evaluateRunEvidence(
   role: DeveloperRole,
   evidence: ScoringEvidence,
+  version: ScoringVersion = SCORING_VERSION,
 ) {
   const platforms = preparePlatforms(evidence);
   const catalog = prepareRepositories(evidence, platforms);
-  const repositories = repositoryScores(catalog);
+  const repositories = repositoryScores(catalog, version);
   const deployment = prepareDeployments(evidence);
   const components = {
     ...repositories,
@@ -346,7 +362,7 @@ export function evaluateRunEvidence(
   } satisfies Record<ComponentKey, ComponentScore>;
   return {
     scores: {
-      scoringVersion: SCORING_VERSION,
+      scoringVersion: version,
       components: roleComponents[role].map((key) => ({
         key,
         ...components[key],

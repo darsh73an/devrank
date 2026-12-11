@@ -21,6 +21,7 @@ export default function middleware(
   request: NextRequest,
   event: NextFetchEvent,
 ) {
+  if (request.nextUrl.pathname === "/methodology") return NextResponse.next();
   if (clerkConfigured) return authenticate(request, event);
   if (isProtected(request)) {
     return NextResponse.redirect(new URL(clerkRoutes.signInUrl, request.url));

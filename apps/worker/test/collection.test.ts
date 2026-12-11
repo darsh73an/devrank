@@ -26,6 +26,7 @@ import {
   startCollectionWorker,
 } from "../src/collection/queue";
 import { readCollectionState } from "../src/collection/state";
+import { createCollectionTransport } from "../src/collection/transport";
 import type { Prisma } from "../src/prisma";
 import { createOpenAIFeedback } from "../src/scoring/openAIFeedback";
 
@@ -710,6 +711,160 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
     ).toBe(2);
   });
 
+  it.each([
+    [503, "http_error", 2],
+    [200, "invalid_response", 1],
+  ] as const)(
+    "bounds GitHub collection after HTTP %s",
+    async (status, reason, requests) => {
+      const github = vi.fn<typeof fetch>(
+        async () => new Response("private-payload", { status }),
+      );
+      const runtime = await setup({ github }, { attempts: 2 });
+      await runtime.start();
+      const id = await candidate({ platformAccounts: [githubAccount] });
+      const run = await createRun(id);
+      await runtime.enqueue(run.id);
+      const { state } = await terminal(run.id);
+      expect(github).toHaveBeenCalledTimes(requests);
+      expect(
+        state.logs.filter(({ step }) => step === "retry_scheduled"),
+      ).toHaveLength(requests - 1);
+      expect(state.logs).toContainEqual(
+        expect.objectContaining({
+          step: "evidence_partial",
+          platform: "github",
+          message: `Evidence incomplete (${reason}).`,
+        }),
+      );
+      expect(JSON.stringify(state)).not.toContain("private-payload");
+      expect(
+        await prisma.platformSnapshot.count({
+          where: { collectionRunId: run.id },
+        }),
+      ).toBe(0);
+      const score = await prisma.candidateScore.findFirstOrThrow({
+        where: { collectionRunId: run.id },
+      });
+      expect(score.evidenceSummary).toMatchObject({
+        feedbackEvidence: {
+          components: expect.arrayContaining([
+            expect.objectContaining({
+              key: "githubActivity",
+              status: "unavailable",
+            }),
+            expect.objectContaining({
+              key: "codingProfile",
+              status: "missing",
+            }),
+          ]),
+        },
+      });
+    },
+  );
+
+  it("finishes promptly under a long provider limit and uses recorded manual evidence", async () => {
+    const authorizedLeetCode = vi.fn<typeof fetch>(
+      async () =>
+        new Response("private-payload", {
+          status: 429,
+          headers: { "Retry-After": "999999999" },
+        }),
+    );
+    const runtime = await setup({ authorizedLeetCode }, { attempts: 3 });
+    await runtime.start();
+    const id = await candidate({
+      platformAccounts: [
+        {
+          platform: "leetcode",
+          handle: "dev",
+          collectionMethod: "hybrid",
+          manualStats: { problemsSolved: 0 },
+        },
+      ],
+    });
+    const run = await createRun(id);
+    await runtime.enqueue(run.id);
+    const { state } = await terminal(run.id);
+    expect(authorizedLeetCode).toHaveBeenCalledTimes(1);
+    expect(state.logs.some(({ step }) => step === "retry_scheduled")).toBe(
+      false,
+    );
+    expect(state.manualFallbackPlatforms).toEqual(["leetcode"]);
+    expect(Object.values(state.checkpoints)).toContainEqual({
+      retry: false,
+      issue: {
+        reason: "rate_limited",
+        status: 429,
+        retryAt: expect.any(String),
+      },
+    });
+    const ttl = await runtime.redis.pttl(runtime.rateKey("leetcode"));
+    expect(ttl).toBeGreaterThan(86_390_000);
+    expect(ttl).toBeLessThanOrEqual(86_400_000);
+    const snapshots = await prisma.platformSnapshot.findMany({
+      where: { collectionRunId: run.id },
+    });
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]).toMatchObject({
+      collectionMethod: "manual_entry",
+      trustWeight: 0,
+      rawPayload: {},
+      normalizedMetrics: { problemsSolved: 0 },
+    });
+    const score = await prisma.candidateScore.findFirstOrThrow({
+      where: { collectionRunId: run.id },
+    });
+    expect(score.evidenceSummary).toMatchObject({
+      provenance: {
+        coding: [
+          {
+            platform: "leetcode",
+            source: "self_reported",
+            snapshotId: snapshots[0].id,
+          },
+        ],
+      },
+      feedbackEvidence: {
+        components: expect.arrayContaining([
+          expect.objectContaining({ key: "codingProfile", status: "observed" }),
+        ]),
+      },
+    });
+    expect(score.componentBreakdown).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: "codingProfile",
+          rawScore: 0,
+          isAvailable: true,
+        }),
+      ]),
+    );
+  });
+
+  it("cancels a timed-out request while waiting for the shared Codeforces pace limit", async () => {
+    const runtime = await setup();
+    const prefix = runtime
+      .rateKey("codeforces")
+      .replace(/:rate:codeforces$/, "");
+    const transport = createCollectionTransport(
+      runtime.redis,
+      prefix,
+      async () => {},
+      new AbortController().signal,
+    );
+    const outbound = vi.fn<typeof fetch>(async () => new Response(null));
+    const request = transport.wrap("codeforces", outbound);
+    const url = "https://codeforces.com/api/user.info?handles=dev";
+    await request(url);
+    await expect(
+      request(url, { signal: AbortSignal.timeout(25) }),
+    ).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(outbound).toHaveBeenCalledTimes(1);
+  }, 1_000);
+
   it("blocks another candidate from requesting the same rate-limited upstream", async () => {
     const github = vi.fn<typeof fetch>(async () => githubRateLimit());
     const runtime = await setup({ github }, { attempts: 1 });
@@ -1047,12 +1202,41 @@ describe("Redis evidence cache", () => {
 
     privateRepo = true;
     const third = await evaluateRun(runtime, id);
+    expect(callsAt(github, /\/repos$/)).toBe(3);
     expect(
       await prisma.repositoryEvidence.count({
         where: { collectionRunId: third.id },
       }),
     ).toBe(0);
     expect(callsAt(github, /\/git\/trees\//)).toBe(2);
+  });
+
+  it("does not reuse a GitHub cache hit or repeat revalidation during an outage", async () => {
+    const github = githubProject({ commitAvailable: true });
+    const runtime = await setup({ github }, { attempts: 1 }, cacheTtls);
+    await runtime.start();
+    const id = await candidate({ platformAccounts: [githubAccount] });
+    await evaluateRun(runtime, id);
+    const previousCalls = github.mock.calls.length;
+    github.mockImplementation(async () => new Response(null, { status: 503 }));
+    const run = await evaluateRun(runtime, id);
+    expect(
+      github.mock.calls
+        .slice(previousCalls)
+        .map(([url]) => new URL(String(url)).pathname),
+    ).toEqual(["/users/dev/repos"]);
+    expect(
+      await prisma.platformSnapshot.count({
+        where: { collectionRunId: run.id },
+      }),
+    ).toBe(0);
+    expect((await status(run.id)).state.logs).toContainEqual(
+      expect.objectContaining({
+        step: "evidence_partial",
+        platform: "github",
+        message: "Evidence incomplete (http_error).",
+      }),
+    );
   });
 
   it("treats malformed entries and a copied foreign candidate value as misses", async () => {

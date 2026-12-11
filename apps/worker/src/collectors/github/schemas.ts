@@ -1,4 +1,8 @@
-import { HttpUrlSchema, IsoDateTimeSchema } from "@devrank/contracts";
+import {
+  HttpUrlSchema,
+  IsoDateTimeSchema,
+  PlatformFailureReasonSchema,
+} from "@devrank/contracts";
 import { z } from "zod";
 
 const count = z.number().int().nonnegative();
@@ -106,13 +110,7 @@ const issueSchema = z.object({
   stage: z.enum(["repositories", "languages", "commits"]),
   page: count.positive().optional(),
   repoFullName: z.string().optional(),
-  reason: z.enum([
-    "http_error",
-    "rate_limited",
-    "timeout",
-    "network_error",
-    "invalid_response",
-  ]),
+  reason: PlatformFailureReasonSchema,
   status: z.number().int().min(100).max(599),
   retryAt: IsoDateTimeSchema.optional(),
 });

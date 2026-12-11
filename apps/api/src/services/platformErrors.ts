@@ -4,6 +4,7 @@ import {
   type ApiErrorCode,
   type Platform,
   type PlatformErrorReason,
+  type PlatformFailure,
 } from "@devrank/contracts";
 
 const errorResponses = {
@@ -32,6 +33,7 @@ export class PlatformError extends Error {
   constructor(
     readonly reason: PlatformErrorReason,
     message: string,
+    readonly upstream?: PlatformFailure,
   ) {
     super(message);
     [this.status, this.code] = errorResponses[reason];

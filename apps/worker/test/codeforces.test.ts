@@ -52,6 +52,29 @@ function setup(fetchHttp: typeof fetch, timeoutMs?: number) {
 }
 
 describe("Codeforces collector", () => {
+  it("discards a malformed page before it can contribute solves", async () => {
+    const fetchHttp = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(ok([profile]))
+      .mockResolvedValueOnce(ok([]))
+      .mockResolvedValueOnce(ok([submission, submission]));
+    const { snapshot } = await setup(fetchHttp).collect(input);
+    expect(snapshot.normalizedMetrics).toMatchObject({
+      problemsSolved: null,
+      submissionCount: null,
+      contestsParticipated: 0,
+      issues: [
+        {
+          stage: "submissions",
+          reason: "invalid_response",
+          status: 200,
+          from: 1,
+        },
+      ],
+    });
+    expect(fetchHttp).toHaveBeenCalledTimes(3);
+  });
+
   it("normalizes official API evidence and counts distinct accepted problems", async () => {
     const fetchHttp = vi
       .fn<typeof fetch>()

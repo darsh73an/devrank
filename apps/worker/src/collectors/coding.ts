@@ -3,12 +3,15 @@ import {
   IdSchema,
   PlatformHandleSchema,
   PlatformSnapshotSchema,
+  type PlatformFailureReason,
 } from "@devrank/contracts";
 import { z } from "zod";
 import {
   readJson,
   requestTimeoutSchema,
-  retryAfterTime,
+  platformHttpFailure,
+  platformRetryAfter,
+  platformRetryDeadline,
   sleep,
   withRequestTimeout,
 } from "./http";
@@ -25,19 +28,12 @@ export type CodingCollectorOptions = {
   sleep?: (delayMs: number) => Promise<void>;
   timeoutMs?: number;
   createId?: () => string;
+  retries?: number;
 };
 
 export class CodingRequestError extends Error {
   constructor(
-    public readonly reason:
-      | "http_error"
-      | "rate_limited"
-      | "timeout"
-      | "network_error"
-      | "invalid_response"
-      | "not_found"
-      | "graphql_error"
-      | "access_unavailable",
+    public readonly reason: PlatformFailureReason,
     public readonly status?: number,
     public readonly retryAt?: Date,
   ) {
@@ -92,20 +88,23 @@ export function createCodingClient(
   policy: {
     intervalMs?: number;
     retries?: number;
-    classifyError?: (data: unknown) => "rate_limited" | "not_found" | undefined;
+    classifyError?: (
+      data: unknown,
+      status: number,
+    ) => "rate_limited" | "not_found" | undefined;
   } = {},
 ) {
   const now = options.now ?? (() => new Date());
   const wait = options.sleep ?? sleep;
   const timeoutMs = requestTimeoutSchema.parse(options.timeoutMs ?? 10_000);
   let lastStartedAt = -Infinity;
-  let rateLimit: CodingRequestError | undefined;
+  let cooldown: CodingRequestError | undefined;
   let pending = Promise.resolve();
 
   async function attempt(url: string, init?: RequestInit) {
     const currentTime = now().getTime();
-    if (rateLimit?.retryAt && rateLimit.retryAt.getTime() > currentTime)
-      throw rateLimit;
+    if (cooldown?.retryAt && cooldown.retryAt.getTime() > currentTime)
+      throw cooldown;
     const delay = lastStartedAt + (policy.intervalMs ?? 0) - currentTime;
     if (delay > 0) await wait(delay);
     lastStartedAt = now().getTime();
@@ -119,16 +118,18 @@ export function createCodingClient(
           signal,
         });
         const { headers, status } = response;
-        const retryAfter = retryAfterTime(headers, now().getTime());
+        const currentTime = now().getTime();
+        const retryAfter = platformRetryAfter(response, currentTime);
+        const reasonFromStatus = platformHttpFailure(status, retryAfter);
         const rateLimited = () => {
-          rateLimit = new CodingRequestError(
+          cooldown = new CodingRequestError(
             "rate_limited",
             status,
-            new Date(retryAfter || now().getTime() + 60_000),
+            new Date(platformRetryDeadline(currentTime, retryAfter)),
           );
-          return rateLimit;
+          return cooldown;
         };
-        if (status === 429 || (status === 403 && retryAfter)) {
+        if (reasonFromStatus === "rate_limited") {
           void response.body?.cancel().catch(() => {});
           throw rateLimited();
         }
@@ -151,13 +152,18 @@ export function createCodingClient(
         } else {
           void response.body?.cancel().catch(() => {});
         }
-        const reason = policy.classifyError?.(data);
+        const reason = policy.classifyError?.(data, status);
         if (reason === "rate_limited") throw rateLimited();
         if (reason === "not_found")
           throw new CodingRequestError(reason, status);
         if (!response.ok) {
-          if (retryAfter && status === 503) throw rateLimited();
-          throw new CodingRequestError("http_error", status);
+          const failure = new CodingRequestError(
+            reasonFromStatus,
+            status,
+            retryAfter ? new Date(retryAfter) : undefined,
+          );
+          if (retryAfter) cooldown = failure;
+          throw failure;
         }
         return { data, status };
       },
@@ -178,7 +184,12 @@ export function createCodingClient(
           failure.reason === "timeout" ||
           failure.reason === "network_error" ||
           (failure.reason === "http_error" && (failure.status ?? 0) >= 500);
-        if (!transient || retry >= (policy.retries ?? 0)) throw failure;
+        if (
+          failure.retryAt ||
+          !transient ||
+          retry >= (options.retries ?? policy.retries ?? 0)
+        )
+          throw failure;
         await wait(1_000 * 2 ** retry);
       }
     }
