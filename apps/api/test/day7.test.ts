@@ -312,6 +312,28 @@ describe("candidate profile", () => {
 });
 
 describe("admin recruiter invitations", () => {
+  it.each([null, "candidate", "recruiter"])(
+    "leaves a valid invitation uncreated for unauthorized caller %s",
+    async (caller) => {
+      const recipient = email(`forbidden-${caller ?? "anonymous"}`);
+      const attempt = request(app).post(invitationsPath);
+      if (caller) attempt.set("Authorization", bearer(caller));
+      const response = await attempt.send({
+        email: recipient,
+        companyName: "Example Co",
+        expiresInDays: 1,
+      });
+      expectError(
+        response,
+        caller ? 403 : 401,
+        caller ? "FORBIDDEN" : "UNAUTHORIZED",
+      );
+      expect(
+        await prisma.recruiterInvitation.count({ where: { email: recipient } }),
+      ).toBe(0);
+    },
+  );
+
   it("creates and audits invitations with a default or explicit expiration", async () => {
     const first = await createInvitation("first");
     const second = await createInvitation("second", 3);

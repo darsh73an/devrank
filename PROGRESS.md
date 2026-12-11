@@ -4,6 +4,14 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Admin recruiter invitations · December 11, 2026
+
+The admin workspace previously displayed an API-access notice. Sign in with an admin account, open **Workspace** (`/workspace`), and use **Invite a recruiter**. Enter the recruiter's verified sign-in email, company name and expiry in days (1–90, default 7). Select **Create invitation**, then **Copy token** to share it privately. The result shows the recipient and expiry, masks the token until revealed, and clears it from the form on dismissal.
+
+The form submits through the existing authenticated `POST /api/v1/admin/invitations` endpoint. The API continues to authorize the admin, generate the token, calculate expiry and write the invitation and audit entry in one transaction.
+
+Typecheck, lint, all 593 tests, the production build and `git diff --check` passed. Seven new cases cover form access, explicit creation, token handling and denied API submissions. Invitation tests used disposable services and synthetic accounts. The presentation account and live invitations were untouched.
+
 ## Responsive UI fixes · December 11, 2026
 
 Chromium reproduced split Grant and Revoke labels at 768px and 1440px. At 768px, some consent controls shrank to about 51px wide and grew from 32px to 50px tall. Four setup step labels wrapped at 320px. The configured Clerk forms also had 40px of inner padding on each side at that width, clipping the email placeholder and splitting the footer link.
