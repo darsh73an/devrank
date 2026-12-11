@@ -15,7 +15,9 @@ export default async function WorkspacePage() {
         tabIndex={-1}
         className="mx-auto max-w-2xl space-y-4 px-4 py-8"
       >
-        <h1 className="text-2xl">Workspace access</h1>
+        <header className="page-heading">
+          <h1>Workspace access</h1>
+        </header>
         <Alert variant="warning">
           {account.role === "admin"
             ? "This account has administrative access through the DevRank API."

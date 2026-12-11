@@ -56,7 +56,11 @@ export function ReportExport({
   }
 
   return (
-    <div role="group" aria-label="Report export" className="space-y-2">
+    <div
+      role="group"
+      aria-label="Report export"
+      className="space-y-2 rounded-lg border border-line bg-surface px-3 py-2"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" type="button" variant="secondary" onClick={download}>
           Download JSON
@@ -71,7 +75,7 @@ export function ReportExport({
       {manualCopy && (
         <textarea
           aria-label="Report JSON"
-          className="w-full rounded-md border border-control bg-transparent p-2 font-mono text-xs"
+          className="form-control font-mono text-xs"
           onFocus={(event) => event.currentTarget.select()}
           readOnly
           rows={6}

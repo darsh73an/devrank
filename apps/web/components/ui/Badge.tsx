@@ -11,11 +11,11 @@ interface BadgeProps {
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  default: "bg-surface-muted text-foreground",
-  success: "bg-positive-subtle text-positive",
-  warning: "bg-caution-subtle text-caution",
-  danger: "bg-negative-subtle text-negative",
-  info: "bg-informational-subtle text-informational",
+  default: "border-line bg-surface-muted text-foreground-muted",
+  success: "border-positive-line bg-positive-subtle text-positive",
+  warning: "border-caution-line bg-caution-subtle text-caution",
+  danger: "border-negative-line bg-negative-subtle text-negative",
+  info: "border-informational-line bg-informational-subtle text-informational",
 };
 
 export function Badge({
@@ -28,7 +28,7 @@ export function Badge({
     <span
       title={title}
       className={clsx(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+        "inline-flex max-w-full items-center rounded-md border px-1.5 py-0.5 text-xs font-medium",
         variantStyles[variant],
         className,
       )}

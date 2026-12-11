@@ -4,6 +4,41 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Premium UI/UX redesign · December 11, 2026
+
+The frontend now uses a shared indigo and slate visual system in light and dark modes. The public site explains the evidence-to-review workflow with product copy and role descriptions from the existing contracts. Signed-in views use a desktop sidebar and a responsive navigation row, with compact page headings, cards, filters, tables and controls.
+
+| Area | Changed files |
+| --- | --- |
+| Design system | `apps/web/app/globals.css`, `apps/web/app/layout.tsx`, `apps/web/components/ui/` and `apps/web/components/nav/` |
+| Public and authentication | `apps/web/app/page.tsx`, `apps/web/app/methodology/page.tsx`, `apps/web/app/scorecards/[token]/`, `apps/web/app/not-found.tsx` and `apps/web/components/AuthScreen.tsx` |
+| Candidate workspace | Candidate layout, profile, dashboard, score summary, history, report export, evidence drawer, sharing controls, onboarding wizard, platform forms and progress screens under `apps/web/app/(workspace)/candidate/` |
+| Recruiter workspace | Recruiter layout, workspace navigation, shared controls, job editor, discovery, dossier, comparison, pipeline, entry editor and calibration under `apps/web/app/(workspace)/recruiter/` |
+| Account setup and fallback states | Role form and page, workspace access, route loading views and `apps/web/app/error.tsx` |
+
+Developer Score and Data Trust use separate meter treatments. The report surfaces readiness, compatible history, component contributions, evidence provenance, and advisory recommendations. Candidate setup retains each saved step and consent control. Recruiter comparison and review use horizontally scrollable table regions on narrow screens. Calibration shows positive and negative correlations around zero using the returned cohort values.
+
+The redesign uses the existing Next.js, React, Tailwind, and Clerk stack and retains the existing scoring, API contracts, data models, authentication, consent, ownership verification, and recruiter permissions. Assessment and candidate values come from the application API. Fixture data was used exclusively in the local visual review harness.
+
+### Browser verification
+
+Chromium exercised 35 page or state views at 1440, 820, and 390 pixels in both themes. The matrix covered the landing page, methodology, both authentication fallback screens, account role selection, workspace access, candidate profile, assessment reports and history, all eight setup steps, recruiter jobs, discovery, dossier, pipeline and calibration, and valid, missing, and temporarily unavailable public scorecards. It also covered loading and error UI. Protected content used a separate loopback copy with fixture sessions and contract-shaped API responses.
+
+The production build also rendered the configured Clerk sign-in and sign-up forms, the landing page, the methodology page, and the three public scorecard states across the same viewport and theme matrix. Public scorecard responses came from the loopback fixture API. Live signed-in candidate and recruiter actions, external ownership checks, worker jobs, and OpenAI generation were outside the browser run. The existing integration tests exercised the underlying application workflows.
+
+Browser interactions covered theme persistence, keyboard skip navigation, the role invitation field, evidence drawer disclosure and Escape with focus restoration, the manual stats dialog, and candidate selection and comparison. A 320 px pass checked eight representative routes and keyboard scrolling in the discovery table. The review fixed a narrow header overflow and stopped table headers and badges from wrapping mid-word.
+
+### Automated verification
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` | Passed across all workspaces |
+| `npm run lint` | Passed |
+| `npm run format:check` | Passed |
+| `npm test` | 586 passed across 32 files using a disposable migrated PostgreSQL database and isolated Redis database |
+| `npm run build` | Passed across all workspaces. Next.js emitted its ESLint plugin configuration notice. |
+| `git diff --check` | Passed |
+
 ## A1 · Trust and Provenance Labels
 
 - The candidate dashboard, evidence drawer, recruiter discovery results, and candidate detail use the same **Verified**, **Fetched**, **Self-reported**, **Stale**, and **Unavailable** labels. Verified account ownership reflects the selected assessment. Deployment verification reflects reachability at the time of the check.

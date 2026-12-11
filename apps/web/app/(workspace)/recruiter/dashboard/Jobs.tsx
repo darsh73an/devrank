@@ -1,5 +1,7 @@
 "use client";
 
+import { EmptyState } from "../../../../components/ui";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -349,7 +351,7 @@ export function JobsView({
   job?: JobPosting;
 }) {
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg">Job listings</h2>
@@ -365,6 +367,7 @@ export function JobsView({
             <input
               className={input}
               name="search"
+              placeholder="Search by title"
               maxLength={120}
               defaultValue={String(query.search ?? "")}
             />
@@ -463,11 +466,14 @@ export function JobsView({
             </tbody>
           </Table>
         ) : (
-          <p className={`text-sm ${muted}`}>
-            {meta.total
-              ? "No listings on this page."
-              : "No listings match. Create a job or change the filters."}
-          </p>
+          <EmptyState
+            title="No job listings"
+            description={
+              meta.total
+                ? "No listings on this page."
+                : "Create a job or change the filters."
+            }
+          />
         )}
         <Pagination meta={meta} query={query} />
       </Panel>

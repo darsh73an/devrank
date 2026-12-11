@@ -19,9 +19,12 @@ export default async function OnboardingPage() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto max-w-md px-4 py-10 sm:px-6"
+        className="mx-auto max-w-2xl space-y-5 px-4 py-8 sm:px-6 sm:py-12"
       >
-        <h1 className="mb-4 text-2xl">Choose your role</h1>
+        <header className="page-heading">
+          <h1>Choose your role</h1>
+          <p>Select the workspace you want to set up.</p>
+        </header>
         <RoleForm />
       </main>
     </>

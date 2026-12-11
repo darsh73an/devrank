@@ -1,3 +1,4 @@
+import { EmptyState } from "../../../../components/ui";
 import Link from "next/link";
 import {
   PIPELINE_STAGE_METADATA,
@@ -45,7 +46,7 @@ export function PipelineView({
           <h2 className="break-words text-lg">Pipeline · {job.title}</h2>
           <Badge>{blind ? "Blind review" : "Named review"}</Badge>
         </div>
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-line bg-canvas px-3 py-2 text-sm">
           <Link
             prefetch={false}
             className={linkStyle}
@@ -133,11 +134,14 @@ export function PipelineView({
             </tbody>
           </Table>
         ) : (
-          <p className={`text-sm ${muted}`}>
-            {meta.total
-              ? "No entries on this page."
-              : "No visible pipeline entries. Shortlist candidates from job discovery."}
-          </p>
+          <EmptyState
+            title="No visible pipeline entries"
+            description={
+              meta.total
+                ? "No entries on this page."
+                : "Shortlist candidates from job discovery."
+            }
+          />
         )}
         <Pagination meta={meta} query={query} />
       </Panel>

@@ -1,5 +1,6 @@
 import React from "react";
 import { clsx } from "clsx";
+import { Icon } from "./Icon";
 
 interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -19,12 +20,12 @@ export function EmptyState({
   return (
     <div
       className={clsx(
-        "flex flex-col items-center justify-center py-16 px-4 text-center",
+        "flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-canvas px-4 py-7 text-center",
         className,
       )}
     >
-      {icon && <div className="text-foreground-subtle mb-4">{icon}</div>}
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      <span className="icon-tile mb-3">{icon ?? <Icon name="inbox" />}</span>
+      <p className="text-sm font-semibold text-foreground">{title}</p>
       {description && (
         <p className="mt-1 text-sm text-foreground-muted max-w-sm">
           {description}

@@ -18,9 +18,9 @@ import {
 import { type Query, workspaceUrl } from "./queries";
 
 export { linkStyle, muted, percent, reportDate, scoreText };
-export const input =
-  "min-w-0 w-full rounded-md border border-control bg-canvas px-2.5 py-1.5 text-sm";
-export const tableHeader = "px-3 py-2 text-left text-xs font-semibold";
+export const input = "form-control";
+export const tableHeader =
+  "px-3 py-2 text-left text-xs font-semibold text-foreground-muted";
 export const cell = "px-3 py-2.5 align-top text-sm";
 export const roleLabel = (role: DeveloperRole | null) =>
   role ? DEVELOPER_ROLE_METADATA[role].shortLabel : "—";
@@ -42,7 +42,7 @@ export const componentLabel = (key: string) =>
 export function Panel({ children }: { children: ReactNode }) {
   return (
     <Card as="section" className="min-w-0">
-      <CardContent className="space-y-3 px-4 py-3">{children}</CardContent>
+      <CardContent className="space-y-3 p-4 sm:p-5">{children}</CardContent>
     </Card>
   );
 }
@@ -69,7 +69,10 @@ export function ActionMessage({
   return message.error ? (
     <Alert variant="error">{message.text}</Alert>
   ) : (
-    <p role="status" className="text-sm text-positive">
+    <p
+      role="status"
+      className="rounded-lg border border-positive-line bg-positive-subtle px-3 py-2 text-sm text-positive"
+    >
       {message.text}
     </p>
   );
@@ -86,7 +89,7 @@ export function Table({
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="overflow-x-auto rounded-md border border-line"
+      className="workspace-table"
     >
       <table className="w-full border-collapse">{children}</table>
     </div>

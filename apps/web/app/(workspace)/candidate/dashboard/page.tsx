@@ -63,9 +63,9 @@ export default async function CandidateDashboard({
 
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="page-heading flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <h1 className="break-words text-2xl">
+          <h1 className="break-words">
             {account.name
               ? `${account.name}’s dashboard`
               : "Candidate dashboard"}
@@ -76,27 +76,27 @@ export default async function CandidateDashboard({
               : "Choose a target role to start an assessment."}
           </p>
         </div>
-        <nav
-          aria-label="Dashboard shortcuts"
-          className="flex flex-wrap gap-3 text-sm"
-        >
-          <a href="#evaluation-and-privacy" className={linkStyle}>
+        <nav aria-label="Dashboard shortcuts" className="flex flex-wrap gap-2">
+          <a href="#evaluation-and-privacy" className="action action-secondary">
             Evaluation and privacy
           </a>
-          <Link href="/candidate/onboarding" className={linkStyle}>
+          <Link href="/candidate/onboarding" className="action action-primary">
             Evaluation setup
           </Link>
         </nav>
       </header>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)]">
         <div className="min-w-0 space-y-4">
-          <nav aria-label="Assessment roles" className="flex flex-wrap gap-1.5">
+          <nav
+            aria-label="Assessment roles"
+            className="flex flex-wrap gap-1.5 border-b border-line pb-2"
+          >
             {DeveloperRoleSchema.options.map((value) => (
               <Link
                 key={value}
                 href={dashboardUrl(value)}
                 aria-current={actualRole === value ? "page" : undefined}
-                className="rounded-md border border-line px-2.5 py-1.5 text-sm font-medium text-foreground-muted hover:bg-surface-muted hover:text-foreground aria-[current=page]:border-accent aria-[current=page]:bg-accent-subtle aria-[current=page]:text-accent"
+                className="rail-link"
               >
                 {DEVELOPER_ROLE_METADATA[value].shortLabel}
               </Link>

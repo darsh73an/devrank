@@ -3,12 +3,14 @@ export default function ScorecardNotFound() {
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto max-w-xl space-y-2 px-4 py-8"
+      className="mx-auto min-h-[55vh] max-w-xl px-4 py-8 sm:px-6"
     >
-      <h1 className="text-2xl">Scorecard unavailable</h1>
-      <p className="text-sm text-foreground-muted">
-        This link may have expired or been revoked.
-      </p>
+      <div className="ui-card page-heading p-5">
+        <h1>Scorecard unavailable</h1>
+        <p className="text-sm text-foreground-muted">
+          This link may have expired or been revoked.
+        </p>
+      </div>
     </main>
   );
 }

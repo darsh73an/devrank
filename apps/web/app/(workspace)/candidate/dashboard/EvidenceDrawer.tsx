@@ -106,7 +106,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
       <dialog
         ref={dialog}
         aria-labelledby="evidence-title"
-        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-2xl overflow-y-auto border-l border-line bg-surface p-0 text-foreground backdrop:bg-scrim/50"
+        className="evidence-drawer fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-2xl overflow-y-auto overscroll-contain border-l border-line bg-canvas p-0 text-foreground backdrop:bg-scrim/50"
       >
         <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
           <h2 id="evidence-title" className="text-lg font-semibold">

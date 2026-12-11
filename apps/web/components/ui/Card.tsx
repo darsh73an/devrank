@@ -18,23 +18,17 @@ interface CardContentProps {
 }
 
 export function Card({ className, children, as: Tag = "div" }: CardProps) {
-  return (
-    <Tag
-      className={clsx("rounded-lg border bg-surface border-line", className)}
-    >
-      {children}
-    </Tag>
-  );
+  return <Tag className={clsx("ui-card", className)}>{children}</Tag>;
 }
 
 export function CardHeader({ className, children }: CardHeaderProps) {
   return (
-    <div className={clsx("px-6 py-4 border-b border-line", className)}>
+    <div className={clsx("border-b border-line px-4 py-3 sm:px-5", className)}>
       {children}
     </div>
   );
 }
 
 export function CardContent({ className, children }: CardContentProps) {
-  return <div className={clsx("px-6 py-5", className)}>{children}</div>;
+  return <div className={clsx("p-4", className)}>{children}</div>;
 }

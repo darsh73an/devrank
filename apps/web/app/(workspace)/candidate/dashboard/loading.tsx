@@ -3,7 +3,9 @@ import { Card, CardContent, Skeleton } from "../../../../components/ui";
 export default function Loading() {
   return (
     <section className="space-y-4" aria-busy="true">
-      <h1 className="text-2xl">Candidate dashboard</h1>
+      <header className="page-heading">
+        <h1>Candidate dashboard</h1>
+      </header>
       <Card>
         <CardContent className="space-y-3">
           <p role="status" className="text-sm">

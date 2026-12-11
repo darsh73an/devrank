@@ -1,5 +1,7 @@
 "use client";
 
+import { EmptyState } from "../../../../components/ui";
+
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -216,7 +218,7 @@ function DiscoveryFilters({
         </Field>
       </div>
       <details
-        className="rounded-md border border-line px-3 py-2"
+        className="rounded-lg border border-line bg-canvas px-3 py-2"
         open={
           [
             "targetRole",
@@ -388,7 +390,7 @@ export function Dossier({
             </a>
           </p>
         )}
-      <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+      <div className="dossier-metrics grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         <div>
           <p className={muted}>Developer Score</p>
           <strong>{scoreLabel(candidate.overallScore)}</strong>
@@ -732,7 +734,9 @@ export function DiscoveryView({
                 : "Candidates who granted recruiter discovery"}
             </p>
           </div>
-          <Badge>{blind ? "Blind review" : "Named review"}</Badge>
+          <Badge variant={blind ? "info" : "default"}>
+            {blind ? "Blind review" : "Named review"}
+          </Badge>
         </div>
         {job?.blindReview && (
           <p className={`text-xs ${muted}`}>This job requires blind review.</p>
@@ -789,7 +793,7 @@ export function DiscoveryView({
               )}
             </div>
             {!!job && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2">
                 <Button
                   size="sm"
                   type="button"
@@ -923,11 +927,14 @@ export function DiscoveryView({
                 </tbody>
               </Table>
             ) : (
-              <p className={`text-sm ${muted}`}>
-                {meta.total
-                  ? "No candidates on this page."
-                  : "No candidates match this view."}
-              </p>
+              <EmptyState
+                title="No matching candidates"
+                description={
+                  meta.total
+                    ? "No candidates on this page."
+                    : "Change the filters to broaden this view."
+                }
+              />
             )}
             <Pagination meta={meta} query={query} />
           </Panel>

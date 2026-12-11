@@ -145,7 +145,7 @@ export function EntryEditor({
           </a>
         </p>
       )}
-      <section className="space-y-2">
+      <section className="space-y-2 border-t border-line pt-3">
         <h3 className="text-sm font-semibold">Stage and decisions</h3>
         {entry.availableStages.length ? (
           <div className="flex flex-wrap gap-2">
@@ -184,7 +184,7 @@ export function EntryEditor({
             </p>
           )}
       </section>
-      <section className="space-y-2">
+      <section className="space-y-2 border-t border-line pt-3">
         <h3 className="text-sm font-semibold">Private review</h3>
         {!named && (
           <p className={`text-sm ${muted}`}>
@@ -285,7 +285,7 @@ export function EntryEditor({
           </dl>
         )}
       </section>
-      <section className="space-y-2">
+      <section className="space-y-2 border-t border-line pt-3">
         <h3 className="text-sm font-semibold">Stage audit history</h3>
         {entry.history.length ? (
           <ol className="divide-y divide-line">

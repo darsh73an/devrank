@@ -12,7 +12,7 @@ export function Skeleton({ className, "aria-label": label }: SkeletonProps) {
       role="status"
       aria-label={label ?? "Loading…"}
       className={clsx(
-        "motion-safe:animate-pulse rounded bg-surface-muted",
+        "motion-safe:animate-pulse rounded-md bg-surface-muted",
         className,
       )}
     />

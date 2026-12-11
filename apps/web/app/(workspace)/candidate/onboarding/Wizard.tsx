@@ -154,7 +154,7 @@ export function Wizard({
               return (
                 <label
                   key={role}
-                  className="flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 has-checked:border-accent has-checked:bg-accent-subtle"
+                  className="flex cursor-pointer items-start gap-3 rounded-lg border border-control p-3 transition-colors hover:bg-surface-muted has-checked:border-accent has-checked:bg-accent-subtle"
                 >
                   <input
                     className="mt-1 accent-accent"
@@ -488,23 +488,24 @@ export function Wizard({
 
   return (
     <section className="mx-auto max-w-5xl space-y-5">
-      <header>
-        <h1 className="text-2xl">Evaluation setup</h1>
+      <header className="page-heading">
+        <h1>Evaluation setup</h1>
         <p className="mt-1 text-sm text-foreground-muted">
           Set up a developer assessment. Your saved changes are available when
           you return.
         </p>
       </header>
-      <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 xl:grid-cols-[12.5rem_minmax(0,1fr)]">
         <Card as="nav" className="p-2">
           <ol
             aria-label="Evaluation setup steps"
-            className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1"
+            className="grid grid-cols-2 gap-1 sm:grid-cols-4 xl:grid-cols-1"
           >
             {steps.map((item, position) => (
               <li key={item}>
                 <button
                   type="button"
+                  aria-label={stepLabels[item]}
                   aria-current={item === section ? "step" : undefined}
                   disabled={
                     operation.busy ||
@@ -512,8 +513,14 @@ export function Wizard({
                     (!profile.targetRole && position > 0)
                   }
                   onClick={() => navigate(item)}
-                  className="w-full rounded-md px-2 py-2 text-left text-sm font-medium hover:bg-surface-muted aria-[current=step]:bg-accent-subtle aria-[current=step]:text-accent disabled:opacity-50"
+                  className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-medium transition-colors enabled:hover:bg-surface-muted aria-[current=step]:bg-accent-subtle aria-[current=step]:text-accent disabled:opacity-50"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="grid size-5 shrink-0 place-items-center rounded-full border border-line bg-surface text-[0.65rem] tabular-nums"
+                  >
+                    {position + 1}
+                  </span>
                   {stepLabels[item]}
                 </button>
               </li>
@@ -531,7 +538,10 @@ export function Wizard({
               (operation.message.error ? (
                 <Alert variant="error">{operation.message.text}</Alert>
               ) : (
-                <p role="status" className="text-sm text-positive">
+                <p
+                  role="status"
+                  className="rounded-lg border border-positive-line bg-positive-subtle px-3 py-2 text-sm text-positive"
+                >
                   {operation.message.text}
                 </p>
               ))}

@@ -31,7 +31,7 @@ function ScoreTrend({
   if (points.length < 2) return null;
 
   return (
-    <figure className="space-y-2 rounded-md border border-line bg-surface px-3 py-2">
+    <figure className="space-y-2 rounded-lg border border-line bg-canvas px-3 py-3">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
         <span className="font-semibold">Compatible score trend</span>
         <span className={muted}>Oldest to newest</span>
@@ -46,7 +46,7 @@ function ScoreTrend({
         </div>
         <ol
           aria-label="Developer Scores from oldest to newest"
-          className="flex h-16 flex-1 items-end gap-1 border-y border-line"
+          className="score-chart flex h-24 flex-1 items-end gap-1 border-y border-line"
         >
           {points.map(({ id, overallScore, scoredAt }) => (
             <li
@@ -59,7 +59,7 @@ function ScoreTrend({
               </span>
               <span
                 aria-hidden="true"
-                className={`block min-h-px w-full max-w-12 rounded-t-sm bg-accent ${id === selectedId ? "" : "opacity-60"}`}
+                className={`block min-h-px w-full max-w-12 rounded-t-md bg-accent ${id === selectedId ? "" : "opacity-60"}`}
                 style={{ height: `${overallScore}%` }}
               />
             </li>

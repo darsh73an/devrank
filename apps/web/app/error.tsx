@@ -8,18 +8,20 @@ export default function ErrorPage() {
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto max-w-xl space-y-4 px-4 py-8"
+      className="mx-auto max-w-xl px-4 py-8"
     >
-      <h1 className="text-2xl">Page unavailable</h1>
-      <Alert variant="error">
-        DevRank could not load this page. Try again in a moment.
-      </Alert>
-      <div className="flex items-center gap-4">
-        <Button onClick={() => window.location.reload()}>Try again</Button>
-        <Link href="/" className="text-sm font-medium text-accent">
-          Back to home
-        </Link>
-      </div>
+      <section className="ui-card page-heading space-y-4 p-5">
+        <h1>Page unavailable</h1>
+        <Alert variant="error">
+          DevRank could not load this page. Try again in a moment.
+        </Alert>
+        <div className="flex items-center gap-4">
+          <Button onClick={() => window.location.reload()}>Try again</Button>
+          <Link href="/" className="text-sm font-medium text-accent">
+            Back to home
+          </Link>
+        </div>
+      </section>
     </main>
   );
 }

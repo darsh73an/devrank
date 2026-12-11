@@ -10,7 +10,7 @@ import {
   type Platform,
   type PlatformAccount,
 } from "@devrank/contracts";
-import { Alert, Badge, Button } from "../../../../components/ui";
+import { Alert, Badge, Button, EmptyState } from "../../../../components/ui";
 import {
   issueChallenge,
   linkAccount,
@@ -19,11 +19,11 @@ import {
   verifyAccount,
   verifyCrossLinks,
 } from "./actions";
+import { Icon } from "../../../../components/ui/Icon";
 import { manualFields, manualInput } from "./forms";
 import { type Operation, useOperation } from "../../../../lib/use-operation";
 
-export const inputClass =
-  "w-full rounded-md border border-control bg-canvas px-3 py-2 text-sm text-foreground";
+export const inputClass = "form-control";
 const platformLabel = (platform: Platform) =>
   PLATFORM_METADATA[platform].displayName;
 
@@ -47,7 +47,7 @@ export function ManualStatsDialog({
       ref={dialog}
       onClose={onClose}
       aria-labelledby="manual-stats-title"
-      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg border border-line bg-surface p-5 text-foreground shadow-lg backdrop:bg-scrim/60"
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-line bg-surface p-5 text-foreground shadow-lg backdrop:bg-scrim/60"
     >
       <form
         className="space-y-4"
@@ -229,9 +229,10 @@ export function PlatformSteps({
         </form>
       )}
       {!accounts.length && (
-        <p className="rounded-md border border-dashed border-line p-4 text-sm text-foreground-muted">
-          No accounts linked. You can add them now or continue and return later.
-        </p>
+        <EmptyState
+          title="No accounts linked"
+          description="You can add them now or continue and return later."
+        />
       )}
       {accounts.some(({ platform }) => platform !== "github") && (
         <p className="text-sm text-foreground-muted">
@@ -263,10 +264,14 @@ export function PlatformSteps({
                 platform as keyof typeof PLATFORM_VERIFICATION_INSTRUCTIONS
               ];
             return (
-              <li key={account.id} className="space-y-3 p-3">
+              <li key={account.id} className="space-y-3 bg-surface px-3 py-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold">
+                    <p className="flex items-center gap-2 text-sm font-semibold">
+                      <Icon
+                        name={account.platform === "github" ? "git" : "code"}
+                        className="text-accent"
+                      />
                       {platformLabel(platform)}
                     </p>
                     <a

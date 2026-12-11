@@ -1,4 +1,4 @@
-import { RecruiterNav } from "../../../components/nav/RecruiterNav";
+import { WorkspaceHeader } from "../../../components/nav/WorkspaceHeader";
 import { requireRole } from "../../../lib/session";
 
 export default async function RoleLayout({
@@ -9,12 +9,8 @@ export default async function RoleLayout({
   await requireRole("recruiter");
   return (
     <>
-      <RecruiterNav />
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
-      >
+      <WorkspaceHeader role="Recruiter" />
+      <main id="main-content" tabIndex={-1} className="workspace-container">
         {children}
       </main>
     </>

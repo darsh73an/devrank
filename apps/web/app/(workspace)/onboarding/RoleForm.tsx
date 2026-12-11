@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Alert, Button } from "../../../components/ui";
+import { Icon } from "../../../components/ui/Icon";
 import { chooseRole } from "./actions";
 
 const roles = [
@@ -26,12 +27,12 @@ export function RoleForm() {
   return (
     <form action={action} className="space-y-4" aria-busy={pending}>
       {error && <Alert variant="error">{error}</Alert>}
-      <fieldset disabled={pending} className="space-y-2">
+      <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
         <legend className="sr-only">Account role</legend>
         {roles.map(({ value, label, description }) => (
           <label
             key={value}
-            className="flex cursor-pointer items-start gap-3 rounded-md border border-control p-3 has-checked:border-accent has-checked:bg-accent-subtle"
+            className="ui-card flex cursor-pointer items-start gap-3 p-4 transition-colors hover:bg-surface-muted has-checked:border-accent has-checked:bg-accent-subtle"
           >
             <input
               type="radio"
@@ -42,7 +43,10 @@ export function RoleForm() {
               required
               className="mt-1 accent-accent"
             />
-            <span>
+            <span className="min-w-0">
+              <span className="icon-tile mb-2">
+                <Icon name={value === "candidate" ? "user" : "briefcase"} />
+              </span>
               <span className="block text-sm font-semibold">{label}</span>
               <span className="block text-sm text-foreground-muted">
                 {description}
@@ -51,7 +55,7 @@ export function RoleForm() {
           </label>
         ))}
         {role === "recruiter" && (
-          <div className="pt-2">
+          <div className="pt-2 sm:col-span-2">
             <label
               htmlFor="invitationToken"
               className="block text-sm font-medium mb-1"
@@ -67,7 +71,7 @@ export function RoleForm() {
               onChange={(event) => setInvitation(event.target.value)}
               required
               maxLength={256}
-              className="w-full rounded-md border border-control px-3 py-2 text-sm"
+              className="form-control"
             />
           </div>
         )}

@@ -34,8 +34,14 @@ export default async function PublicScorecardPage({
     if (error instanceof ApiClientError && error.status === 404) notFound();
     if (!(error instanceof ApiClientError)) throw error;
     return (
-      <main id="main-content" className="mx-auto max-w-3xl space-y-4 px-4 py-8">
-        <h1 className="text-xl">Shared developer scorecard</h1>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto min-h-[55vh] max-w-3xl space-y-5 px-4 py-8 sm:px-6"
+      >
+        <header className="page-heading">
+          <h1>Shared developer scorecard</h1>
+        </header>
         <Alert variant="error">
           The scorecard is temporarily unavailable. Reload this page to try
           again.
@@ -46,10 +52,12 @@ export default async function PublicScorecardPage({
   return (
     <main
       id="main-content"
-      className="mx-auto max-w-3xl space-y-4 px-4 py-8"
+      className="mx-auto min-h-[55vh] max-w-3xl space-y-5 px-4 py-8 sm:px-6"
       tabIndex={-1}
     >
-      <h1 className="text-2xl">Shared developer scorecard</h1>
+      <header className="page-heading">
+        <h1>Shared developer scorecard</h1>
+      </header>
       <ScoreSummary score={score} />
       <p className={`text-sm ${muted}`}>
         Link expires{" "}

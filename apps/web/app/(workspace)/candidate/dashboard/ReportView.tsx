@@ -1,3 +1,4 @@
+import { Icon } from "../../../../components/ui/Icon";
 import Link from "next/link";
 import {
   CandidateReportExportDataSchema,
@@ -8,7 +9,12 @@ import {
   EvidenceTrustBadges,
   VerifiedOwnership,
 } from "../../../../components/EvidenceTrust";
-import { Badge, Card, CardContent } from "../../../../components/ui";
+import {
+  Badge,
+  Card,
+  CardContent,
+  EmptyState,
+} from "../../../../components/ui";
 import type { Report } from "./data";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { EvaluationHistory } from "./EvaluationHistory";
@@ -54,9 +60,10 @@ function EvidenceOverview({ report }: { report: Report }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="evidence-coverage"
-            className="scroll-mt-20 text-sm font-semibold"
+            className="flex scroll-mt-20 items-center gap-2 text-sm"
           >
-            Skill and evidence coverage
+            <Icon name="shield" className="text-accent" /> Skill and evidence
+            coverage
           </h2>
           <EvidenceDrawer evidence={evidence} />
         </div>
@@ -146,7 +153,10 @@ function Feedback({ report }: { report: Report }) {
     <Card as="section">
       <CardContent className="space-y-3 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Advisory feedback</h2>
+          <h2 className="flex items-center gap-2 text-sm">
+            <Icon name="spark" className="text-accent" />
+            Advisory feedback
+          </h2>
           {feedback && (
             <Badge variant="info">
               {feedback.source === "openai"
@@ -167,7 +177,10 @@ function Feedback({ report }: { report: Report }) {
                   ["Skill gaps", feedback.gaps],
                 ] as const
               ).map(([title, items]) => (
-                <div key={title} className="space-y-1">
+                <div
+                  key={title}
+                  className="space-y-1 rounded-lg border border-line bg-canvas p-3"
+                >
                   <h3 className="text-sm font-semibold">{title}</h3>
                   {items.length ? (
                     <ul className="list-disc space-y-1 pl-4 text-sm">
@@ -275,7 +288,10 @@ function CodeAnalysis({ report }: { report: Report }) {
   return (
     <Card as="section">
       <CardContent className="space-y-2 px-4 py-3">
-        <h2 className="text-sm font-semibold">Repository code analysis</h2>
+        <h2 className="flex items-center gap-2 text-sm">
+          <Icon name="code" className="text-accent" />
+          Repository code analysis
+        </h2>
         {report.codeAnalysisReports.length === 0 && (
           <p className={`text-sm ${muted}`}>
             No advisory code analysis recorded for this snapshot.
@@ -373,16 +389,19 @@ export function ReportView({
   if (!score)
     return (
       <Card>
-        <CardContent className="space-y-2 px-4 py-3">
-          <h2 className="text-sm font-semibold">
-            No assessment available for this role
-          </h2>
-          <p className={`text-sm ${muted}`}>
-            Assessments appear here after evidence is collected and scored.
-          </p>
-          <Link className={`text-sm ${linkStyle}`} href="/candidate/onboarding">
-            Review evaluation setup
-          </Link>
+        <CardContent>
+          <EmptyState
+            title="No assessment available for this role"
+            description="Assessments appear here after evidence is collected and scored."
+            action={
+              <Link
+                className="action action-secondary"
+                href="/candidate/onboarding"
+              >
+                Review evaluation setup
+              </Link>
+            }
+          />
         </CardContent>
       </Card>
     );
@@ -423,7 +442,10 @@ export function ReportView({
       <ReportExport key={score.id} report={exportReport} />
       <Card as="section">
         <CardContent className="space-y-2 px-4 py-3">
-          <h2 className="text-sm font-semibold">Role component breakdown</h2>
+          <h2 className="flex items-center gap-2 text-sm">
+            <Icon name="chart" className="text-accent" />
+            Role component breakdown
+          </h2>
           {score.componentBreakdown.length === 0 ? (
             <p className={`text-sm ${muted}`}>
               No component breakdown recorded.
@@ -469,7 +491,7 @@ export function ReportView({
                 <li
                   key={component.key}
                   id={componentAnchor(component.key)}
-                  className="scroll-mt-20 space-y-1.5 py-2.5"
+                  className="scroll-mt-20 space-y-1.5 py-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
                     <div className="flex flex-wrap items-center gap-2">

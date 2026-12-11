@@ -1,7 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { tabs, tabTitles, type Tab, workspaceUrl } from "./queries";
-import { muted } from "./ui";
+import { Icon, type IconName } from "../../../../components/ui/Icon";
+
+const icons: Record<Tab, IconName> = {
+  jobs: "briefcase",
+  discovery: "search",
+  pipeline: "pipeline",
+  calibration: "chart",
+};
 
 export function WorkspaceFrame({
   company,
@@ -19,19 +26,8 @@ export function WorkspaceFrame({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-2xl">Recruiter dashboard</h1>
-        {(company || title) && (
-          <p className={`break-words text-sm ${muted}`}>
-            {[company, title].filter(Boolean).join(" · ")}
-          </p>
-        )}
-      </header>
-      <nav
-        aria-label="Recruiter dashboard views"
-        className="flex flex-wrap gap-1.5 border-b border-line pb-2"
-      >
+    <div className="workspace-grid">
+      <nav aria-label="Recruiter dashboard views" className="workspace-rail">
         {tabs.map((tab) => (
           <Link
             prefetch={false}
@@ -45,13 +41,22 @@ export function WorkspaceFrame({
                   ? blindReview
                   : undefined,
             })}
-            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-foreground-muted hover:bg-surface-muted hover:text-foreground aria-[current=page]:bg-accent-subtle aria-[current=page]:text-accent"
+            className="rail-link"
           >
+            <Icon name={icons[tab]} />
             {tabTitles[tab]}
           </Link>
         ))}
       </nav>
-      {children}
-    </section>
+      <section className="workspace-content space-y-5">
+        <header className="page-heading">
+          <h1>Recruiter dashboard</h1>
+          {(company || title) && (
+            <p>{[company, title].filter(Boolean).join(" · ")}</p>
+          )}
+        </header>
+        {children}
+      </section>
+    </div>
   );
 }

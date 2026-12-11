@@ -1,4 +1,4 @@
-import { Badge } from "../../../../components/ui";
+import { Badge, EmptyState } from "../../../../components/ui";
 import type { Calibration } from "./data";
 import {
   cell,
@@ -36,7 +36,7 @@ export function CalibrationView({ data }: { data: Calibration }) {
           {data.cohorts.map((cohort) => (
             <section
               key={`${cohort.role}-${cohort.scoringVersion}-${cohort.scoringRuleVersion}-${cohort.scoringRuleHash}`}
-              className="space-y-1"
+              className="space-y-2 rounded-lg border border-line bg-canvas p-3"
             >
               <h3 className="text-sm font-semibold">
                 {roleLabel(cohort.role)} · Formula {cohort.scoringVersion} ·
@@ -67,7 +67,26 @@ export function CalibrationView({ data }: { data: Calibration }) {
                         {metric.sampleSize}
                       </td>
                       <td className={`${cell} tabular-nums`}>
-                        {metric.correlation.toFixed(3)}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="min-w-[3.5rem]">
+                            {metric.correlation.toFixed(3)}
+                          </span>
+                          <span
+                            className="correlation-track"
+                            aria-hidden="true"
+                          >
+                            <span
+                              className={
+                                metric.correlation < 0
+                                  ? "correlation-negative"
+                                  : "correlation-positive"
+                              }
+                              style={{
+                                width: `${Math.abs(metric.correlation) * 50}%`,
+                              }}
+                            />
+                          </span>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -77,9 +96,7 @@ export function CalibrationView({ data }: { data: Calibration }) {
           ))}
         </>
       ) : (
-        <p className={`text-sm ${muted}`}>
-          No cohorts meet the reporting threshold yet.
-        </p>
+        <EmptyState title="No cohorts meet the reporting threshold yet." />
       )}
     </Panel>
   );

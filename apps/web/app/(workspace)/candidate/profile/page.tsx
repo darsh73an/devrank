@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "../../../../components/ui/Icon";
 import { requireRole } from "../../../../lib/session";
 
 export const metadata = { title: "Candidate profile" };
@@ -13,14 +14,16 @@ export default async function CandidateProfile() {
   ];
   return (
     <section className="max-w-2xl space-y-4">
-      <h1 className="text-2xl">Candidate profile</h1>
-      <Link
-        href="/candidate/onboarding?step=profile"
-        className="inline-block text-sm font-medium text-accent"
-      >
-        Edit candidate profile
-      </Link>
-      <dl className="divide-y divide-line rounded-md border border-line">
+      <header className="page-heading flex flex-wrap items-center justify-between gap-3">
+        <h1>Candidate profile</h1>
+        <Link
+          href="/candidate/onboarding?step=profile"
+          className="action action-secondary"
+        >
+          <Icon name="sliders" /> Edit candidate profile
+        </Link>
+      </header>
+      <dl className="ui-card divide-y divide-line">
         {fields.map(([label, value]) => (
           <div
             key={label}

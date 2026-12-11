@@ -1,3 +1,4 @@
+import { WorkspaceHeader } from "../../../components/nav/WorkspaceHeader";
 import { CandidateNav } from "../../../components/nav/CandidateNav";
 import { requireRole } from "../../../lib/session";
 
@@ -9,14 +10,13 @@ export default async function RoleLayout({
   await requireRole("candidate");
   return (
     <>
-      <CandidateNav />
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
-      >
-        {children}
-      </main>
+      <WorkspaceHeader role="Candidate" />
+      <div className="workspace-container workspace-grid">
+        <CandidateNav />
+        <main id="main-content" tabIndex={-1} className="workspace-content">
+          {children}
+        </main>
+      </div>
     </>
   );
 }

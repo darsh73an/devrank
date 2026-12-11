@@ -13,9 +13,9 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<Variant, string> = {
   primary:
-    "bg-accent text-accent-foreground hover:bg-accent-hover border border-transparent",
+    "bg-accent text-accent-foreground hover:bg-accent-hover border border-transparent shadow-[var(--shadow-card)]",
   secondary:
-    "bg-transparent text-accent hover:bg-accent-subtle border border-accent",
+    "bg-surface text-foreground hover:bg-surface-muted border border-control",
   ghost:
     "bg-transparent text-foreground hover:bg-surface-muted border border-transparent",
   danger:
@@ -23,9 +23,9 @@ const variantStyles: Record<Variant, string> = {
 };
 
 const sizeStyles: Record<Size, string> = {
-  sm: "px-3 py-1.5 text-sm rounded",
-  md: "px-4 py-2 text-sm rounded-md",
-  lg: "px-6 py-3 text-base rounded-md",
+  sm: "min-h-8 rounded-md px-2.5 py-1 text-sm",
+  md: "min-h-9 rounded-lg px-3 py-1.5 text-sm",
+  lg: "min-h-11 rounded-lg px-5 py-2 text-base",
 };
 
 export function Button({
@@ -42,8 +42,9 @@ export function Button({
       {...props}
       disabled={disabled || loading}
       aria-disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={clsx(
-        "inline-flex items-center justify-center gap-2 font-medium transition-colors",
+        "inline-flex items-center justify-center gap-2 font-semibold transition-colors",
         "disabled:opacity-50 disabled:cursor-not-allowed",
         variantStyles[variant],
         sizeStyles[size],
