@@ -544,9 +544,9 @@ describe("candidate platform API", () => {
     expect(
       (
         await request(app)
-          .post("/api/v1/auth/role")
+          .post("/api/v1/auth/developer")
           .set("Authorization", "Bearer deactivate")
-          .send({ role: "candidate" })
+          .send({})
       ).status,
     ).toBe(200);
     expect(

@@ -25,7 +25,7 @@ export function AuthScreen({ mode }: { mode: "sign-in" | "sign-up" }) {
             <p className="max-w-sm">
               {signingIn
                 ? "Continue to your developer assessment or recruiting workspace."
-                : "Build a verified developer profile, or join a recruiting workspace with an invitation."}
+                : "Build your developer profile and start your assessment."}
             </p>
           </header>
           <div className="auth-widget">

@@ -4,6 +4,24 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Recruiter application page recovery · December 12, 2026
+
+The authenticated `GET /api/v1/recruiter-applications/me` lookup returned HTTP 500 with `INTERNAL_ERROR` (“An unexpected error occurred”). The API was ready at the configured `http://localhost:4000`. Its terminal had no retained per-request access log. PostgreSQL logged the missing `public.RecruiterApplication` relation, and Prisma listed the recruiter migration as pending. A read-only probe using the real route, a synthetic authenticated subject and the configured local database reproduced the failure. Applying the existing `20261212000000_recruiter_applications` migration locally restored HTTP 200 with a null application for that subject. Other deployments need the same migration before serving this feature.
+
+A fresh Chromium context followed the Clerk handshake to sign-in with the application return URL. The page also preserves this destination if either API lookup returns 401. Other API failures show a sanitized alert and withhold the forms until application status can be loaded. Page tests covered bearer forwarding, candidates, pending applicants, admins, approved recruiters, expired sessions, denied access, backend errors and an unavailable API. Signed-in page tests used synthetic sessions. The recruiter workflow, authentication and invitation API tests ran against a disposable PostgreSQL database.
+
+Typecheck, lint, all 70 web tests, 45 relevant API tests, the production build and `git diff --check` passed.
+
+## Developer onboarding and recruiter applications · December 12, 2026
+
+Sign-in routes new developers into evaluation setup. The public **Become a Recruiter** page handles applications, status and invitation acceptance. Admins use **Workspace → Recruiter Applications** to filter submissions, inspect the applicant’s declarations, record a decision and copy a private invitation. This supersedes the direct invitation form described in the December 11 entry.
+
+Migration `20261212000000_recruiter_applications` adds application records, an optional invitation link and database uniqueness constraints. Previously issued invitations retain their verified-email redemption path. Approval alone leaves the applicant’s role intact. Token acceptance changes the single role inside a transaction and preserves candidate profile, score, snapshot and pipeline references. The scoring engine and rule seeds were outside this change.
+
+Typecheck, lint, format check, the production build and `git diff --check` passed. All 598 automated tests passed on the final run using disposable PostgreSQL and Redis services. An earlier run encountered a timing-sensitive worker stalled-job assertion. The complete rerun passed without worker changes. A populated migration rehearsal compared the before-and-after account, profile, job, pipeline and legacy invitation records.
+
+Chromium verified public navigation at 320, 375, 768 and 1440 pixels and the production sign-in redirect with the application return URL. A separate local browser fixture exercised developer onboarding, draft restoration, mobile submission, desktop admin approval, token acceptance and recruiter workspace access. Authenticated browser checks used synthetic identities and the real workflow API. Live Clerk credential entry, email delivery and production migration were outside verification. All test writes used disposable data.
+
 ## Admin recruiter invitations · December 11, 2026
 
 The admin workspace previously displayed an API-access notice. Sign in with an admin account, open **Workspace** (`/workspace`), and use **Invite a recruiter**. Enter the recruiter's verified sign-in email, company name and expiry in days (1–90, default 7). Select **Create invitation**, then **Copy token** to share it privately. The result shows the recipient and expiry, masks the token until revealed, and clears it from the form on dismissal.

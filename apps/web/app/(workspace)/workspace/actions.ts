@@ -16,7 +16,7 @@ export async function createInvitation(input: unknown) {
     if (!fields.success) {
       throw new ApiClientError(
         400,
-        "Enter a valid email, company name and expiry of 1–90 days.",
+        "Choose an approved application and a valid expiry.",
       );
     }
     const { email, token, expiresAt } = await requestApi(

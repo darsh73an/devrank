@@ -13,17 +13,25 @@ export function PublicNav({
   return (
     <header className="site-header">
       <nav
-        className="site-container flex h-15 items-center justify-between gap-2"
+        className="site-container flex min-h-15 flex-wrap py-2 items-center justify-between gap-2"
         aria-label="Main navigation"
       >
         <Brand />
         {!minimal && (
-          <Link
-            href="/methodology"
-            className="nav-link mr-auto ml-3 hidden sm:inline-flex"
-          >
-            Methodology
-          </Link>
+          <div className="order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 sm:order-none sm:w-auto sm:mr-auto">
+            <Link href="/" className="nav-link">
+              Home
+            </Link>
+            <Link href="/methodology" className="nav-link">
+              Methodology
+            </Link>
+            <Link href="/contact" className="nav-link">
+              Contact Us
+            </Link>
+            <a href="/become-a-recruiter" className="action action-primary">
+              Become a Recruiter
+            </a>
+          </div>
         )}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <ThemeToggle />
@@ -36,14 +44,9 @@ export function PublicNav({
                 <UserButton />
               </>
             ) : (
-              <>
-                <Link href="/sign-in" className="nav-link">
-                  Sign in
-                </Link>
-                <Link href="/sign-up" className="action action-primary">
-                  Get started
-                </Link>
-              </>
+              <Link href="/sign-in" className="nav-link">
+                Sign In
+              </Link>
             ))}
         </div>
       </nav>

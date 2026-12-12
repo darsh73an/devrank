@@ -4,8 +4,8 @@ DevRank helps developers and recruiters assess engineering evidence that is scat
 
 ## Workflows
 
-- **Candidates** sign in through Clerk, select an account and developer role, create a profile, and link coding accounts. The wizard supports ownership checks where available, manual stats, an optional PDF resume, optional project URLs, and independent consent controls. Evaluations have progress, history, role-specific scorecards, evidence citations, advisory feedback, and revocable public links.
-- **Recruiters** join by invitation. They can manage jobs, discover opted-in candidates, compare compatible assessments, run blind review, shortlist candidates, record interview stages and private feedback, and make hiring decisions. Owned job contexts govern pipeline access, resume downloads, and CSV exports. Calibration reports aggregate score-to-outcome correlations only for eligible cohorts.
+- **Candidates** sign in through Clerk, choose a target engineering role, create a profile, and link coding accounts. The wizard supports ownership checks where available, manual stats, an optional PDF resume, optional project URLs, and independent consent controls. Evaluations have progress, history, role-specific scorecards, evidence citations, advisory feedback, and revocable public links.
+- **Recruiters** apply at `/become-a-recruiter` using a verified account email. Admins review applications in **Workspace → Recruiter Applications** and share approved invitations privately. Accepting a matching invitation activates the recruiter workspace. They can manage jobs, discover opted-in candidates, compare compatible assessments, run blind review, shortlist candidates, record interview stages and private feedback, and make hiring decisions. Owned job contexts govern pipeline access, resume downloads, and CSV exports. Calibration reports aggregate score-to-outcome correlations only for eligible cohorts.
 
 ## Stack and architecture
 
@@ -43,7 +43,7 @@ OpenAI receives bounded, allowlisted facts and selects grounded advisory finding
 
 ## Security and privacy
 
-- Clerk subjects bind accounts. Recruiter invitation acceptance requires a verified primary email. PostgreSQL serializes role selection.
+- Clerk subjects bind accounts. Recruiter invitation acceptance requires a verified primary email. PostgreSQL serializes invitation acceptance and preserves candidate history during the transition.
 - Role guards, recruiter-owned job contexts, candidate ownership, and current consent checks protect API access. Collection, recruiter discovery, outreach, contact sharing, resumes, and scorecard sharing each have separate grants.
 - Blind review uses recruiter/job-scoped aliases and suppresses identifying fields. Public scorecards use expiring, revocable links with token hashes stored in PostgreSQL.
 - PDF resumes remain in private PostgreSQL storage and download as attachments. Uploads have type, size, and structural limits with active-content filtering. CSV fields are quoted and formula-like cells are neutralized.

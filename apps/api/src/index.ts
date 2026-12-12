@@ -6,6 +6,7 @@ import { authRouter } from "./routes/auth";
 import { webhooksRouter } from "./routes/webhooks";
 import { candidateRouter } from "./routes/candidate";
 import { adminRouter } from "./routes/admin";
+import { createApplicantRouter } from "./routes/recruiterApplications";
 import {
   createAssessmentReportsRouter,
   publicScorecardRouter,
@@ -40,6 +41,7 @@ app.use("/api/v1/report", createAssessmentReportsRouter());
 app.use("/api/v1/public/scorecards", publicScorecardRouter);
 app.use("/api/v1/recruiter", createRecruiterResumeRouter());
 app.use("/api/v1/recruiter", createRecruiterRouter());
+app.use("/api/v1/recruiter-applications", createApplicantRouter());
 app.use("/api/v1/admin", adminRouter);
 app.use("/api/v1/webhooks", webhooksRouter);
 app.get("/health", (_request, response) => {

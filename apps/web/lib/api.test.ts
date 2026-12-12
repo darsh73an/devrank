@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fetchMe, selectRole } from "./api";
+import { fetchMe, acceptInvitation } from "./api";
 
 const request = vi.fn<typeof fetch>();
 
@@ -14,7 +14,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("posts role selection to the protected API and preserves invitation feedback", async () => {
+it("posts invitation acceptance to the protected API and preserves invitation feedback", async () => {
   const message = "Invitation email does not match";
   request.mockResolvedValue(
     Response.json(
@@ -23,16 +23,15 @@ it("posts role selection to the protected API and preserves invitation feedback"
     ),
   );
   const input = {
-    role: "recruiter",
-    invitationToken: "test-invitation",
+    token: "test-invitation",
   } as const;
 
-  await expect(selectRole("session-token", input)).rejects.toMatchObject({
+  await expect(acceptInvitation("session-token", input)).rejects.toMatchObject({
     status: 403,
     message,
   });
   expect(request).toHaveBeenCalledWith(
-    new URL("http://api.example.test:4000/api/v1/auth/role"),
+    new URL("http://api.example.test:4000/api/v1/auth/invitations/accept"),
     expect.objectContaining({
       method: "POST",
       body: JSON.stringify(input),

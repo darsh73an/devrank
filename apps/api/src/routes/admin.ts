@@ -1,4 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { limitRecruiterWrites } from "../middleware/recruiterRateLimit";
+import { issueInvitation } from "../services/recruiterInvitations";
+import { createApplicationReviewRouter } from "./recruiterApplications";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import {
@@ -10,6 +12,7 @@ import {
   CreateRecruiterInvitationSchema,
   IdSchema,
   PaginationQuerySchema,
+  RecruiterApplicationInputSchema,
   RecruiterInvitationSchema,
 } from "@devrank/contracts";
 import { prisma } from "../db";
@@ -37,7 +40,6 @@ const retryResponse = ApiSuccessResponseSchema(CollectionRunSchema);
 const deleteResponse = ApiSuccessResponseSchema(
   z.object({ deleted: z.literal(true), id: IdSchema }),
 );
-const millisecondsPerDay = 24 * 60 * 60 * 1000;
 
 function serializeInvitation(invitation: RecruiterInvitation) {
   return {
@@ -55,6 +57,11 @@ export function createAdminRouter(
   const router = Router();
   const guards = [auth, requireOnboardingComplete, requireRole("admin")];
 
+  router.use(
+    "/recruiter-applications",
+    ...guards,
+    createApplicationReviewRouter(),
+  );
   router.get("/metrics", ...guards, async (req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     try {
@@ -120,44 +127,71 @@ export function createAdminRouter(
     }
   });
 
-  router.post("/invitations", ...guards, async (req, res, next) => {
-    try {
-      const { email, companyName, expiresInDays } =
-        CreateRecruiterInvitationSchema.parse(req.body);
-      const actorUserId = req.authUser!.id;
-      const createdAt = new Date();
-      const response = await prisma.$transaction(async (tx) => {
-        const invitation = await tx.recruiterInvitation.create({
-          data: {
-            email,
-            companyName,
-            invitedByUserId: actorUserId,
-            token: randomBytes(24).toString("hex"),
-            createdAt,
-            expiresAt: new Date(
-              createdAt.getTime() + expiresInDays * millisecondsPerDay,
-            ),
-          },
-        });
-        await tx.auditLog.create({
-          data: {
+  router.post(
+    "/invitations",
+    ...guards,
+    limitRecruiterWrites,
+    async (req, res, next) => {
+      try {
+        const { applicationId, expiresInDays } =
+          CreateRecruiterInvitationSchema.parse(req.body);
+        const actorUserId = req.authUser!.id;
+        const response = await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "RecruiterApplication" WHERE id = ${applicationId} FOR UPDATE`;
+          const row = await tx.recruiterApplication.findUnique({
+            where: { id: applicationId },
+            include: { invitation: true },
+          });
+          if (!row || row.status !== "Approved")
+            throw Object.assign(
+              new Error("An approved application is required."),
+              { status: 409 },
+            );
+          if (row.invitation) {
+            const removed = await tx.recruiterInvitation.deleteMany({
+              where: {
+                id: row.invitation.id,
+                expiresAt: { lte: new Date() },
+                acceptedAt: null,
+              },
+            });
+            if (!removed.count)
+              throw Object.assign(
+                new Error("The invitation is active or already accepted."),
+                { status: 409 },
+              );
+          }
+          const { companyName } = RecruiterApplicationInputSchema.parse(
+            row.details,
+          );
+          const invitation = await issueInvitation(
+            tx,
             actorUserId,
-            action: "admin.recruiter_invitation_created",
-            entityType: "RecruiterInvitation",
-            entityId: invitation.id,
-          },
+            row.email,
+            companyName,
+            expiresInDays,
+            applicationId,
+          );
+          await tx.auditLog.create({
+            data: {
+              actorUserId,
+              action: "admin.invitation_reissued",
+              entityType: "RecruiterApplication",
+              entityId: applicationId,
+            },
+          });
+          return invitationResponse.parse({
+            success: true,
+            data: serializeInvitation(invitation),
+            requestId: req.requestId,
+          });
         });
-        return invitationResponse.parse({
-          success: true,
-          data: serializeInvitation(invitation),
-          requestId: req.requestId,
-        });
-      });
-      res.status(201).json(response);
-    } catch (error) {
-      next(error);
-    }
-  });
+        res.status(201).json(response);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   router.get("/invitations", ...guards, async (req, res, next) => {
     try {

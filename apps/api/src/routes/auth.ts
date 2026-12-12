@@ -2,9 +2,10 @@ import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
   AuthMeResponseSchema,
-  SelectUserRoleSchema,
+  AcceptRecruiterInvitationSchema,
 } from "@devrank/contracts";
 import { prisma } from "../db";
+import { limitRecruiterWrites } from "../middleware/recruiterRateLimit";
 import { requireAuth } from "../middleware/auth";
 import { linkPlatformAccount } from "../services/platformAccounts";
 
@@ -30,6 +31,7 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
       candidateProfile: user.candidateProfile
         ? {
             id: user.candidateProfile.id,
+            onboardingStep: user.candidateProfile.onboardingStep,
             targetRole: user.candidateProfile.targetRole,
             experienceLevel: user.candidateProfile.experienceLevel,
             collectionStatus: user.candidateProfile.collectionStatus,
@@ -58,46 +60,33 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
       next(error);
     }
   });
-  router.post("/role", auth, async (req, res, next) => {
-    try {
-      const input = SelectUserRoleSchema.parse(req.body);
-      const authUser = req.authUser!;
-      if (authUser.role === "admin")
-        throw Object.assign(
-          new Error("Admins cannot self-assign another role"),
-          {
-            status: 403,
-          },
-        );
-      await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${authUser.id} FOR UPDATE`;
-        const persisted = await tx.user.findUniqueOrThrow({
-          where: { id: authUser.id },
-          include: { candidateProfile: true, recruiterProfile: true },
-        });
-        if (
-          authUser.onboardingComplete ||
-          authUser.role !== "candidate" ||
-          persisted.role !== "candidate" ||
-          persisted.candidateProfile !== null ||
-          persisted.recruiterProfile !== null
-        )
-          throw Object.assign(new Error("Role selection is already complete"), {
-            status: 409,
+  router.post(
+    "/invitations/accept",
+    auth,
+    limitRecruiterWrites,
+    async (req, res, next) => {
+      try {
+        const input = AcceptRecruiterInvitationSchema.parse(req.body);
+        const authUser = req.authUser!;
+        await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${authUser.id} FOR UPDATE`;
+          const persisted = await tx.user.findUniqueOrThrow({
+            where: { id: authUser.id },
           });
-        if (input.role === "recruiter") {
-          if (!input.invitationToken)
+          if (persisted.role !== "candidate")
             throw Object.assign(
-              new Error("A recruiter invitation is required"),
-              {
-                status: 400,
-              },
+              new Error("This account already has workspace access"),
+              { status: 409 },
             );
           const invitation = await tx.recruiterInvitation.findUnique({
-            where: { token: input.invitationToken },
+            where: { token: input.token },
+            include: { application: true },
           });
           if (
             !invitation ||
+            (invitation.application &&
+              (invitation.application.status !== "Approved" ||
+                invitation.application.userId !== authUser.id)) ||
             invitation.acceptedAt ||
             invitation.expiresAt <= new Date()
           )
@@ -106,8 +95,10 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
               { status: 403 },
             );
           if (
+            !authUser.email ||
+            authUser.email.toLowerCase() !== persisted.email?.toLowerCase() ||
             invitation.email.toLowerCase() !==
-            (persisted.email ?? "").toLowerCase()
+              (persisted.email ?? "").toLowerCase()
           )
             throw Object.assign(new Error("Invitation email does not match"), {
               status: 403,
@@ -132,50 +123,69 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
             data: { role: "recruiter" },
           });
           await tx.recruiterProfile.create({
-            data: { userId: authUser.id, companyName: invitation.companyName },
+            data: {
+              userId: authUser.id,
+              companyName: invitation.companyName,
+              title: input.title,
+            },
           });
           await tx.auditLog.create({
             data: {
               actorUserId: authUser.id,
-              action: "auth.role_selected",
+              action: "auth.recruiter_invitation_accepted",
               entityType: "User",
               entityId: authUser.id,
               metadata: { role: "recruiter", invitationId: invitation.id },
             },
           });
-        } else {
-          await tx.user.update({
-            where: { id: authUser.id },
-            data: { role: "candidate" },
+        });
+        res.json(success(req, await getMe(authUser.id)));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+  router.post("/developer", auth, async (req, res, next) => {
+    try {
+      const authUser = req.authUser!;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${authUser.id} FOR UPDATE`;
+        const user = await tx.user.findUniqueOrThrow({
+          where: { id: authUser.id },
+          include: { candidateProfile: true },
+        });
+        if (user.role !== "candidate")
+          throw Object.assign(new Error("Developer account required"), {
+            status: 403,
           });
-          const profile = await tx.candidateProfile.upsert({
-            where: { userId: authUser.id },
-            create: { userId: authUser.id },
-            update: {},
-          });
-          if (authUser.verifiedGithubHandle)
-            await linkPlatformAccount(
-              tx,
-              profile.id,
-              {
-                platform: "github",
-                handle: authUser.verifiedGithubHandle,
-              },
-              authUser.verifiedGithubHandle,
-            );
-          await tx.auditLog.create({
-            data: {
-              actorUserId: authUser.id,
-              action: "auth.role_selected",
-              entityType: "User",
-              entityId: authUser.id,
-              metadata: {
-                role: "candidate",
-                githubAutoVerified: Boolean(authUser.verifiedGithubHandle),
-              },
+        if (user.candidateProfile) return;
+        const profile = await tx.candidateProfile.upsert({
+          where: { userId: authUser.id },
+          create: { userId: authUser.id },
+          update: {},
+        });
+        if (authUser.verifiedGithubHandle)
+          await linkPlatformAccount(
+            tx,
+            profile.id,
+            {
+              platform: "github",
+              handle: authUser.verifiedGithubHandle,
             },
-          });
-        }
+            authUser.verifiedGithubHandle,
+          );
+        await tx.auditLog.create({
+          data: {
+            actorUserId: authUser.id,
+            action: "auth.developer_onboarded",
+            entityType: "User",
+            entityId: authUser.id,
+            metadata: {
+              role: "candidate",
+              githubAutoVerified: Boolean(authUser.verifiedGithubHandle),
+            },
+          },
+        });
       });
       res.json(success(req, await getMe(authUser.id)));
     } catch (error) {

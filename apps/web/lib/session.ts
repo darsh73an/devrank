@@ -7,14 +7,24 @@ import { clerkConfigured, clerkRoutes } from "./auth-config";
 
 export type WorkspaceRole = "candidate" | "recruiter";
 
-export const getSessionToken = cache(async () => {
-  if (!clerkConfigured) redirect(clerkRoutes.signInUrl);
-  const session = await auth();
-  if (!session.userId) return session.redirectToSignIn();
-  const token = await session.getToken();
-  if (!token) return session.redirectToSignIn();
-  return token;
-});
+export function signInPath(returnTo?: string) {
+  return returnTo
+    ? clerkRoutes.signInUrl + "?redirect_url=" + encodeURIComponent(returnTo)
+    : clerkRoutes.signInUrl;
+}
+
+export const getSessionToken = cache(
+  async (returnTo?: "/become-a-recruiter") => {
+    if (!clerkConfigured) redirect(signInPath(returnTo));
+    const session = await auth();
+    const token = session.userId && (await session.getToken());
+    if (!token) {
+      if (returnTo) redirect(signInPath(returnTo));
+      return session.redirectToSignIn();
+    }
+    return token;
+  },
+);
 
 export const getAccount = cache(async () => {
   const token = await getSessionToken();
@@ -33,7 +43,11 @@ export function workspacePath(account: AuthMeResponse) {
   }
   switch (account.role) {
     case "candidate":
-      return account.candidateProfile ? "/candidate/dashboard" : "/workspace";
+      if (!account.candidateProfile) return "/workspace";
+      return account.candidateProfile.targetRole &&
+        account.candidateProfile.onboardingStep !== "profile"
+        ? "/candidate/dashboard"
+        : "/candidate/onboarding";
     case "recruiter":
       return account.recruiterProfile ? "/recruiter/dashboard" : "/workspace";
     case "admin":

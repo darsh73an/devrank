@@ -188,39 +188,19 @@ describe("auth onboarding routes", () => {
     });
   });
 
-  it("serializes competing candidate and recruiter role selections", async () => {
-    const account = await newUser("role-race", `race-${suffix}@example.test`);
-    const token = `race-invitation-${suffix}`;
-    tokens.push(token);
-    await prisma.recruiterInvitation.create({
-      data: {
-        token,
-        email: account.email!,
-        companyName: "DevRank Test",
-        expiresAt: new Date(Date.now() + 60_000),
-      },
-    });
-    const app = routeApp(account);
-    const responses = await Promise.all([
-      request(app).post("/api/v1/auth/role").send({ role: "candidate" }),
-      request(app)
-        .post("/api/v1/auth/role")
-        .send({ role: "recruiter", invitationToken: token }),
-    ]);
-
-    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
-    const user = await prisma.user.findUniqueOrThrow({
-      where: { id: account.id },
-      include: { candidateProfile: true, recruiterProfile: true },
-    });
-    expect(Boolean(user.candidateProfile)).toBe(user.role === "candidate");
-    expect(Boolean(user.recruiterProfile)).toBe(user.role === "recruiter");
-    const invitation = await prisma.recruiterInvitation.findUniqueOrThrow({
-      where: { token },
-    });
-    expect(Boolean(invitation.acceptedAt)).toBe(user.role === "recruiter");
+  it("removes the role selection endpoint", async () => {
+    const account = await newUser(
+      "no-selection",
+      `no-role-${suffix}@example.test`,
+    );
+    expect(
+      (
+        await request(routeApp(account))
+          .post("/api/v1/auth/role")
+          .send({ role: "recruiter" })
+      ).status,
+    ).toBe(404);
   });
-
   it("returns a newly synced user from /me and auto-verifies GitHub during candidate onboarding", async () => {
     const authUser = await newUser(
       "candidate",
@@ -234,9 +214,7 @@ describe("auth onboarding routes", () => {
       data: { onboardingComplete: false, candidateProfile: null },
     });
 
-    const onboarded = await request(app)
-      .post("/api/v1/auth/role")
-      .send({ role: "candidate" });
+    const onboarded = await request(app).post("/api/v1/auth/developer");
     expect(onboarded.status).toBe(200);
     expect(onboarded.body.data).toMatchObject({
       onboardingComplete: true,
@@ -250,11 +228,11 @@ describe("auth onboarding routes", () => {
       isVerified: true,
       collectionMethod: "auto_fetched",
     });
-    const duplicate = await request(app)
-      .post("/api/v1/auth/role")
-      .send({ role: "candidate" });
-    expect(duplicate.status).toBe(409);
-    expect(duplicate.body.error.code).toBe("CONFLICT");
+    const duplicate = await request(app).post("/api/v1/auth/developer");
+    expect(duplicate.status).toBe(200);
+    expect(duplicate.body.data.candidateProfile.id).toBe(
+      onboarded.body.data.candidateProfile.id,
+    );
   });
 
   it("accepts a matching recruiter invitation once and rejects invalid, expired, or reused invitations", async () => {
@@ -268,8 +246,8 @@ describe("auth onboarding routes", () => {
     tokens.push(validToken, expiredToken, usedToken);
     const app = routeApp(authUser);
     const missing = await request(app)
-      .post("/api/v1/auth/role")
-      .send({ role: "recruiter", invitationToken: `missing-${suffix}` });
+      .post("/api/v1/auth/invitations/accept")
+      .send({ token: `missing-${suffix}` });
     expect(missing.status).toBe(403);
     await prisma.recruiterInvitation.create({
       data: {
@@ -280,8 +258,8 @@ describe("auth onboarding routes", () => {
       },
     });
     const expired = await request(app)
-      .post("/api/v1/auth/role")
-      .send({ role: "recruiter", invitationToken: expiredToken });
+      .post("/api/v1/auth/invitations/accept")
+      .send({ token: expiredToken });
     expect(expired.status).toBe(403);
     await prisma.recruiterInvitation.delete({ where: { token: expiredToken } });
     await prisma.recruiterInvitation.create({
@@ -294,8 +272,8 @@ describe("auth onboarding routes", () => {
       },
     });
     const used = await request(app)
-      .post("/api/v1/auth/role")
-      .send({ role: "recruiter", invitationToken: usedToken });
+      .post("/api/v1/auth/invitations/accept")
+      .send({ token: usedToken });
     expect(used.status).toBe(403);
     await prisma.recruiterInvitation.delete({ where: { token: usedToken } });
     await prisma.recruiterInvitation.create({
@@ -307,8 +285,8 @@ describe("auth onboarding routes", () => {
       },
     });
     const accepted = await request(app)
-      .post("/api/v1/auth/role")
-      .send({ role: "recruiter", invitationToken: validToken });
+      .post("/api/v1/auth/invitations/accept")
+      .send({ token: validToken });
     expect(accepted.status).toBe(200);
     expect(accepted.body.data).toMatchObject({
       role: "recruiter",
@@ -316,8 +294,8 @@ describe("auth onboarding routes", () => {
       recruiterProfile: { companyName: "Acme" },
     });
     const usedAgain = await request(app)
-      .post("/api/v1/auth/role")
-      .send({ role: "recruiter", invitationToken: validToken });
+      .post("/api/v1/auth/invitations/accept")
+      .send({ token: validToken });
     expect(usedAgain.status).toBe(409);
   });
 

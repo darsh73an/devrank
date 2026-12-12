@@ -35,7 +35,6 @@ import {
   PlatformVerificationChallengeSchema,
   ReadinessResponseSchema,
   RecruiterInvitationSchema,
-  SelectUserRoleSchema,
   UpdateCandidateConsentSchema,
   UpdateCandidateProfileSchema,
   UserRoleSchema,
@@ -239,29 +238,10 @@ describe("roles and platform metadata contracts", () => {
 });
 
 describe("auth contracts", () => {
-  it("validates role selection, recruiter invitations, and /auth/me DTO", () => {
-    expect(SelectUserRoleSchema.safeParse({ role: "candidate" }).success).toBe(
-      true,
-    );
+  it("validates application-linked recruiter invitations and /auth/me DTO", () => {
     expect(
-      SelectUserRoleSchema.safeParse({
-        role: "recruiter",
-        invitationToken: "inv_token_123",
-      }).success,
-    ).toBe(true);
-    expect(SelectUserRoleSchema.safeParse({ role: "admin" }).success).toBe(
-      false,
-    );
-
-    const invite = CreateRecruiterInvitationSchema.parse({
-      email: "  Alex@Acme.com ",
-      companyName: "Acme Engineering",
-    });
-    expect(invite).toEqual({
-      email: "alex@acme.com",
-      companyName: "Acme Engineering",
-      expiresInDays: 7,
-    });
+      CreateRecruiterInvitationSchema.parse({ applicationId: "application" }),
+    ).toEqual({ applicationId: "application", expiresInDays: 7 });
     expect(
       CreateRecruiterInvitationSchema.safeParse({
         email: "invalid-email",

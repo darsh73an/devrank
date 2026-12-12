@@ -60,7 +60,9 @@ export const errorHandler: ErrorRequestHandler = (
     message =
       error.code === "COLLECTION_TRIGGER_PENALTY"
         ? "Too many collection attempts. Wait until the retry time and check collection status before trying again."
-        : "Collection cooldown is active";
+        : error.code === "RECRUITER_RATE_LIMIT"
+          ? "Too many requests. Try again shortly."
+          : "Collection cooldown is active";
     if (
       error.retryAt instanceof Date &&
       Number.isFinite(error.retryAt.getTime())

@@ -8,13 +8,23 @@ import { clerkConfigured, clerkRoutes } from "./lib/auth-config";
 
 function isProtected(request: NextRequest) {
   const [, segment] = request.nextUrl.pathname.split("/");
-  return ["workspace", "onboarding", "candidate", "recruiter"].includes(
-    segment,
-  );
+  return [
+    "workspace",
+    "become-a-recruiter",
+    "onboarding",
+    "candidate",
+    "recruiter",
+  ].includes(segment);
 }
 
 const authenticate = clerkMiddleware(async (auth, request) => {
-  if (isProtected(request)) await auth.protect();
+  if (request.nextUrl.pathname === "/become-a-recruiter") {
+    const session = await auth();
+    if (!session.userId)
+      return session.redirectToSignIn({
+        returnBackUrl: new URL("/become-a-recruiter", request.url).href,
+      });
+  } else if (isProtected(request)) await auth.protect();
 }, clerkRoutes);
 
 export default function middleware(
@@ -24,7 +34,10 @@ export default function middleware(
   if (request.nextUrl.pathname === "/methodology") return NextResponse.next();
   if (clerkConfigured) return authenticate(request, event);
   if (isProtected(request)) {
-    return NextResponse.redirect(new URL(clerkRoutes.signInUrl, request.url));
+    const signIn = new URL(clerkRoutes.signInUrl, request.url);
+    if (request.nextUrl.pathname === "/become-a-recruiter")
+      signIn.searchParams.set("redirect_url", request.nextUrl.pathname);
+    return NextResponse.redirect(signIn);
   }
   return NextResponse.next();
 }

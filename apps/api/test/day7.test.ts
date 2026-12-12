@@ -41,7 +41,7 @@ const profilePath = "/api/v1/candidate/profile";
 const invitationsPath = "/api/v1/admin/invitations";
 const bearer = (label: string) => `Bearer ${label}`;
 const profileResponse = ApiSuccessResponseSchema(CandidateProfileSchema);
-const invitationResponse = ApiSuccessResponseSchema(RecruiterInvitationSchema);
+
 const listResponse = ApiSuccessResponseSchema(
   RecruiterInvitationSchema.array(),
 );
@@ -54,23 +54,23 @@ function expectError(response: request.Response, status: number, code: string) {
 }
 
 async function createInvitation(label: string, expiresInDays?: number) {
-  const response = await request(app)
-    .post(invitationsPath)
-    .set("Authorization", bearer("admin"))
-    .send({
-      email: email(label).toUpperCase(),
-      companyName: " Example Co ",
-      expiresInDays,
-    });
-  expect(response.status).toBe(201);
-  const { data } = invitationResponse.parse(response.body);
-  expect(data.email).toBe(email(label));
-  expect(data.companyName).toBe("Example Co");
-  expect(data.token).toMatch(/^[a-f0-9]{48}$/);
-  expect(data.acceptedAt).toBeNull();
-  expect(Date.parse(data.expiresAt) - Date.parse(data.createdAt)).toBe(
-    (expiresInDays ?? 7) * 86_400_000,
-  );
+  const admin = await prisma.user.findUniqueOrThrow({
+    where: { clerkUserId: clerkId("admin") },
+  });
+  const row = await prisma.recruiterInvitation.create({
+    data: {
+      email: email(label),
+      token: randomUUID(),
+      companyName: "Example Co",
+      invitedByUserId: admin.id,
+      expiresAt: new Date(Date.now() + (expiresInDays ?? 7) * 86400000),
+    },
+  });
+  const data = {
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+  };
   return data;
 }
 
@@ -334,31 +334,6 @@ describe("admin recruiter invitations", () => {
     },
   );
 
-  it("creates and audits invitations with a default or explicit expiration", async () => {
-    const first = await createInvitation("first");
-    const second = await createInvitation("second", 3);
-    const admin = await prisma.user.findUniqueOrThrow({
-      where: { clerkUserId: clerkId("admin") },
-    });
-    expect(first.invitedByUserId).toBe(admin.id);
-    expect(second.token).not.toBe(first.token);
-    expect(
-      await prisma.auditLog.findFirst({ where: { entityId: first.id } }),
-    ).toMatchObject({
-      actorUserId: admin.id,
-      action: "admin.recruiter_invitation_created",
-      metadata: null,
-    });
-    expectError(
-      await request(app)
-        .post(invitationsPath)
-        .set("Authorization", bearer("admin"))
-        .send({ email: first.email, companyName: first.companyName }),
-      409,
-      "CONFLICT",
-    );
-  });
-
   it.each([{ email: "invalid" }, { companyName: " " }, { expiresInDays: 91 }])(
     "rejects invalid invitation input %j",
     async (overrides) => {
@@ -447,9 +422,9 @@ describe("admin recruiter invitations", () => {
     );
     expectError(
       await request(app)
-        .post("/api/v1/auth/role")
+        .post("/api/v1/auth/invitations/accept")
         .set("Authorization", bearer("delete"))
-        .send({ role: "recruiter", invitationToken: invitation.token }),
+        .send({ token: invitation.token }),
       403,
       "FORBIDDEN",
     );
@@ -458,9 +433,9 @@ describe("admin recruiter invitations", () => {
   it("lets a new user redeem an admin invitation and forbids deleting it afterward", async () => {
     const invitation = await createInvitation("redeem");
     const response = await request(app)
-      .post("/api/v1/auth/role")
+      .post("/api/v1/auth/invitations/accept")
       .set("Authorization", bearer("redeem"))
-      .send({ role: "recruiter", invitationToken: invitation.token });
+      .send({ token: invitation.token });
     expect(response.status).toBe(200);
     expect(
       ApiSuccessResponseSchema(AuthMeResponseSchema).parse(response.body).data,
@@ -487,9 +462,9 @@ describe("admin recruiter invitations", () => {
     const invitation = await createInvitation("race");
     const [redemption, deletion] = await Promise.all([
       request(app)
-        .post("/api/v1/auth/role")
+        .post("/api/v1/auth/invitations/accept")
         .set("Authorization", bearer("race"))
-        .send({ role: "recruiter", invitationToken: invitation.token }),
+        .send({ token: invitation.token }),
       request(app)
         .delete(`${invitationsPath}/${invitation.id}`)
         .set("Authorization", bearer("admin")),

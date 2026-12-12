@@ -1,0 +1,116 @@
+DEVRANK — RECRUITER COMPANY TEST DETAILS
+For local testing and project demonstration only.
+Both organizations below are fictional demo companies, not real employers.
+
+============================================================
+COMPANY 1: NORTHSTAR SOFTWARE LABS (DEMO)
+============================================================
+
+Company name:
+Northstar Software Labs (DEMO)
+
+Applicant full name:
+Enter your own name.
+
+Professional designation:
+Recruiter (Demo)
+
+Professional email:
+Enter the verified email address of your test account.
+
+Company website:
+https://example.com
+
+Industry:
+Software Development / Information Technology
+
+Company size:
+1–10 employees (Demo)
+
+Company location:
+Bengaluru, Karnataka, India (Demo)
+
+Company LinkedIn:
+Not applicable — fictional demo organization.
+Do not invent a real company LinkedIn URL. If the form requires one, use a development-only test value or ask for an N/A option.
+
+Roles hiring for:
+- Software Development Engineer
+- Frontend Developer
+- Backend Developer
+- Full Stack Developer
+
+Experience level:
+Freshers / 0–2 years (Demo)
+
+Hiring volume:
+2 demo positions
+
+Purpose of using DevRank:
+Testing recruiter onboarding, job creation, candidate discovery, candidate comparison and the interview pipeline using synthetic data.
+
+Additional information:
+This is a fictional organization created solely to test the DevRank application workflow. It is not a real employer and has no real vacancies.
+
+
+============================================================
+COMPANY 2: BLUEOAK DIGITAL SYSTEMS (DEMO)
+============================================================
+
+Company name:
+BlueOak Digital Systems (DEMO)
+
+Applicant full name:
+Enter your own name.
+
+Professional designation:
+Talent Acquisition Associate (Demo)
+
+Professional email:
+Enter the verified email address of your test account.
+
+Company website:
+https://example.com
+
+Industry:
+IT Services / Software Engineering
+
+Company size:
+11–50 employees (Demo)
+
+Company location:
+Bengaluru, Karnataka, India (Demo)
+
+Company LinkedIn:
+Not applicable — fictional demo organization.
+Do not invent a real company LinkedIn URL. If the form requires one, use a development-only test value or ask for an N/A option.
+
+Roles hiring for:
+- Backend Developer
+- Full Stack Developer
+- Frontend Developer
+- Software Development Engineer
+
+Experience level:
+Entry-level / 0–2 years (Demo)
+
+Hiring volume:
+3 demo positions
+
+Purpose of using DevRank:
+Testing recruiter onboarding, job management, candidate discovery, blind review, comparison, shortlisting and interview pipeline functionality.
+
+Additional information:
+This is a fictional organization created solely to test the DevRank application workflow. It is not a real employer and has no real vacancies.
+
+
+============================================================
+TESTING NOTES
+============================================================
+
+- Use these details only in your local test environment.
+- Use your own name and the verified email of the account you are signed in with.
+- Keep your Admin account separate from the Recruiter test account.
+- Admin approval grants access to DevRank; it does not independently verify a real company.
+- Clearly label these organizations as DEMO during your presentation.
+- Do not use fictional company details for real hiring or public company claims.

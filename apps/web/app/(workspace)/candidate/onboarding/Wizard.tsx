@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useEffect,
   useRef,
@@ -474,15 +475,23 @@ export function Wizard({
       break;
     case "evaluation":
       content = (
-        <Evaluation
-          evaluation={evaluation}
-          onEvaluation={setEvaluation}
-          consent={consents.permissions.data_collection}
-          operation={operation}
-          accounts={accounts}
-          onManual={setManualAccount}
-          onConsent={() => navigate("consent")}
-        />
+        <>
+          <Evaluation
+            evaluation={evaluation}
+            onEvaluation={setEvaluation}
+            consent={consents.permissions.data_collection}
+            operation={operation}
+            accounts={accounts}
+            onManual={setManualAccount}
+            onConsent={() => navigate("consent")}
+          />
+          <Link
+            href="/candidate/dashboard"
+            className="action action-secondary mt-4"
+          >
+            Open candidate workspace
+          </Link>
+        </>
       );
       break;
   }

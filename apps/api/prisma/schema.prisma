@@ -78,18 +78,19 @@ enum PipelineStage {
 }
 
 model User {
-  id                   String                @id @default(cuid())
-  clerkUserId          String                @unique
-  email                String?               @unique
-  name                 String?
-  role                 UserRole              @default(candidate)
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
-  candidateProfile     CandidateProfile?
-  recruiterProfile     RecruiterProfile?
-  invitationsSent      RecruiterInvitation[] @relation("InvitationSender")
-  pipelineUpdates      PipelineEntry[]       @relation("PipelineEntryUpdater")
-  auditLogs            AuditLog[]            @relation("AuditLogActor")
+  id                    String                 @id @default(cuid())
+  clerkUserId           String                 @unique
+  email                 String?                @unique
+  name                  String?
+  role                  UserRole               @default(candidate)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  candidateProfile      CandidateProfile?
+  recruiterProfile      RecruiterProfile?
+  recruiterApplications RecruiterApplication[]
+  invitationsSent       RecruiterInvitation[]  @relation("InvitationSender")
+  pipelineUpdates       PipelineEntry[]        @relation("PipelineEntryUpdater")
+  auditLogs             AuditLog[]             @relation("AuditLogActor")
 }
 
 enum CandidateOnboardingStep {
@@ -180,16 +181,40 @@ model CandidateConsent {
   @@index([candidateProfileId, purpose])
 }
 
+enum RecruiterApplicationStatus {
+  Pending
+  Approved
+  Rejected
+}
+
+model RecruiterApplication {
+  id         String                     @id @default(cuid())
+  userId     String
+  email      String
+  details    Json
+  status     RecruiterApplicationStatus @default(Pending)
+  createdAt  DateTime                   @default(now())
+  reviewedAt DateTime?
+  reviewNote String?
+  user       User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invitation RecruiterInvitation?
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
 model RecruiterInvitation {
-  id              String    @id @default(cuid())
-  email           String    @unique
+  applicationId   String?               @unique
+  application     RecruiterApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  id              String                @id @default(cuid())
+  email           String
   invitedByUserId String?
   companyName     String
-  token           String    @unique
+  token           String                @unique
   expiresAt       DateTime
   acceptedAt      DateTime?
-  createdAt       DateTime  @default(now())
-  invitedBy       User?     @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime              @default(now())
+  invitedBy       User?                 @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: SetNull)
 
   @@index([invitedByUserId])
   @@index([expiresAt])

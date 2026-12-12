@@ -79,7 +79,7 @@ describe("workspace access", () => {
   );
 
   it.each([
-    [candidate, "recruiter", "/candidate/dashboard"],
+    [candidate, "recruiter", "/candidate/onboarding"],
     [recruiter, "candidate", "/recruiter/dashboard"],
     [newAccount, "candidate", "/onboarding"],
     [newAccount, "recruiter", "/onboarding"],

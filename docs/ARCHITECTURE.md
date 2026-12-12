@@ -138,6 +138,24 @@ Blind review uses job-scoped references and suppresses identifying fields and pr
 
 ## Identity and release verification
 
-The API looks up local users by Clerk subject and only uses verified primary email for email-dependent flows. Email conflicts require operator review of the Clerk identity and local account ownership. Role selection acquires a lock on the PostgreSQL user row before checking eligibility and accepting a recruiter invitation. The Next.js server forwards bearer tokens to the API. Express sends no cross-origin access headers and uses no-store and no-sniff response headers.
+The API looks up local users by Clerk subject and only uses verified primary email for email-dependent flows. Email conflicts require operator review of the Clerk identity and local account ownership. Invitation acceptance locks the PostgreSQL user row before checking the role, verified email, application ownership, expiry and single-use state. The Next.js server forwards bearer tokens to the API. Express sends no cross-origin access headers and uses no-store and no-sniff response headers.
 
 The Day 30 audit records the conditions used to exercise the API, worker, cache, and browser, along with the remaining provider and deployment requirements. [Release audit](RELEASE-AUDIT.md)
+
+## Recruiter applications and workspace access
+
+New developer sessions initialize a candidate profile through `POST /api/v1/auth/developer` and enter the existing evaluation wizard. The account role picker and `POST /api/v1/auth/role` have been retired. Existing workspace access follows the persisted account role.
+
+| Endpoint under `/api/v1`                        | Behavior                                                                                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /recruiter-applications`                  | Submit a validated declaration and form with the verified email from the signed-in identity.                                       |
+| `GET /recruiter-applications/me`                | Read the latest status for the current account.                                                                                    |
+| `GET /admin/recruiter-applications`             | Page through applications, optionally filtered by status.                                                                          |
+| `GET /admin/recruiter-applications/:id`         | Read the complete submission, internal review notes, audit history and associated invitation.                                      |
+| `POST /admin/recruiter-applications/:id/review` | Record a Pending decision once. Approval creates the invitation within the same transaction. Rejection permits a fresh submission. |
+| `POST /admin/invitations`                       | Reissue a revoked or expired invitation using an approved application ID. Active and consumed tokens cannot be replaced.           |
+| `POST /auth/invitations/accept`                 | Consume the token, create the recruiter profile and transition the candidate in one transaction.                                   |
+
+The migration adds an application record and a nullable, unique application link on invitations. Partial unique indexes enforce one active application per account and preserve email uniqueness among legacy invitations. A legacy invitation remains redeemable with its original verified email. Application-linked invitations also require the original account ID. Existing recruiter jobs and candidate profiles retain their IDs and relationships. The API keeps the existing admin-only invitation list and revocation endpoints.
+
+The form saves account-scoped draft fields in the current tab. Admins copy tokens from the application detail page and share them privately. Approval records the administrator’s decision on applicant-supplied information. Applicant responses omit review notes and tokens. Submission, review, reissue and acceptance share a Redis limit of 20 attempts per authenticated account per minute.

@@ -1,3 +1,4 @@
+import { CandidateOnboardingStepSchema } from "./candidate";
 import { z } from "zod";
 import {
   EmailSchema,
@@ -13,20 +14,10 @@ import {
 } from "./roles";
 
 /**
- * Onboarding role selection payload (admin cannot be self-selected).
- */
-export const SelectUserRoleSchema = z.object({
-  role: z.enum(["candidate", "recruiter"]),
-  invitationToken: NonEmptyStringSchema.max(256).optional(),
-});
-export type SelectUserRole = z.infer<typeof SelectUserRoleSchema>;
-
-/**
  * Admin payload to create a recruiter invitation.
  */
-export const CreateRecruiterInvitationSchema = z.object({
-  email: EmailSchema,
-  companyName: NonEmptyStringSchema.max(120),
+export const CreateRecruiterInvitationSchema = z.strictObject({
+  applicationId: IdSchema,
   expiresInDays: z.number().int().min(1).max(90).default(7),
 });
 export type CreateRecruiterInvitation = z.infer<
@@ -63,6 +54,7 @@ export type RecruiterInvitation = z.infer<typeof RecruiterInvitationSchema>;
  * Nested candidate profile summary returned by `/api/v1/auth/me`.
  */
 export const AuthCandidateProfileSummarySchema = z.object({
+  onboardingStep: CandidateOnboardingStepSchema.optional(),
   id: IdSchema,
   targetRole: DeveloperRoleSchema.nullable(),
   experienceLevel: ExperienceLevelSchema.nullable(),

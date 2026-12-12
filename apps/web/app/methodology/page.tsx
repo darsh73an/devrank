@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default function MethodologyPage() {
   return (
     <>
-      <PublicNav minimal />
+      <PublicNav />
 
       <main
         id="main-content"

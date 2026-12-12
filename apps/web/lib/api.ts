@@ -5,7 +5,7 @@ import {
   IsoDateTimeSchema,
   PlatformErrorDetailsSchema,
   type PlatformErrorReason,
-  type SelectUserRole,
+  type AcceptRecruiterInvitation,
 } from "@devrank/contracts";
 
 const sessionResponse = ApiSuccessResponseSchema(AuthMeResponseSchema);
@@ -117,9 +117,12 @@ export function fetchMe(token: string) {
   );
 }
 
-export function selectRole(token: string | undefined, input: SelectUserRole) {
+export function acceptInvitation(
+  token: string,
+  input: AcceptRecruiterInvitation,
+) {
   return requestApi(
-    "/api/v1/auth/role",
+    "/api/v1/auth/invitations/accept",
     token,
     sessionResponse,
     "POST",
