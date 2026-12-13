@@ -78,6 +78,7 @@ enum PipelineStage {
 }
 
 model User {
+  supportTickets        SupportTicket[]
   id                    String                 @id @default(cuid())
   clerkUserId           String                 @unique
   email                 String?                @unique
@@ -443,4 +444,50 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@index([actorUserId])
+}
+
+enum SupportStatus {
+  Open
+  InProgress
+  Resolved
+  Closed
+}
+
+enum SupportPriority {
+  Low
+  Normal
+  High
+  Urgent
+}
+
+model SupportTicket {
+  reference     String          @id @default(uuid())
+  submissionKey String          @unique
+  ownerId       String?
+  owner         User?           @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  name          String
+  email         String
+  category      String
+  subject       String
+  message       String
+  status        SupportStatus   @default(Open)
+  priority      SupportPriority @default(Normal)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  resolvedAt    DateTime?
+  replies       SupportReply[]
+
+  @@index([ownerId, createdAt])
+  @@index([createdAt])
+}
+
+model SupportReply {
+  id            String        @id @default(cuid())
+  reference     String
+  ticket        SupportTicket @relation(fields: [reference], references: [reference], onDelete: Cascade)
+  administrator Boolean
+  message       String
+  createdAt     DateTime      @default(now())
+
+  @@index([reference, createdAt])
 }

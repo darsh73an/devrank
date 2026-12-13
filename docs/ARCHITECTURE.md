@@ -159,3 +159,12 @@ New developer sessions initialize a candidate profile through `POST /api/v1/auth
 The migration adds an application record and a nullable, unique application link on invitations. Partial unique indexes enforce one active application per account and preserve email uniqueness among legacy invitations. A legacy invitation remains redeemable with its original verified email. Application-linked invitations also require the original account ID. Existing recruiter jobs and candidate profiles retain their IDs and relationships. The API keeps the existing admin-only invitation list and revocation endpoints.
 
 The form saves account-scoped draft fields in the current tab. Admins copy tokens from the application detail page and share them privately. Approval records the administrator’s decision on applicant-supplied information. Applicant responses omit review notes and tokens. Submission, review, reissue and acceptance share a Redis limit of 20 attempts per authenticated account per minute.
+
+### Support tickets
+
+Express mounts the support router at `/api/v1/support` and its administrator
+variant at `/api/v1/admin/support`. Account queries scope reads and replies to
+the synchronized Clerk user ID. Guest records have no owner. PostgreSQL stores
+messages and a unique submission digest for safe retries. Redis limits support
+writes. Staff mutations and their audit entries share a database transaction.
+Guest responses stay inside the admin workspace.

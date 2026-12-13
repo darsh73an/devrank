@@ -700,3 +700,7 @@ Example response from `GET /api/v1/admin/metrics/failed-runs`:
   - PostgreSQL 16: PASS (container healthy; `pg_isready` accepts connections)
   - Redis 7: PASS (container healthy; `redis-cli ping` returns `PONG`)
 - **Notes / Blockers:** `npm install` reported 2 dependency advisories (1 moderate, 1 high); no install or build failure.
+
+- Added contact intake, account ticket tracking and admin support management.
+  Verified the additive support migration on disposable data and applied it to
+  the local development database.

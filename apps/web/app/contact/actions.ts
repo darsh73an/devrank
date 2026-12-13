@@ -1,0 +1,57 @@
+"use server";
+import { ticketReference } from "@devrank/contracts";
+import { auth } from "@clerk/nextjs/server";
+import { clerkConfigured } from "../../lib/auth-config";
+import { apiFetch } from "../../lib/api";
+import { getSessionToken } from "../../lib/session";
+import { revalidatePath } from "next/cache";
+
+export async function submitSupport(data: FormData, key: string) {
+  try {
+    const session = clerkConfigured ? await auth() : null;
+    const token = session?.userId ? await session.getToken() : undefined;
+    if (session?.userId && !token)
+      return { error: "Sign in again before submitting." };
+    const response = await apiFetch("/api/v1/support", token ?? undefined, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...Object.fromEntries(data), submissionKey: key }),
+    });
+    const body = await response.json();
+    return response.ok
+      ? { reference: String(body.data.reference) }
+      : { error: body.error?.message ?? "Submission failed. Try again." };
+  } catch {
+    return { error: "Support is temporarily unavailable. Please try again." };
+  }
+}
+export async function updateTicket(
+  admin: boolean,
+  reference: string,
+  data: FormData,
+) {
+  ticketReference.parse(reference);
+  const path = admin ? "/workspace/support" : "/contact/tickets";
+  const token = await getSessionToken();
+  const reply = data.has("message");
+  const response = await apiFetch(
+    "/api/v1/" +
+      (admin ? "admin/" : "") +
+      "support/" +
+      encodeURIComponent(reference) +
+      (reply ? "/replies" : ""),
+    token,
+    {
+      method: reply ? "POST" : "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        reply
+          ? { message: data.get("message") }
+          : { status: data.get("status"), priority: data.get("priority") },
+      ),
+    },
+  );
+  if (!response.ok)
+    throw Error("The ticket could not be updated. Refresh and try again.");
+  revalidatePath(path);
+}

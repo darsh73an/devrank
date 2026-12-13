@@ -103,3 +103,9 @@ Deploy the built web app, API, and worker as separate services. Apply migrations
 - The default worker uses manual fallback for LeetCode unless integrated with a permitted GraphQL transport. Bio ownership checks vary by platform. Account control and repository structure provide limited evidence about authorship and code behavior.
 - Blind review can reduce identity exposure within the review context. Technical evidence can still be correlated with outside information. Revocation applies to subsequent access, and recipients may retain earlier downloads.
 - PDF structural inspection has limited scope. Production malware scanning, infrastructure hardening, and provider-backed staging validation remain release prerequisites. [Release readiness and open checks](docs/RELEASE-AUDIT.md)
+
+### Support requests
+
+Use `/contact` for private support. Signed-in users can track conversations at
+`/contact/tickets`. Administrators manage the queue at `/workspace/support`.
+Guest requests are recorded without online tracking or email delivery.

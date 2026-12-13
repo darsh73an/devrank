@@ -1,0 +1,234 @@
+import { createHash } from "node:crypto";
+import { Router, type RequestHandler, type Request } from "express";
+import {
+  supportChange,
+  supportQuery,
+  supportReply,
+  supportSubmission,
+  ticketReference,
+} from "@devrank/contracts";
+import { prisma } from "../db";
+import { requireAuth, requireRole } from "../middleware/auth";
+import { limitSupportWrites } from "../middleware/recruiterRateLimit";
+
+const route =
+  (handler: RequestHandler): RequestHandler =>
+  (req, res, next) => {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
+const fail = (status: number, message: string) =>
+  Object.assign(new Error(message), { status });
+const summary = {
+  reference: true,
+  subject: true,
+  category: true,
+  status: true,
+  createdAt: true,
+} as const;
+const staff = {
+  name: true,
+  email: true,
+  priority: true,
+  ownerId: true,
+} as const;
+
+export function createSupportRouter(
+  authenticate = requireAuth,
+  administrator = false,
+) {
+  const supportRouter = Router();
+  const scope = (req: Request) =>
+    administrator ? {} : { ownerId: req.authUser!.id };
+  supportRouter.use((req, res, next) => {
+    if (
+      req.method === "POST" &&
+      req.path === "/" &&
+      !administrator &&
+      !req.headers.authorization
+    )
+      return next();
+    return authenticate(req, res, next);
+  });
+  supportRouter.use((req, res, next) =>
+    administrator ? requireRole("admin")(req, res, next) : next(),
+  );
+  if (!administrator)
+    supportRouter.post(
+      "/",
+      limitSupportWrites,
+      route(async (req, res) => {
+        const { submissionKey, name, email, subject, category, message } =
+          supportSubmission.parse(req.body);
+        const fields = { name, email, subject, category, message };
+        const user = req.authUser;
+        if (user && !user.email)
+          throw fail(
+            403,
+            "Verify your primary email address before submitting.",
+          );
+        const data = {
+          ...fields,
+          email: user?.email ?? fields.email,
+          ownerId: user?.id ?? null,
+        };
+        const key = createHash("sha256")
+          .update(JSON.stringify([submissionKey, data]))
+          .digest("hex");
+        const ticket = await prisma.supportTicket.upsert({
+          where: { submissionKey: key },
+          create: { ...data, submissionKey: key },
+          update: { submissionKey: key },
+          select: { reference: true },
+        });
+        res
+          .status(201)
+          .json({ success: true, requestId: req.requestId, data: ticket });
+      }),
+    );
+  supportRouter.get(
+    "/",
+    route(async (req, res) => {
+      const { q, category, status, priority, page } = supportQuery.parse(
+        req.query,
+      );
+      const where = {
+        ...scope(req),
+        category,
+        status,
+        ...(administrator && { priority }),
+        ...(q && {
+          OR: [
+            { subject: { contains: q, mode: "insensitive" as const } },
+            { reference: { contains: q } },
+            ...(administrator
+              ? [
+                  { email: { contains: q, mode: "insensitive" as const } },
+                  { name: { contains: q, mode: "insensitive" as const } },
+                ]
+              : []),
+          ],
+        }),
+      };
+      const [tickets, total] = await prisma.$transaction([
+        prisma.supportTicket.findMany({
+          where,
+          select: { ...summary, ...(administrator && staff) },
+          orderBy: [{ createdAt: "desc" }, { reference: "asc" }],
+          skip: (page - 1) * 20,
+          take: 20,
+        }),
+        prisma.supportTicket.count({ where }),
+      ]);
+      const metrics = administrator
+        ? await prisma.supportTicket.groupBy({ by: ["status"], _count: true })
+        : undefined;
+      res.json({
+        success: true,
+        requestId: req.requestId,
+        data: { tickets, total, metrics },
+      });
+    }),
+  );
+  supportRouter.get(
+    "/:reference",
+    route(async (req, res) => {
+      const reference = ticketReference.parse(req.params.reference);
+      const ticket = await prisma.supportTicket.findFirst({
+        where: { reference, ...scope(req) },
+        select: {
+          ...summary,
+          ...(administrator && staff),
+          message: true,
+          replies: {
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { administrator: true, message: true, createdAt: true },
+          },
+        },
+      });
+      if (!ticket) throw fail(404, "Ticket not found");
+      res.json({ success: true, requestId: req.requestId, data: ticket });
+    }),
+  );
+  supportRouter.post(
+    "/:reference/replies",
+    limitSupportWrites,
+    route(async (req, res) => {
+      const reference = ticketReference.parse(req.params.reference);
+      const { message } = supportReply.parse(req.body);
+      await prisma.$transaction(async (tx) => {
+        const updated = await tx.supportTicket.updateMany({
+          where: {
+            reference,
+            ...scope(req),
+            status: { in: ["Open", "InProgress"] },
+          },
+          data: { updatedAt: new Date() },
+        });
+        if (!updated.count) throw fail(404, "Active ticket not found");
+        await tx.supportReply.create({
+          data: { reference, message, administrator: administrator },
+        });
+        if (administrator)
+          await tx.auditLog.create({
+            data: {
+              actorUserId: req.authUser!.id,
+              action: "support.reply",
+              entityType: "SupportTicket",
+              entityId: reference,
+            },
+          });
+      });
+      res.json({
+        success: true,
+        requestId: req.requestId,
+        data: { reference },
+      });
+    }),
+  );
+  supportRouter.patch(
+    "/:reference",
+    requireRole("admin"),
+    route(async (req, res) => {
+      if (!administrator) throw fail(404, "Ticket not found");
+      const reference = ticketReference.parse(req.params.reference);
+      const change = supportChange.parse(req.body);
+      await prisma.$transaction(async (tx) => {
+        const updated = await tx.supportTicket.updateMany({
+          where: { reference },
+          data: change,
+        });
+        if (!updated.count) throw fail(404, "Ticket not found");
+        if (change.status)
+          await tx.supportTicket.updateMany({
+            where: {
+              reference,
+              ...(["Resolved", "Closed"].includes(change.status) && {
+                resolvedAt: null,
+              }),
+            },
+            data: {
+              resolvedAt: ["Resolved", "Closed"].includes(change.status)
+                ? new Date()
+                : null,
+            },
+          });
+        await tx.auditLog.create({
+          data: {
+            actorUserId: req.authUser!.id,
+            action: "support.update",
+            entityType: "SupportTicket",
+            entityId: reference,
+            metadata: change,
+          },
+        });
+      });
+      res.json({
+        success: true,
+        requestId: req.requestId,
+        data: { reference },
+      });
+    }),
+  );
+
+  return supportRouter;
+}

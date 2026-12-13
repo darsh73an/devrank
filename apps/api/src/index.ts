@@ -14,6 +14,7 @@ import {
 import { createRecruiterResumeRouter } from "./routes/candidateResumes";
 import { createRecruiterRouter } from "./routes/recruiter";
 
+import { createSupportRouter } from "./routes/support";
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
 
@@ -42,6 +43,8 @@ app.use("/api/v1/public/scorecards", publicScorecardRouter);
 app.use("/api/v1/recruiter", createRecruiterResumeRouter());
 app.use("/api/v1/recruiter", createRecruiterRouter());
 app.use("/api/v1/recruiter-applications", createApplicantRouter());
+app.use("/api/v1/support", createSupportRouter());
+app.use("/api/v1/admin/support", createSupportRouter(undefined, true));
 app.use("/api/v1/admin", adminRouter);
 app.use("/api/v1/webhooks", webhooksRouter);
 app.get("/health", (_request, response) => {

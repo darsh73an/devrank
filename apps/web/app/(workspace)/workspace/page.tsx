@@ -20,6 +20,11 @@ export default async function WorkspacePage() {
         <header className="page-heading">
           <h1>{canReview ? "Admin workspace" : "Workspace access"}</h1>
         </header>
+        {canReview && (
+          <Link href="/workspace/support" className="action action-secondary">
+            Support Tickets
+          </Link>
+        )}
         {canReview ? (
           <Link
             className="action action-primary"

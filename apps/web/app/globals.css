@@ -918,3 +918,15 @@
     }
   }
 }
+
+.support-form :is(input:not([hidden]), select, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-bg);
+  color: var(--color-text);
+}

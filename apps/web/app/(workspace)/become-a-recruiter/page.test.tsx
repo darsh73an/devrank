@@ -115,20 +115,18 @@ it.each(["offline", "internal error", "forbidden"])(
     if (failure === "offline")
       request.mockRejectedValueOnce(new Error("private host"));
     else
-      request
-        .mockResolvedValueOnce(success(candidate))
-        .mockResolvedValueOnce(
-          Response.json(
-            {
-              success: false,
-              error: {
-                code: failure === "forbidden" ? "FORBIDDEN" : "INTERNAL_ERROR",
-                message: "private detail",
-              },
+      request.mockResolvedValueOnce(success(candidate)).mockResolvedValueOnce(
+        Response.json(
+          {
+            success: false,
+            error: {
+              code: failure === "forbidden" ? "FORBIDDEN" : "INTERNAL_ERROR",
+              message: "private detail",
             },
-            { status: failure === "forbidden" ? 403 : 500 },
-          ),
-        );
+          },
+          { status: failure === "forbidden" ? 403 : 500 },
+        ),
+      );
     const page = await render();
     expect(page).toContain('role="alert"');
     expect(page).toContain(
