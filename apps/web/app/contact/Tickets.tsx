@@ -6,7 +6,6 @@ import {
   supportPriority,
   supportStatus,
 } from "@devrank/contracts";
-import { PublicNav } from "../../components/nav/PublicNav";
 import { apiFetch } from "../../lib/api";
 import { getSessionToken } from "../../lib/session";
 import { updateTicket } from "./actions";
@@ -70,7 +69,6 @@ export async function Tickets({
   }
   return (
     <>
-      {admin && <PublicNav signedIn />}
       <main
         id="main-content"
         className="site-container page-heading py-8 space-y-4"

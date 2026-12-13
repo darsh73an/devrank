@@ -11,7 +11,7 @@ export default async function ReviewLayout({
   if (user.role !== "admin") redirect(workspacePath(user));
   return (
     <>
-      <PublicNav signedIn />
+      <PublicNav signedIn admin />
       <main id="main-content" className="mx-auto max-w-5xl px-4 py-8 space-y-5">
         <Link className="nav-link" href="/workspace">
           Admin workspace

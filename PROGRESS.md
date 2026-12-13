@@ -4,6 +4,12 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Mobile workspace navigation · December 13, 2026
+
+Below 1024 px, Candidate, Recruiter and Admin headers expose a three-line menu alongside the DevRank brand, theme toggle and account control. Candidate and Recruiter menus reuse their desktop links and active states. Recruiter links retain the selected job and blind-review parameters. The Admin menu includes the workspace, recruiter applications, support tickets and existing public destinations.
+
+Chromium checked each role at 320, 375, 425, 768 and 1280 px using rendered workspace components and production CSS with fixture routing and account controls. Checks covered header fit, visible controls, desktop navigation, active links, keyboard focus, Escape, outside clicks, link selection, light and dark themes, and reduced motion. All 84 web tests, repository typecheck, lint, format check and production build passed.
+
 ## Navigation loading and page transitions · December 13, 2026
 
 **Recruiter sign-in.** The development server and the earlier verification build shared `apps/web/.next`. The production route regex still matched the sign-in catch-all, but the rewritten server page manifest listed only Home, Methodology and Contact. Inserting that manifest into a disposable copy of a working production build reproduced the CTA’s HTTP 307 followed by a sign-in 404. The complete manifest served sign-in and its catch-all subpaths with HTTP 200, including with Clerk unconfigured. Future concurrent dev and production checks should use separate build directories.

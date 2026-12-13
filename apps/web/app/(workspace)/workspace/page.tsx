@@ -11,7 +11,7 @@ export default async function WorkspacePage() {
   const canReview = account.role === "admin" && account.onboardingComplete;
   return (
     <>
-      <PublicNav signedIn />
+      <PublicNav signedIn admin={canReview} />
       <main
         id="main-content"
         tabIndex={-1}
