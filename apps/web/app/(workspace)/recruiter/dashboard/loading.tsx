@@ -2,7 +2,7 @@ import { Card, CardContent, Skeleton } from "../../../../components/ui";
 
 export default function Loading() {
   return (
-    <section className="space-y-4 py-6" aria-busy="true">
+    <section className="space-y-4 py-6" aria-busy="true" data-route-loading="">
       <header className="page-heading">
         <h1>Recruiter dashboard</h1>
       </header>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   PLATFORM_METADATA,
@@ -251,9 +252,13 @@ export function Evaluation({
         <Alert variant="error">
           {pollError}
           {expired && (
-            <a href="/sign-in" className="ml-2 font-medium underline">
+            <Link
+              prefetch={false}
+              href="/sign-in"
+              className="ml-2 font-medium underline"
+            >
               Sign in
-            </a>
+            </Link>
           )}
         </Alert>
       )}

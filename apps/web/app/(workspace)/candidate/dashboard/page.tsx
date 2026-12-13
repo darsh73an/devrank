@@ -110,9 +110,13 @@ export default async function CandidateDashboard({
               {report.status === "rejected" && report.reason.status !== 404
                 ? "The assessment report is temporarily unavailable."
                 : "This assessment snapshot is unavailable."}{" "}
-              <a href={dashboardUrl(reportRole)} className={linkStyle}>
+              <Link
+                prefetch={false}
+                href={dashboardUrl(reportRole)}
+                className={linkStyle}
+              >
                 Open latest assessment
-              </a>
+              </Link>
             </Alert>
           )}
         </div>

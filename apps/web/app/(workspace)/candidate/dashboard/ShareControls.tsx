@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -159,9 +160,9 @@ export function ShareControls({
           <Alert variant="error">
             {operation.message.text}{" "}
             {expiredSession && (
-              <a className={linkStyle} href="/sign-in">
+              <Link prefetch={false} className={linkStyle} href="/sign-in">
                 Sign in
-              </a>
+              </Link>
             )}
           </Alert>
         ) : (

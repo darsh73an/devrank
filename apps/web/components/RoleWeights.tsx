@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   DEVELOPER_ROLE_METADATA,
@@ -57,9 +58,13 @@ export function RoleWeights() {
           <p>{primaryEvaluationFocus}</p>
         )}
       </div>
-      <a href="/methodology#role-weights" className="weights-footer">
+      <Link
+        prefetch={false}
+        href="/methodology#role-weights"
+        className="weights-footer"
+      >
         How scores are calculated <Icon name="arrow" />
-      </a>
+      </Link>
     </section>
   );
 }

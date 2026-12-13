@@ -267,6 +267,28 @@
     color: var(--color-brand-foreground);
   }
 
+  .public-nav-links [aria-current="page"] {
+    position: relative;
+    background-color: var(--color-brand-subtle);
+    color: var(--color-brand);
+  }
+
+  .public-nav-links [aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0.65rem;
+    bottom: 1px;
+    border-bottom: 2px solid currentColor;
+  }
+
+  .public-nav-links .action-primary[aria-current="page"] {
+    border-color: currentColor;
+  }
+
+  .public-nav-links [aria-current="page"]:hover {
+    color: var(--color-brand-hover);
+  }
+
   .action-secondary {
     border-color: var(--color-border-control);
     background: var(--color-bg-subtle);
@@ -929,4 +951,48 @@
   border-radius: 0.5rem;
   background: var(--color-bg);
   color: var(--color-text);
+}
+
+@layer components {
+  .navigation-progress {
+    position: fixed;
+    z-index: 45;
+    inset: var(--site-header-height, 0px) 0 auto;
+    height: 2px;
+    pointer-events: none;
+    overflow: hidden;
+    background: var(--color-brand);
+    opacity: 0;
+    transition: opacity 160ms ease-out;
+  }
+
+  .navigation-progress[data-pending],
+  body:has([data-route-loading]:not([hidden] *)) .navigation-progress {
+    opacity: 1;
+    background: var(--color-brand-subtle);
+    transition-duration: 70ms;
+
+    &::after {
+      content: "";
+      display: block;
+      width: 45%;
+      height: 100%;
+      background: var(--color-brand);
+      animation: navigation-sweep 1.25s ease-in-out infinite alternate;
+    }
+  }
+
+  @keyframes navigation-sweep {
+    to {
+      transform: translateX(123%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .navigation-progress,
+    .navigation-progress::after {
+      transition: none;
+      animation: none !important;
+    }
+  }
 }

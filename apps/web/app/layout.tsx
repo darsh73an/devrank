@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { NavigationFeedback } from "../components/nav/NavigationFeedback";
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "../lib/theme";
@@ -40,7 +42,14 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const content = <ThemeProvider>{children}</ThemeProvider>;
+  const content = (
+    <ThemeProvider>
+      <Suspense fallback={null}>
+        <NavigationFeedback />
+      </Suspense>
+      {children}
+    </ThemeProvider>
+  );
   return (
     <html lang="en" suppressHydrationWarning>
       <body>

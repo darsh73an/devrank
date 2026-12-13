@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { ticketReference } from "@devrank/contracts";
 import Link from "next/link";
 import {
@@ -69,7 +70,7 @@ export async function Tickets({
   }
   return (
     <>
-      <PublicNav signedIn />
+      {admin && <PublicNav signedIn />}
       <main
         id="main-content"
         className="site-container page-heading py-8 space-y-4"
@@ -170,7 +171,11 @@ export async function Tickets({
                     </p>
                   ))}
                 </div>
-                <form className="ui-card p-4 support-form flex flex-wrap gap-3">
+                <Form
+                  action={path}
+                  prefetch={false}
+                  className="ui-card p-4 support-form flex flex-wrap gap-3"
+                >
                   <label>
                     Search
                     <input name="q" defaultValue={query.get("q") || ""} />
@@ -189,7 +194,7 @@ export async function Tickets({
                     </label>
                   ))}
                   <button className="action action-secondary">Filter</button>
-                </form>
+                </Form>
               </>
             )}
             {body.tickets.length ? (

@@ -1,10 +1,11 @@
+import { SiteHeader } from "./SiteHeader";
 import { UserButton } from "@clerk/nextjs";
 import { Brand } from "./Brand";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function WorkspaceHeader({ role }: { role: "Candidate" | "Recruiter" }) {
   return (
-    <header className="site-header">
+    <SiteHeader>
       <div className="workspace-container flex h-15 items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <Brand />
@@ -18,6 +19,6 @@ export function WorkspaceHeader({ role }: { role: "Candidate" | "Recruiter" }) {
           <UserButton />
         </div>
       </div>
-    </header>
+    </SiteHeader>
   );
 }

@@ -7,6 +7,7 @@ export default function Loading() {
       tabIndex={-1}
       className="workspace-container py-8"
       aria-busy="true"
+      data-route-loading=""
     >
       <Card className="max-w-2xl">
         <CardContent className="space-y-3">

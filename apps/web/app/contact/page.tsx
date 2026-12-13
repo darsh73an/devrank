@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { currentUser } from "@clerk/nextjs/server";
 import { clerkConfigured } from "../../lib/auth-config";
-import { PublicNav } from "../../components/nav/PublicNav";
 import { PublicFooter } from "../../components/nav/PublicFooter";
 import { ContactForm } from "./Form";
 const faq = [
@@ -68,7 +67,6 @@ export default async function ContactPage() {
   const user = clerkConfigured ? await currentUser() : null;
   return (
     <>
-      <PublicNav signedIn={!!user} />
       <main
         id="main-content"
         className="site-container py-8 space-y-5 page-heading"

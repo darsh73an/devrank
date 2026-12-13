@@ -2,7 +2,11 @@ import { Card, CardContent, Skeleton } from "../../../../components/ui";
 
 export default function Loading() {
   return (
-    <section className="max-w-3xl space-y-4" aria-busy="true">
+    <section
+      className="max-w-3xl space-y-4"
+      aria-busy="true"
+      data-route-loading=""
+    >
       <header className="page-heading">
         <h1>Evaluation setup</h1>
       </header>

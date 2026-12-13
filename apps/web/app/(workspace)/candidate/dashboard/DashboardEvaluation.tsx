@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
@@ -76,12 +77,13 @@ export function DashboardEvaluation({
           onConsent={() => router.push("/candidate/onboarding?step=consent")}
         />
         {evaluation.manualFallbackPlatforms.length > 0 && (
-          <a
+          <Link
+            prefetch={false}
             href="/candidate/onboarding?step=platforms"
             className={`text-sm ${linkStyle}`}
           >
             Review linked accounts
-          </a>
+          </Link>
         )}
       </CardContent>
       {manual && (

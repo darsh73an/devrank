@@ -1,5 +1,6 @@
 "use client";
 
+import Form from "next/form";
 import { EmptyState } from "../../../../components/ui";
 
 import Link from "next/link";
@@ -181,7 +182,7 @@ function DiscoveryFilters({
 }) {
   const value = (key: string) => String(filters[key] ?? "");
   return (
-    <form action={workspacePath} className="space-y-2">
+    <Form prefetch={false} action={workspacePath} className="space-y-2">
       <input type="hidden" name="tab" value="discovery" />
       {job && <input type="hidden" name="job" value={job.id} />}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -355,7 +356,7 @@ function DiscoveryFilters({
           Reset filters
         </Link>
       </div>
-    </form>
+    </Form>
   );
 }
 

@@ -1,6 +1,8 @@
+import { SiteHeader } from "./SiteHeader";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 import { Brand } from "./Brand";
+import { PublicNavLinks } from "./PublicNavLinks";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function PublicNav({
@@ -11,28 +13,13 @@ export function PublicNav({
   minimal?: boolean;
 }) {
   return (
-    <header className="site-header">
+    <SiteHeader>
       <nav
         className="site-container flex min-h-15 flex-wrap py-2 items-center justify-between gap-2"
         aria-label="Main navigation"
       >
         <Brand />
-        {!minimal && (
-          <div className="order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 sm:order-none sm:w-auto sm:mr-auto">
-            <Link href="/" className="nav-link">
-              Home
-            </Link>
-            <Link href="/methodology" className="nav-link">
-              Methodology
-            </Link>
-            <Link href="/contact" className="nav-link">
-              Contact Us
-            </Link>
-            <a href="/become-a-recruiter" className="action action-primary">
-              Become a Recruiter
-            </a>
-          </div>
-        )}
+        {!minimal && <PublicNavLinks />}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <ThemeToggle />
           {!minimal &&
@@ -50,6 +37,6 @@ export function PublicNav({
             ))}
         </div>
       </nav>
-    </header>
+    </SiteHeader>
   );
 }
