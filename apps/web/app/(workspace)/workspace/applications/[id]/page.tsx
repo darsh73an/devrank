@@ -1,3 +1,4 @@
+import { StatusBadge } from "../../../../../components/ui/StatusBadge";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -33,7 +34,7 @@ export default async function ReviewPage({
       <header className="page-heading">
         <h1>{row.fullName}</h1>
         <p>
-          {row.email} · {row.status}
+          {row.email} · <StatusBadge status={row.status} />
         </p>
       </header>
       <Information values={row.details} />

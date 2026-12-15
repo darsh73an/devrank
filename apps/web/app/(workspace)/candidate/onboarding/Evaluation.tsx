@@ -1,4 +1,6 @@
 "use client";
+import { StatusBadge } from "../../../../components/ui/StatusBadge";
+import { Tooltip } from "../../../../components/ui/Tooltip";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -7,7 +9,7 @@ import {
   type CollectionStatusResponse,
   type PlatformAccount,
 } from "@devrank/contracts";
-import { Alert, Badge, Button } from "../../../../components/ui";
+import { Alert, Button } from "../../../../components/ui";
 import { readEvaluation, startEvaluation } from "./actions";
 import type { Operation } from "../../../../lib/use-operation";
 
@@ -135,6 +137,28 @@ export function Evaluation({
     if (!result || "error" in result) await refresh();
   }
 
+  const disabledReason = !consent
+    ? "Grant data collection permission before submitting."
+    : expired
+      ? "Sign in again before submitting."
+      : retryAt
+        ? "Wait until the retry time shown above."
+        : undefined;
+  const submitButton = (
+    <Button
+      type="button"
+      loading={operation.busy}
+      disabled={Boolean(disabledReason)}
+      className={disabledReason ? "pointer-events-none" : undefined}
+      onClick={() => void submit()}
+    >
+      {status === "failed"
+        ? "Retry evaluation"
+        : status === "done"
+          ? "Start a new evaluation"
+          : "Submit evaluation"}
+    </Button>
+  );
   return (
     <div className="space-y-4">
       {!consent && (
@@ -163,17 +187,18 @@ export function Evaluation({
             className="flex items-center justify-between gap-2"
             role="status"
           >
-            <Badge
-              variant={
+            <StatusBadge
+              status={
                 status === "failed"
-                  ? "danger"
+                  ? "failed"
                   : status === "done"
-                    ? "success"
-                    : "info"
+                    ? "completed"
+                    : status === "pending"
+                      ? "pending"
+                      : "processing"
               }
-            >
-              {statusLabels[status]}
-            </Badge>
+              label={statusLabels[status]}
+            />
             <span className="text-sm tabular-nums">
               {Math.round(progressPercentage)}%
             </span>
@@ -269,20 +294,19 @@ export function Evaluation({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {!active && (
-          <Button
-            type="button"
-            loading={operation.busy}
-            disabled={!consent || expired || Boolean(retryAt)}
-            onClick={() => void submit()}
-          >
-            {status === "failed"
-              ? "Retry evaluation"
-              : status === "done"
-                ? "Start a new evaluation"
-                : "Submit evaluation"}
-          </Button>
-        )}
+        {!active &&
+          (disabledReason ? (
+            <Tooltip text={disabledReason}>
+              <span
+                className="inline-flex cursor-help"
+                aria-label="Evaluation submission unavailable"
+              >
+                {submitButton}
+              </span>
+            </Tooltip>
+          ) : (
+            submitButton
+          ))}
         {!active && (
           <Button type="button" variant="ghost" onClick={() => void refresh()}>
             Refresh status

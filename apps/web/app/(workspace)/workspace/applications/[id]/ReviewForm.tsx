@@ -1,8 +1,9 @@
 "use client";
+import { ConfirmAction } from "../../../../../components/ui/ConfirmAction";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useOperation } from "../../../../../lib/use-operation";
-import { Button, Alert } from "../../../../../components/ui";
+import { Alert } from "../../../../../components/ui";
 import { createInvitation } from "../../actions";
 import { review } from "./actions";
 export function ReviewForm({
@@ -16,26 +17,36 @@ export function ReviewForm({
     operation = useOperation();
   const [reason, setReason] = useState("");
   function decide(status: "Approved" | "Rejected") {
-    void operation.execute(
+    return operation.execute(
       () => review(id, status === "Approved" ? { status } : { status, reason }),
-      () => router.refresh(),
+      () => {
+        router.refresh();
+        return "Application decision recorded.";
+      },
     );
   }
   if (renew)
     return (
       <div>
-        <Button
+        <ConfirmAction
+          title="Issue replacement invitation?"
+          confirmLabel="Issue invitation"
+          confirmVariant="primary"
+          consequence="A new invitation token will be issued for this approved applicant."
           loading={operation.busy}
-          onClick={() =>
-            void operation.execute(
+          run={() =>
+            operation.execute(
               () => createInvitation({ applicationId: id }),
-              () => router.refresh(),
+              () => {
+                router.refresh();
+                return "Replacement invitation issued.";
+              },
             )
           }
         >
           Issue replacement invitation
-        </Button>
-        {operation.message && (
+        </ConfirmAction>
+        {operation.message?.error && (
           <Alert variant="error">{operation.message.text}</Alert>
         )}
       </div>
@@ -53,19 +64,29 @@ export function ReviewForm({
         />
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={operation.busy} onClick={() => decide("Approved")}>
+        <ConfirmAction
+          title="Approve application?"
+          confirmLabel="Approve"
+          confirmVariant="primary"
+          consequence="Approval issues an invitation for this applicant to accept recruiter access."
+          disabled={operation.busy}
+          run={() => decide("Approved")}
+        >
           Approve and issue invitation
-        </Button>
-        <Button
+        </ConfirmAction>
+        <ConfirmAction
+          title="Reject application?"
+          confirmLabel="Reject"
+          consequence="The application will be marked rejected. No recruiter invitation will be issued."
           variant="secondary"
           disabled={operation.busy}
-          onClick={() => decide("Rejected")}
+          run={() => decide("Rejected")}
         >
           Reject application
-        </Button>
+        </ConfirmAction>
       </div>
       {operation.busy && <p role="status">Recording decision…</p>}
-      {operation.message && (
+      {operation.message?.error && (
         <Alert variant="error">{operation.message.text}</Alert>
       )}
     </section>

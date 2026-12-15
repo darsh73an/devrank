@@ -1,4 +1,6 @@
 "use client";
+import { notify } from "../../../../components/ui/Toast";
+import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -62,6 +64,7 @@ export function ShareControls({
     setExpiredSession(
       Boolean(result && "error" in result && result.status === 401),
     );
+    return result;
   }
 
   function clearLink() {
@@ -96,21 +99,33 @@ export function ShareControls({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button
+          <ConfirmAction
+            title="Disable public sharing?"
+            consequence={
+              permission
+                ? "Any active public link will stop working. You can enable sharing again later."
+                : undefined
+            }
             size="sm"
             type="button"
             disabled={operation.busy || expiredSession}
             variant="ghost"
-            onClick={() => void changePermission()}
+            run={changePermission}
           >
             {permission ? "Disable public sharing" : "Enable public sharing"}
-          </Button>
+          </ConfirmAction>
           {permission && scoreId && (
-            <Button
+            <ConfirmAction
+              title="Replace active link?"
+              consequence={
+                activeLink
+                  ? "The current URL will stop working. Share the new URL with anyone who needs access."
+                  : undefined
+              }
               size="sm"
               type="button"
               disabled={operation.busy || expiredSession}
-              onClick={async () => {
+              run={async () => {
                 const result = await operation.execute(
                   () => createScorecardLink({ scoreId }),
                   (link) => {
@@ -128,18 +143,21 @@ export function ShareControls({
                 setExpiredSession(
                   Boolean(result && "error" in result && result.status === 401),
                 );
+                return result;
               }}
             >
               {activeLink ? "Replace active link" : "Create link"}
-            </Button>
+            </ConfirmAction>
           )}
           {activeLink && (
-            <Button
+            <ConfirmAction
+              title="Revoke link?"
+              consequence="Anyone using this URL will lose access to the published snapshot."
               size="sm"
               type="button"
               variant="secondary"
               disabled={operation.busy || expiredSession}
-              onClick={async () => {
+              run={async () => {
                 const result = await operation.execute(
                   deleteScorecardLink,
                   () => {
@@ -150,10 +168,11 @@ export function ShareControls({
                 setExpiredSession(
                   Boolean(result && "error" in result && result.status === 401),
                 );
+                return result;
               }}
             >
               Revoke link
-            </Button>
+            </ConfirmAction>
           )}
         </div>
         {operation.message?.error ? (
@@ -192,8 +211,10 @@ export function ShareControls({
                   try {
                     await navigator.clipboard.writeText(url);
                     setCopyMessage("Link copied.");
+                    notify("success", "Link copied.");
                   } catch {
                     setCopyMessage("Select the URL above to copy it.");
+                    notify("warning", "Select the URL above to copy it.");
                   }
                 }}
               >

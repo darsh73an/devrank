@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./GuardedLink";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "../ui/Icon";
 import { MobileWorkspaceMenu } from "./MobileWorkspaceMenu";

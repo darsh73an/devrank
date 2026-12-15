@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../../components/nav/GuardedLink";
 import type { ReactNode } from "react";
 import {
   DEVELOPER_ROLE_METADATA,

@@ -1,5 +1,5 @@
 import { WorkspaceNav } from "../../../../components/nav/WorkspaceNav";
-import Link from "next/link";
+import Link from "../../../../components/nav/GuardedLink";
 import type { ReactNode } from "react";
 import { tabs, tabTitles, type Tab, workspaceUrl } from "./queries";
 import { Icon, type IconName } from "../../../../components/ui/Icon";

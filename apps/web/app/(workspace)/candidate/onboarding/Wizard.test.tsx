@@ -385,6 +385,7 @@ describe("candidate evaluation setup", () => {
       "/candidate/onboarding/resume",
     );
     await click("Delete PDF");
+    await click("Confirm");
     expect(container.textContent).toContain("No resume uploaded.");
   });
 
@@ -415,6 +416,7 @@ describe("candidate evaluation setup", () => {
     await click("Grant Recruiter Resume Access");
     expect(button("Grant Data Collection & Evaluation")).toBeTruthy();
     await click("Revoke Recruiter Resume Access");
+    await click("Confirm");
     expect(button("Grant Recruiter Resume Access")).toBeTruthy();
     await click("Continue");
     expect(button("Submit evaluation").disabled).toBe(true);

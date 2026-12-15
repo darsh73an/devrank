@@ -1,6 +1,9 @@
 "use client";
+import { allowNavigation } from "../../../../lib/unsaved";
+import { useFormChanges } from "../../../../lib/unsaved";
+import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
 
-import Link from "next/link";
+import Link from "../../../../components/nav/GuardedLink";
 import {
   useEffect,
   useRef,
@@ -75,6 +78,7 @@ export function Wizard({
     resumeStep(profile.onboardingStep, !!profile.targetRole, step),
   );
   const [manualAccount, setManualAccount] = useState<PlatformAccount>();
+  const changes = useFormChanges();
   const heading = useRef<HTMLHeadingElement>(null);
   const changed = useRef(false);
   const operation = useOperation();
@@ -105,7 +109,9 @@ export function Wizard({
       () => updateProfile({ ...input, onboardingStep }),
       (updated) => {
         setProfile(updated);
+        changes.markSaved();
         navigate(next);
+        return "Evaluation setup saved.";
       },
     );
   }
@@ -123,7 +129,9 @@ export function Wizard({
     <Button
       type="button"
       disabled={operation.busy}
-      onClick={() => saveAndContinue()}
+      onClick={() => {
+        if (allowNavigation()) saveAndContinue();
+      }}
     >
       Continue
     </Button>
@@ -134,6 +142,8 @@ export function Wizard({
     case "role":
       content = (
         <form
+          ref={changes.ref}
+          inert={operation.busy}
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
@@ -186,6 +196,8 @@ export function Wizard({
     case "profile":
       content = (
         <form
+          ref={changes.ref}
+          inert={operation.busy}
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
@@ -291,25 +303,29 @@ export function Wizard({
               >
                 Download PDF
               </a>
-              <Button
+              <ConfirmAction
+                title="Delete resume?"
+                consequence="Your stored PDF will be removed. Upload a new copy to make it available again."
                 type="button"
                 size="sm"
                 variant="danger"
                 disabled={operation.busy}
-                onClick={() =>
-                  void operation.execute(removeResume, () => {
+                run={() =>
+                  operation.execute(removeResume, () => {
                     setHasResume(false);
                     return "Resume deleted.";
                   })
                 }
               >
                 Delete PDF
-              </Button>
+              </ConfirmAction>
             </div>
           ) : (
             <p className="text-sm text-foreground-muted">No resume uploaded.</p>
           )}
           <form
+            ref={changes.ref}
+            inert={operation.busy}
             className="space-y-3"
             onSubmit={async (event: FormEvent<HTMLFormElement>) => {
               event.preventDefault();
@@ -353,7 +369,9 @@ export function Wizard({
               <Button
                 type="button"
                 disabled={operation.busy}
-                onClick={() => saveAndContinue()}
+                onClick={() => {
+                  if (allowNavigation()) saveAndContinue();
+                }}
               >
                 {hasResume ? "Continue" : "Skip resume"}
               </Button>
@@ -365,6 +383,8 @@ export function Wizard({
     case "projects":
       content = (
         <form
+          ref={changes.ref}
+          inert={operation.busy}
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
@@ -400,7 +420,9 @@ export function Wizard({
               type="button"
               variant="ghost"
               disabled={operation.busy}
-              onClick={() => saveAndContinue()}
+              onClick={() => {
+                if (allowNavigation()) saveAndContinue();
+              }}
             >
               {profile.deploymentUrls.length
                 ? "Keep saved links"
@@ -425,6 +447,20 @@ export function Wizard({
             {ConsentPurposeSchema.options.map((purpose) => {
               const info = CONSENT_PURPOSE_METADATA[purpose];
               const granted = consents.permissions[purpose];
+              const consequences = {
+                data_collection:
+                  "New evaluations require this permission. Grant it again to resume assessment.",
+                recruiter_discovery:
+                  "Your profile will leave recruiter discovery and eligible recruiters will lose resume access.",
+                recruiter_outreach:
+                  "Recruiters will lose permission to move you to interview or offer in named review.",
+                contact_sharing:
+                  "Recruiters will lose access to your direct contact email.",
+                scorecard_sharing:
+                  "Any active public scorecard link will stop working.",
+                resume_sharing:
+                  "Eligible recruiters will lose download access to your stored resume.",
+              };
               return (
                 <li
                   key={purpose}
@@ -443,15 +479,17 @@ export function Wizard({
                         "Required to submit an evaluation."}
                     </p>
                   </div>
-                  <Button
+                  <ConfirmAction
+                    title={`Revoke ${info.label}?`}
+                    consequence={granted ? consequences[purpose] : undefined}
                     type="button"
                     size="sm"
                     className="w-22 justify-self-start"
                     variant="secondary"
                     disabled={operation.busy}
                     aria-label={`${granted ? "Revoke" : "Grant"} ${info.label}`}
-                    onClick={() =>
-                      void operation.execute(
+                    run={() =>
+                      operation.execute(
                         () =>
                           saveConsents({
                             consents: [{ purpose, granted: !granted }],
@@ -464,7 +502,7 @@ export function Wizard({
                     }
                   >
                     {granted ? "Revoke" : "Grant"}
-                  </Button>
+                  </ConfirmAction>
                 </li>
               );
             })}
@@ -525,7 +563,9 @@ export function Wizard({
                     position > furthest ||
                     (!profile.targetRole && position > 0)
                   }
-                  onClick={() => navigate(item)}
+                  onClick={() => {
+                    if (item !== section && allowNavigation()) navigate(item);
+                  }}
                   className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-medium whitespace-nowrap transition-colors max-[26rem]:px-1.5 max-[26rem]:text-[0.8125rem] enabled:hover:bg-surface-muted aria-[current=step]:bg-accent-subtle aria-[current=step]:text-accent disabled:opacity-50"
                 >
                   <span

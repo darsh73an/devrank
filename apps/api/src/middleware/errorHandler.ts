@@ -34,6 +34,10 @@ export const errorHandler: ErrorRequestHandler = (
     code = "VALIDATION_ERROR";
     message = "Request validation failed";
     details = error.issues;
+  } else if (error.code === "P1001") {
+    status = 503;
+    code = "SERVICE_UNAVAILABLE";
+    message = "DevRank is temporarily unavailable. Try again shortly.";
   } else if (error.code === "P2002") {
     status = 409;
     code = "CONFLICT";
@@ -79,7 +83,7 @@ export const errorHandler: ErrorRequestHandler = (
   } else if (error.status === 502 || error.statusCode === 502) {
     status = 502;
     code = "EXTERNAL_SERVICE_ERROR";
-    message = error.message || "External service request failed";
+    message = "External service request failed";
   } else if (error.status === 413 || error.statusCode === 413) {
     status = 413;
     code = "PAYLOAD_TOO_LARGE";
@@ -96,6 +100,15 @@ export const errorHandler: ErrorRequestHandler = (
     status = 400;
     code = "VALIDATION_ERROR";
     message = error.message;
+  }
+  if (status === 500 || error.code === "P1001") {
+    console.error("API request failed", {
+      requestId: req.requestId,
+      status,
+      code,
+      ...(error.code &&
+        /^P\d{4}$/.test(error.code) && { prismaCode: error.code }),
+    });
   }
   res.status(status).json(
     ApiErrorResponseSchema.parse({

@@ -1,7 +1,7 @@
 "use client";
 
 import { WorkspaceNav } from "./WorkspaceNav";
-import Link from "next/link";
+import Link from "./GuardedLink";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "../ui/Icon";
 

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./GuardedLink";
 import { Brand } from "./Brand";
 
 export function PublicFooter() {

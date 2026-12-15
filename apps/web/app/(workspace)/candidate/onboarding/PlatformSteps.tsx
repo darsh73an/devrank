@@ -1,4 +1,8 @@
 "use client";
+import { StatusBadge } from "../../../../components/ui/StatusBadge";
+import { Tooltip } from "../../../../components/ui/Tooltip";
+import { useFormChanges, useUnsavedChanges } from "../../../../lib/unsaved";
+import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
 
 import { useEffect, useRef, useState } from "react";
 import {
@@ -36,20 +40,29 @@ export function ManualStatsDialog({
   onSave: (account: PlatformAccount) => void;
   onClose: () => void;
 }) {
+  const changes = useFormChanges();
   const dialog = useRef<HTMLDialogElement>(null);
   const operation = useOperation();
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
 
+  const allowClose = () =>
+    !operation.busy &&
+    (!changes.isDirty() || window.confirm("Discard unsaved stats?"));
   return (
     <dialog
       ref={dialog}
+      onCancel={(event) => {
+        if (!allowClose()) event.preventDefault();
+      }}
       onClose={onClose}
       aria-labelledby="manual-stats-title"
       className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-line bg-surface p-5 text-foreground shadow-lg backdrop:bg-scrim/60"
     >
       <form
+        inert={operation.busy}
+        ref={changes.ref}
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
@@ -111,7 +124,10 @@ export function ManualStatsDialog({
           <Button
             type="button"
             variant="ghost"
-            onClick={() => dialog.current?.close()}
+            disabled={operation.busy}
+            onClick={() => {
+              if (allowClose()) dialog.current?.close();
+            }}
           >
             Cancel
           </Button>
@@ -141,6 +157,7 @@ export function PlatformSteps({
 }) {
   const [selected, setSelected] = useState<Platform>("github");
   const [handle, setHandle] = useState("");
+  useUnsavedChanges(() => handle.length > 0);
   const [unavailable, setUnavailable] = useState<Platform[]>([]);
   const [now, setNow] = useState(Date.now);
 
@@ -160,6 +177,7 @@ export function PlatformSteps({
         </p>
       ) : (
         <form
+          inert={operation.busy}
           className="grid items-end gap-3 sm:grid-cols-[1fr_2fr_auto]"
           onSubmit={(event) => {
             event.preventDefault();
@@ -229,10 +247,13 @@ export function PlatformSteps({
         </form>
       )}
       {!accounts.length && (
-        <EmptyState
-          title="No accounts linked"
-          description="You can add them now or continue and return later."
-        />
+        <div className="space-y-2">
+          <StatusBadge status="disconnected" label="Disconnected" />
+          <EmptyState
+            title="No accounts linked"
+            description="You can add them now or continue and return later."
+          />
+        </div>
       )}
       {accounts.some(({ platform }) => platform !== "github") && (
         <p className="text-sm text-foreground-muted">
@@ -286,15 +307,35 @@ export function PlatformSteps({
                     </a>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <Badge variant={isVerified ? "success" : "default"}>
-                      {isVerified
-                        ? "Verified"
-                        : currentToken
-                          ? "Challenge pending"
-                          : expired
-                            ? "Challenge expired"
-                            : "Unverified"}
-                    </Badge>
+                    <StatusBadge status="connected" label="Connected" />
+                    <Tooltip
+                      text={
+                        isVerified
+                          ? "Ownership of this linked account has been checked."
+                          : "Verify ownership using the instructions in the verification step."
+                      }
+                    >
+                      <span>
+                        <StatusBadge
+                          status={
+                            isVerified
+                              ? "verified"
+                              : currentToken
+                                ? "pending"
+                                : "unverified"
+                          }
+                          label={
+                            isVerified
+                              ? "Verified"
+                              : currentToken
+                                ? "Challenge pending"
+                                : expired
+                                  ? "Challenge expired"
+                                  : "Unverified"
+                          }
+                        />
+                      </span>
+                    </Tooltip>
                     {unavailable.includes(platform) && (
                       <Badge variant="warning">
                         Verification data unavailable
@@ -412,13 +453,15 @@ export function PlatformSteps({
                       </Button>
                     )}
                     {!verification && (
-                      <Button
+                      <ConfirmAction
+                        title={`Unlink ${platformLabel(platform)}?`}
+                        consequence="This account and its verification will be removed from your linked platforms. Link it again to use it for future evaluations."
                         type="button"
                         size="sm"
                         variant="ghost"
                         disabled={operation.busy}
-                        onClick={() =>
-                          void operation.execute(
+                        run={() =>
+                          operation.execute(
                             () => unlinkAccount(platform),
                             () => {
                               onUnlink(platform);
@@ -428,7 +471,7 @@ export function PlatformSteps({
                         }
                       >
                         Unlink {platformLabel(platform)}
-                      </Button>
+                      </ConfirmAction>
                     )}
                   </div>
                 )}

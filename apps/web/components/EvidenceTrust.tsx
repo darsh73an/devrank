@@ -6,21 +6,31 @@ import {
   type EvidenceStaleWarning,
   type Platform,
 } from "@devrank/contracts";
+import { StatusBadge } from "./ui/StatusBadge";
+import { Tooltip } from "./ui/Tooltip";
 import { Badge } from "./ui";
 
 export function EvidenceBadge({ label }: { label: EvidenceLabel }) {
+  const descriptions = {
+    verified: "DevRank checked the indicated evidence.",
+    fetched: "DevRank collected this information from its source.",
+    self_reported: "The candidate supplied this information.",
+    stale:
+      "This evidence is older than the freshness threshold for its source.",
+    unavailable: "This evidence was unavailable for the assessment.",
+  };
   return (
-    <Badge
-      variant={
-        label === "verified"
-          ? "success"
-          : label === "stale"
-            ? "warning"
-            : "default"
-      }
-    >
-      {EVIDENCE_LABELS[label]}
-    </Badge>
+    <Tooltip text={descriptions[label]}>
+      <span>
+        {label === "verified" ? (
+          <StatusBadge status={label} label={EVIDENCE_LABELS[label]} />
+        ) : (
+          <Badge variant={label === "stale" ? "warning" : "default"}>
+            {EVIDENCE_LABELS[label]}
+          </Badge>
+        )}
+      </span>
+    </Tooltip>
   );
 }
 

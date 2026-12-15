@@ -1,8 +1,11 @@
 "use client";
+import { allowNavigation } from "../../../../lib/unsaved";
+import { useFormChanges } from "../../../../lib/unsaved";
+import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
 
 import { EmptyState } from "../../../../components/ui";
 
-import Link from "next/link";
+import Link from "../../../../components/nav/GuardedLink";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -62,7 +65,7 @@ export function jobInput(form: FormData) {
 export function JobEditor({ job: initial }: { job?: JobPosting }) {
   const router = useRouter();
   const [job, setJob] = useState(initial);
-  const [confirmClose, setConfirmClose] = useState(false);
+  const changes = useFormChanges();
   const operation = useOperation();
 
   const newJob = initial ? (
@@ -80,8 +83,8 @@ export function JobEditor({ job: initial }: { job?: JobPosting }) {
       variant="ghost"
       disabled={operation.busy}
       onClick={() => {
+        if (!allowNavigation()) return;
         setJob(undefined);
-        setConfirmClose(false);
         operation.setMessage(undefined);
       }}
     >
@@ -120,6 +123,7 @@ export function JobEditor({ job: initial }: { job?: JobPosting }) {
       </div>
       <ActionMessage message={operation.message} />
       <form
+        ref={changes.ref}
         key={job?.id ?? "new"}
         className="space-y-3"
         onSubmit={(event) => {
@@ -140,9 +144,11 @@ export function JobEditor({ job: initial }: { job?: JobPosting }) {
             });
             return;
           }
+          const markSubmittedSaved = changes.capture();
           void operation.execute(
             () => saveJob(job?.id ?? null, parsed.data),
             (saved) => {
+              markSubmittedSaved();
               setJob(saved);
               router.refresh();
               return job ? "Job changes saved." : "Job created.";
@@ -282,50 +288,30 @@ export function JobEditor({ job: initial }: { job?: JobPosting }) {
             {job ? "Save changes" : "Create job"}
           </Button>
           {job && (
-            <Button
+            <ConfirmAction
               type="button"
               size="sm"
               variant="ghost"
               disabled={operation.busy}
-              onClick={() => setConfirmClose(true)}
+              title="Close listing?"
+              confirmLabel="Confirm close"
+              consequence="Closing ends pipeline updates and discards any unsaved listing edits. You can still view pipeline history."
+              run={() =>
+                operation.execute(
+                  () => closeJob(job.id),
+                  (saved) => {
+                    setJob(saved);
+                    router.refresh();
+                    return "Job closed.";
+                  },
+                )
+              }
             >
               Close listing
-            </Button>
+            </ConfirmAction>
           )}
         </div>
       </form>
-      {confirmClose && job && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-line p-2 text-sm">
-          <span>Close this listing and end pipeline updates?</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="danger"
-            loading={operation.busy}
-            onClick={() =>
-              void operation.execute(
-                () => closeJob(job.id),
-                (saved) => {
-                  setJob(saved);
-                  setConfirmClose(false);
-                  router.refresh();
-                  return "Job closed.";
-                },
-              )
-            }
-          >
-            Confirm close
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => setConfirmClose(false)}
-          >
-            Cancel
-          </Button>
-        </div>
-      )}
       {job?.id && !initial && (
         <Link
           className={`text-sm ${linkStyle}`}

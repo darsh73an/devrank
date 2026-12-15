@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useUnsavedChanges } from "../../../lib/unsaved";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { RecruiterApplicationInputSchema } from "@devrank/contracts";
 import { Alert, Button } from "../../../components/ui";
@@ -9,6 +10,11 @@ import { sections, labels } from "./fields";
 import { submitApplication } from "./actions";
 type Field = keyof typeof labels;
 type Values = Partial<Record<Field, string>>;
+function draftContent(values: Values) {
+  return JSON.stringify(
+    Object.keys(labels).map((key) => values[key as Field] ?? ""),
+  );
+}
 export function ApplicationForm({
   email,
   userId,
@@ -22,20 +28,31 @@ export function ApplicationForm({
   const [step, setStep] = useState(0);
   const [ready, setReady] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const submitted = useRef(false);
+  const saved = useRef(draftContent({ fullName: name ?? "" }));
+  const form = useRef<HTMLFormElement>(null);
+  useUnsavedChanges(
+    () =>
+      !submitted.current &&
+      (saved.current !== draftContent(values) ||
+        !!form.current?.querySelector("input[type=checkbox]:checked")),
+  );
   const key = "devrank-recruiter-draft-" + userId;
   const operation = useOperation();
   const router = useRouter();
   useEffect(() => {
     try {
       const draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
-      if (draft && typeof draft === "object")
-        setValues(
-          Object.fromEntries(
-            Object.entries(draft).filter(
-              ([k, v]) => Object.hasOwn(labels, k) && typeof v === "string",
-            ),
+      if (draft && typeof draft === "object") {
+        const restored = Object.fromEntries(
+          Object.entries(draft).filter(
+            ([k, v]) => Object.hasOwn(labels, k) && typeof v === "string",
           ),
         );
+        const restoredValues = restored as Values;
+        saved.current = draftContent(restoredValues);
+        setValues(restoredValues);
+      }
     } catch {
       /* Storage is optional. */
     }
@@ -45,6 +62,7 @@ export function ApplicationForm({
     if (ready)
       try {
         sessionStorage.setItem(key, JSON.stringify(values));
+        saved.current = draftContent(values);
       } catch {
         /* Storage is optional. */
       }
@@ -52,6 +70,7 @@ export function ApplicationForm({
   const group = sections[step];
   return (
     <form
+      ref={form}
       className="space-y-5"
       aria-busy={operation.busy}
       onSubmit={(event) => {
@@ -77,6 +96,7 @@ export function ApplicationForm({
               }),
             () => {
               try {
+                submitted.current = true;
                 sessionStorage.removeItem(key);
               } catch {
                 /* Storage is optional. */
@@ -205,7 +225,14 @@ export function ApplicationForm({
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setStep(step - 1)}
+              onClick={() => {
+                if (
+                  group ||
+                  !form.current?.querySelector("input:checked") ||
+                  window.confirm("Discard your declaration selections?")
+                )
+                  setStep(step - 1);
+              }}
             >
               Back
             </Button>

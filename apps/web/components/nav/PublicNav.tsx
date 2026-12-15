@@ -1,6 +1,6 @@
 import { AdminMenu } from "./AdminMenu";
 import { SiteHeader } from "./SiteHeader";
-import Link from "next/link";
+import Link from "./GuardedLink";
 import { UserButton } from "@clerk/nextjs";
 import { Brand } from "./Brand";
 import { PublicNavLinks } from "./PublicNavLinks";

@@ -77,6 +77,45 @@ describe("auth middleware", () => {
     },
   );
 
+  it("reports an unreachable account database as a sanitized, traceable 503", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const lookup = vi.spyOn(prisma.user, "findUnique").mockRejectedValueOnce(
+      Object.assign(new Error("private database connection details"), {
+        code: "P1001",
+      }),
+    );
+    try {
+      const app = express();
+      app.use(requestId);
+      app.use(
+        "/api/v1/auth",
+        createAuthRouter(createRequireAuth({ resolveToken: resolver })),
+      );
+      app.use(errorHandler);
+      const response = await request(app)
+        .get("/api/v1/auth/me")
+        .set("Authorization", "Bearer valid");
+      expect(response.status).toBe(503);
+      expect(response.body).toEqual({
+        success: false,
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "DevRank is temporarily unavailable. Try again shortly.",
+          requestId: response.headers["x-request-id"],
+        },
+      });
+      expect(log).toHaveBeenCalledWith("API request failed", {
+        requestId: response.body.error.requestId,
+        status: 503,
+        code: "SERVICE_UNAVAILABLE",
+        prismaCode: "P1001",
+      });
+    } finally {
+      lookup.mockRestore();
+      log.mockRestore();
+    }
+  });
+
   it("rejects a candidate on recruiter-only routes", async () => {
     const response = await request(appWithAuth(resolver))
       .get("/recruiter")

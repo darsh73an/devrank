@@ -1,3 +1,4 @@
+import { ToastRegion } from "../components/ui/Toast";
 import { Suspense } from "react";
 import { NavigationFeedback } from "../components/nav/NavigationFeedback";
 import type { Metadata } from "next";
@@ -48,6 +49,7 @@ export default function RootLayout({
         <NavigationFeedback />
       </Suspense>
       {children}
+      <ToastRegion />
     </ThemeProvider>
   );
   return (

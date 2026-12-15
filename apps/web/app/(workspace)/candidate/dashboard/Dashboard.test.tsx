@@ -754,6 +754,7 @@ it("pins the chosen snapshot, keeps the bearer URL in the current view, and revo
   );
   expect(container.textContent).toContain("Sharing this snapshot");
   await click("Revoke link");
+  await click("Confirm");
   expect(deleteScorecardLink).toHaveBeenCalledOnce();
   expect(container.querySelector("input")).toBeNull();
   expect(container.textContent).toContain("No active link");

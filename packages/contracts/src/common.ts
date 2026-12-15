@@ -75,6 +75,7 @@ export const ApiErrorCodeSchema = z.enum([
   "PAYLOAD_TOO_LARGE",
   "UNSUPPORTED_MEDIA_TYPE",
   "EXTERNAL_SERVICE_ERROR",
+  "SERVICE_UNAVAILABLE",
   "INTERNAL_ERROR",
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

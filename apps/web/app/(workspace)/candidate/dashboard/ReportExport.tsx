@@ -1,4 +1,5 @@
 "use client";
+import { notify } from "../../../../components/ui/Toast";
 
 import { useState } from "react";
 import {
@@ -41,6 +42,7 @@ export function ReportExport({
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     setMessage("JSON download started.");
+    notify("info", "JSON download started.");
   }
 
   async function copy() {
@@ -49,9 +51,11 @@ export function ReportExport({
       await navigator.clipboard.writeText(json);
       setManualCopy("");
       setMessage("Report copied as JSON.");
+      notify("success", "Report copied as JSON.");
     } catch {
       setManualCopy(json);
       setMessage("Select the report text below to copy it.");
+      notify("warning", "Select the report text below to copy it.");
     }
   }
 

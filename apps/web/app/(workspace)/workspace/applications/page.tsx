@@ -1,3 +1,4 @@
+import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import Link from "next/link";
 import {
   ApiSuccessResponseSchema,
@@ -67,7 +68,9 @@ export default async function ApplicationsPage({
                   </Link>
                 </td>
                 <td className="p-3">{item.companyName}</td>
-                <td className="p-3">{item.status}</td>
+                <td className="p-3">
+                  <StatusBadge status={item.status} />
+                </td>
                 <td className="p-3">
                   {new Date(item.createdAt).toLocaleDateString()}
                 </td>

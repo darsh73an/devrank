@@ -55,6 +55,9 @@ it("restores the account draft, validates each step and reviews declarations bef
       )!.set!.call(field, "https://linkedin.com/in/ada");
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    const canUnload = () =>
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(canUnload()).toBe(true);
     await submit();
     expect(host.querySelector('[aria-current="step"]')?.textContent).toContain(
       "Company",
@@ -79,6 +82,21 @@ it("restores the account draft, validates each step and reviews declarations bef
       terms: true,
     });
     expect(host.textContent).toContain("Please try again");
+    expect(canUnload()).toBe(false);
+    vi.mocked(submitApplication).mockResolvedValue({
+      data: {
+        id: "application",
+        status: "Pending",
+        email: "dev@example.test",
+        companyName: draft.companyName,
+        fullName: draft.fullName,
+        createdAt: "2026-12-15T00:00:00.000Z",
+        reviewedAt: null,
+      },
+    });
+    await submit();
+    expect(canUnload()).toBe(true);
+    expect(sessionStorage.getItem("devrank-recruiter-draft-test")).toBeNull();
   } finally {
     await act(() => root.unmount());
     host.remove();

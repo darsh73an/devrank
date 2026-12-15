@@ -1,3 +1,4 @@
+import { StatusBadge } from "../../../components/ui/StatusBadge";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -64,7 +65,8 @@ async function applicationContent() {
       {application && (
         <section className="ui-card p-5 space-y-2" role="status">
           <span className="text-sm">
-            {application.status} · {application.companyName}
+            <StatusBadge status={application.status} /> ·{" "}
+            {application.companyName}
           </span>
           <h2 className="text-xl">
             {application.status === "Pending"

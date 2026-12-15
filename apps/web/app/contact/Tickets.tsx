@@ -1,6 +1,9 @@
+import { TicketForm } from "./TicketForm";
+import { StatusBadge } from "../../components/ui/StatusBadge";
+import { EmptyState } from "../../components/ui";
 import Form from "next/form";
 import { ticketReference } from "@devrank/contracts";
-import Link from "next/link";
+import Link from "../../components/nav/GuardedLink";
 import {
   supportCategory,
   supportPriority,
@@ -79,14 +82,28 @@ export async function Tickets({
         </Link>
         {!body ? (
           <p role="alert">
-            Unable to load tickets. Check your access and try again.
+            Unable to load tickets. Check your access and try again.{" "}
+            <a
+              className="underline"
+              href={
+                path +
+                "?" +
+                (ref ? new URLSearchParams({ ticket: ref }) : query)
+              }
+            >
+              Retry loading tickets
+            </a>
           </p>
         ) : ref ? (
           <section className="ui-card p-5 space-y-4 break-words">
             <Link href={path}>Back to tickets</Link>
             <h2>{ticket.subject}</h2>
             <p>
-              {ref} · {ticket.category} · {displayStatus(ticket.status)}
+              {ref} · {ticket.category} ·{" "}
+              <StatusBadge
+                status={ticket.status}
+                label={displayStatus(ticket.status)}
+              />
             </p>
             <p className="whitespace-pre-wrap">{ticket.message}</p>
             {admin && (
@@ -109,25 +126,25 @@ export async function Tickets({
               </article>
             ))}
             {["Open", "InProgress"].includes(ticket.status) && (
-              <form
+              <TicketForm
+                label={
+                  admin && !ticket.ownerId
+                    ? "Save internal response"
+                    : "Post reply"
+                }
                 action={updateTicket.bind(null, admin, ref)}
-                className="support-form"
               >
                 <label>
                   Reply
                   <textarea name="message" required maxLength={6000} />
                 </label>
-                <button className="action action-primary">
-                  {admin && !ticket.ownerId
-                    ? "Save internal response"
-                    : "Post reply"}
-                </button>
-              </form>
+              </TicketForm>
             )}
             {admin && (
-              <form
+              <TicketForm
+                settings
+                label="Update ticket"
                 action={updateTicket.bind(null, true, ref)}
-                className="support-form grid gap-3 sm:grid-cols-3"
               >
                 {selects.slice(1).map(([k, opts]) => (
                   <label key={k}>
@@ -141,10 +158,7 @@ export async function Tickets({
                     </select>
                   </label>
                 ))}
-                <button className="action action-secondary">
-                  Update ticket
-                </button>
-              </form>
+              </TicketForm>
             )}
           </section>
         ) : (
@@ -223,7 +237,11 @@ export async function Tickets({
                           t.subject,
                           t.category,
                           ...(admin ? [t.email, t.priority] : []),
-                          displayStatus(t.status),
+                          <StatusBadge
+                            key="status"
+                            status={t.status}
+                            label={displayStatus(t.status)}
+                          />,
                           new Date(t.createdAt).toLocaleDateString(),
                         ].map((v, i) => (
                           <td key={i} className="p-2">
@@ -241,7 +259,10 @@ export async function Tickets({
                 </table>
               </div>
             ) : (
-              <p>No tickets found.</p>
+              <EmptyState
+                title="No tickets found"
+                description="Create a support request or change the selected filters."
+              />
             )}
             <nav className="flex gap-4">
               {page > 1 && <Link href={pageHref(page - 1)}>Previous</Link>}

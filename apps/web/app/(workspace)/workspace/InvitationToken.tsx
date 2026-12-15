@@ -1,4 +1,5 @@
 "use client";
+import { notify } from "../../../components/ui/Toast";
 import { useState } from "react";
 import type { RecruiterInvitation } from "@devrank/contracts";
 import { Button } from "../../../components/ui";
@@ -38,8 +39,10 @@ export function InvitationToken({
             try {
               await navigator.clipboard.writeText(invitation.token);
               setCopyMessage("Token copied.");
+              notify("success", "Token copied.");
             } catch {
               setCopyMessage("Reveal the token and copy it manually.");
+              notify("warning", "Reveal the token and copy it manually.");
             }
           }}
         >

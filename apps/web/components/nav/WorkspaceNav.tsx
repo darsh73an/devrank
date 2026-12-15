@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { MobileWorkspaceMenu } from "./MobileWorkspaceMenu";
-import Link from "next/link";
+import Link from "./GuardedLink";
 import type { ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 

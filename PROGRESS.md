@@ -4,6 +4,57 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Production improvement roadmap · Day 1 · Global UX components and feedback
+
+Candidate, recruiter, admin and support actions now use session-only toast feedback. Identical notices coalesce, delayed loading feedback clears on completion, and transient notices pause while focused or hovered. Forms retain inline errors and manual clipboard fallback instructions.
+
+Native confirmation dialogs describe the consequences of unlinking a platform, deleting a PDF, revoking consent, replacing or revoking a scorecard link, closing a listing, reviewing applications, reissuing invitations and updating ticket settings. Listing closure preserves pipeline history. Dialogs support cancellation, pending-state submission locks and retry after errors.
+
+Shared tooltips explain scores, evidence provenance, verification, unavailable evaluation submission and the theme control. Status badges combine text and icons with the existing theme colours. Buttons use the existing size scale, focus outline, pressed feedback and reduced-motion support. Support adds a message counter, ticket-list recovery link and an empty state.
+
+Profile and setup editors, job listings, recruiter declarations, support requests and ticket forms check current values before warning on navigation. The guard uses Next Link’s `onNavigate`, browser `beforeunload`, and cancellable history traversals where supported. The recruiter application retains its per-account session draft. Successfully autosaved values and reverted edits can be left without a warning.
+
+**Automated verification.** All 628 tests passed (16 contracts, 88 web, 225 API and 299 worker). Four new web tests cover toast deduplication and timers, confirmation cancellation and retry, form snapshots during a save, and tooltip interaction. Existing workflow tests now confirm destructive actions and distinguish autosaved recruiter fields from unsaved declarations. Two earlier runs of the existing BullMQ stalled-job test reported `worker_error` instead of `stalled`. The final full-suite run passed using a fresh disposable database and Redis namespace.
+
+Repository typecheck, lint, formatting, production build and `git diff --check` passed. A clean production build in a separate workspace copy succeeded after the temporary browser fixture was removed to free disk quota. Next reported its ESLint plugin detection warning. Verification used disposable PostgreSQL and Redis, and the temporary services were stopped.
+
+**Browser verification.** Chromium exercised the candidate setup wizard, recruiter job editor and admin review controls at 320, 375, 768 and 1440 px in both themes (24 combinations). Checks covered horizontal overflow, theme tooltips, mobile navigation, cancellation, focus restoration, unsaved-field and link navigation guards, and clipboard notifications. The dark-theme run used reduced motion. The 1440 px dark cases passed on a separate rerun after one fixture page timed out waiting for theme initialization. A separate ticket-reply fixture exercised pending feedback, a failed request, native reload protection and a successful retry. Role screens used fixture identities and account controls. Ticket mutations used a fixture server action.
+
+<details>
+<summary>Changed frontend files</summary>
+
+Paths below are relative to `apps/web`.
+
+- `app/(workspace)/become-a-recruiter/` — `ApplicationForm.test.tsx`, `ApplicationForm.tsx`, `page.tsx`
+- `app/(workspace)/candidate/dashboard/` — `Dashboard.test.tsx`, `ReportExport.tsx`, `ScoreSummary.tsx`, `ShareControls.tsx`
+- `app/(workspace)/candidate/onboarding/` — `Evaluation.tsx`, `PlatformSteps.tsx`, `Wizard.test.tsx`, `Wizard.tsx`
+- `app/(workspace)/recruiter/dashboard/` — `Jobs.tsx`, `WorkspaceFrame.tsx`, `ui.tsx`
+- `app/(workspace)/workspace/` — `InvitationToken.tsx`
+- `app/(workspace)/workspace/applications/[id]/` — `ReviewForm.tsx`, `page.tsx`
+- `app/(workspace)/workspace/applications/` — `page.tsx`
+- `app/contact/` — `Form.tsx`, `TicketForm.tsx`, `Tickets.tsx`, `page.tsx`
+- `app/` — `globals.css`, `layout.tsx`
+- `components/` — `EvidenceTrust.tsx`
+- `components/nav/` — `AdminMenu.tsx`, `Brand.tsx`, `CandidateNav.tsx`, `GuardedLink.tsx`, `PublicFooter.tsx`, `PublicNav.tsx`, `PublicNavLinks.tsx`, `ThemeToggle.tsx`, `WorkspaceNav.tsx`
+- `components/ui/` — `Button.tsx`, `ConfirmAction.tsx`, `Feedback.test.tsx`, `Icon.tsx`, `StatusBadge.tsx`, `Toast.tsx`, `Tooltip.tsx`
+- `lib/` — `unsaved.ts`, `use-operation.ts`
+
+</details>
+
+## Candidate dashboard account recovery · December 13, 2026
+
+The candidate layout and dashboard call `requireRole("candidate")`. Next.js can stream the initial page with HTTP 200 while `getAccount` obtains the Clerk session token and `fetchMe` sends it to Express at `GET /api/v1/auth/me`. After Clerk verification, auth middleware looks up the Clerk subject and its candidate and recruiter profiles through Prisma. During the outage this first lookup failed before account initialization, role checking or response serialization. The API returned its generic 500 envelope, which `requestApi` converted to the account-loading error seen by the page boundary.
+
+The running API returned 503 from `/ready`. No process was listening on the configured PostgreSQL port 55432, and the DevRank Compose containers were absent. The historical API request had no retained exception log. A direct account-shaped query against the configured database raised `PrismaClientKnownRequestError P1001` with “Can't reach database server at 127.0.0.1:55432”. A separate route probe using an existing candidate record, a local identity resolver and an unreachable PostgreSQL port reproduced the 500 and captured P1001 in the middleware lookup.
+
+Starting PostgreSQL and Redis with `docker compose up -d --wait postgres redis` reattached the existing named volumes. PostgreSQL logged that it skipped initialization. API readiness returned 200. All 12 migrations, including recruiter applications and support, were already applied. The Prisma schema diff was empty. Neither feature participates in the failing account query.
+
+The API now maps P1001 to HTTP 503 with a fixed retry message and a request ID. Server logs record the request ID and Prisma code without the exception text. An endpoint regression test checks both the response and log. The isolated outage probe returned 503 after the change.
+
+Read-only route checks returned 200 and completed onboarding for all six candidates, both recruiters and both admins. The role middleware admitted each account to its own role and returned 403 for the other two. Fingerprints matched before and after for accounts, profiles, linked platforms, consent grants, runs, scores, snapshots, recruiter applications and invitations. These checks supplied stored identities at the Clerk resolver boundary. The running API returned 401 for missing and invalid tokens. A sign-in or dashboard refresh in the affected browser was not independently observed.
+
+All 624 tests passed against isolated test stores (16 contract, 84 web, 225 API and 299 worker). Repository typecheck, lint, formatting, production build and whitespace checks passed. The production build used a separate workspace copy to protect the running Next.js development server.
+
 ## Mobile workspace navigation · December 13, 2026
 
 Below 1024 px, Candidate, Recruiter and Admin headers expose a three-line menu alongside the DevRank brand, theme toggle and account control. Candidate and Recruiter menus reuse their desktop links and active states. Recruiter links retain the selected job and blind-review parameters. The Admin menu includes the workspace, recruiter applications, support tickets and existing public destinations.

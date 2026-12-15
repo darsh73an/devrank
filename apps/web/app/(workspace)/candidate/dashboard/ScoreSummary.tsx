@@ -1,3 +1,4 @@
+import { Tooltip } from "../../../../components/ui/Tooltip";
 import {
   DEVELOPER_ROLE_METADATA,
   type PublicScorecardSchema,
@@ -63,7 +64,10 @@ export function ScoreSummary({
       <Card as="section" className="metric-card">
         <CardHeader>
           <h2>
-            <Icon name="chart" /> Developer Score
+            <Icon name="chart" />{" "}
+            <Tooltip text="Role-weighted assessment of the available coding and project evidence, on a 100-point scale.">
+              <span>Developer Score</span>
+            </Tooltip>
           </h2>
         </CardHeader>
         <div className="metric-body">
@@ -103,7 +107,10 @@ export function ScoreSummary({
       <Card as="section" className="metric-card">
         <CardHeader>
           <h2>
-            <Icon name="shield" /> Data Trust Score
+            <Icon name="shield" />{" "}
+            <Tooltip text="Measures confidence in the assessment evidence, including its sources and coverage.">
+              <span>Data Trust Score</span>
+            </Tooltip>
           </h2>
         </CardHeader>
         <div className="metric-body">

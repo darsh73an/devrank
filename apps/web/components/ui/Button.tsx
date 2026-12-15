@@ -13,13 +13,13 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<Variant, string> = {
   primary:
-    "bg-accent text-accent-foreground hover:bg-accent-hover border border-transparent shadow-[var(--shadow-card)]",
+    "bg-accent text-accent-foreground enabled:hover:bg-accent-hover border border-transparent shadow-[var(--shadow-card)]",
   secondary:
-    "bg-surface text-foreground hover:bg-surface-muted border border-control",
+    "bg-surface text-foreground enabled:hover:bg-surface-muted border border-control",
   ghost:
-    "bg-transparent text-foreground hover:bg-surface-muted border border-transparent",
+    "bg-transparent text-foreground enabled:hover:bg-surface-muted border border-transparent",
   danger:
-    "bg-destructive text-destructive-foreground hover:bg-destructive-hover border border-transparent",
+    "bg-destructive text-destructive-foreground enabled:hover:bg-destructive-hover border border-transparent",
 };
 
 const sizeStyles: Record<Size, string> = {
@@ -45,7 +45,7 @@ export function Button({
       aria-busy={loading || undefined}
       className={clsx(
         "inline-flex min-w-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap font-semibold transition-colors",
-        "disabled:opacity-50 disabled:cursor-not-allowed",
+        "enabled:active:shadow-none focus-visible:outline-accent disabled:opacity-50 disabled:cursor-not-allowed aria-busy:cursor-progress [&_svg]:shrink-0",
         variantStyles[variant],
         sizeStyles[size],
         className,

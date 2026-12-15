@@ -1,6 +1,9 @@
 "use client";
+import { notify } from "../../components/ui/Toast";
+import { Button, Alert } from "../../components/ui";
+import { useFormChanges } from "../../lib/unsaved";
 import { useRef, useState } from "react";
-import Link from "next/link";
+import Link from "../../components/nav/GuardedLink";
 import { supportCategory } from "@devrank/contracts";
 import { submitSupport } from "./actions";
 const cards = [
@@ -18,6 +21,8 @@ export function ContactForm({
   email: string;
   signedIn: boolean;
 }) {
+  const changes = useFormChanges();
+  const [length, setLength] = useState(0);
   const [category, select] = useState<string>(supportCategory.options[8]);
   const [busy, setBusy] = useState(false),
     [reference, confirm] = useState(""),
@@ -61,6 +66,7 @@ export function ContactForm({
         ))}
       </div>
       <form
+        ref={changes.ref}
         className="ui-card p-5 grid gap-4 sm:grid-cols-2 support-form"
         onSubmit={async (event) => {
           event.preventDefault();
@@ -74,10 +80,17 @@ export function ContactForm({
               new FormData(event.currentTarget),
               key.current,
             );
-            if (result.reference) confirm(result.reference);
-            else setError(result.error || "Submission failed.");
+            if (result.reference) {
+              confirm(result.reference);
+              notify("success", "Support request received.");
+            } else {
+              const message = result.error || "Submission failed. Try again.";
+              setError(message);
+              notify("error", message);
+            }
           } catch {
             setError("Unable to submit. Please try again.");
+            notify("error", "Unable to submit. Please try again.");
           } finally {
             lock.current = false;
             setBusy(false);
@@ -125,7 +138,17 @@ export function ContactForm({
         </label>
         <label className="sm:col-span-2">
           Message
-          <textarea name="message" required maxLength={6000} rows={5} />
+          <textarea
+            name="message"
+            required
+            maxLength={6000}
+            rows={5}
+            aria-describedby="message-length"
+            onChange={(e) => setLength(e.currentTarget.value.length)}
+          />
+          <small id="message-length" className="text-foreground-muted">
+            {length} / 6000
+          </small>
         </label>
         <input hidden name="website" tabIndex={-1} autoComplete="off" />
         <div className="sm:col-span-2 space-y-2">
@@ -139,13 +162,10 @@ export function ContactForm({
           {signedIn && !email && (
             <p>Verify your primary email before submitting.</p>
           )}
-          {error && <p role="alert">{error}</p>}
-          <button
-            className="action action-primary"
-            disabled={busy || (signedIn && !email)}
-          >
+          {error && <Alert variant="error">{error}</Alert>}
+          <Button loading={busy} disabled={busy || (signedIn && !email)}>
             {busy ? "Submitting…" : "Submit request"}
-          </button>
+          </Button>
         </div>
       </form>
     </>

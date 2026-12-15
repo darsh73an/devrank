@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../components/nav/GuardedLink";
 import { currentUser } from "@clerk/nextjs/server";
 import { clerkConfigured } from "../../lib/auth-config";
 import { PublicFooter } from "../../components/nav/PublicFooter";
