@@ -301,6 +301,27 @@ export async function findOwnerProfessionalProfile(
   return profile;
 }
 
+export async function getProfessionalProfileSummary(userId: string) {
+  const profile = await prisma.candidateProfile.findUnique({
+    where: { userId },
+    select: {
+      ...profileSelect,
+      id: true,
+      professionalSkills: { ...profileSelect.professionalSkills, take: 1 },
+      education: { ...profileSelect.education, take: 1 },
+      experience: { ...profileSelect.experience, take: 1 },
+      featuredProjects: { ...profileSelect.featuredProjects, take: 1 },
+    },
+  });
+  if (!profile) throw profileNotFound();
+  const data = serializeProfile(profile);
+  return {
+    id: profile.id,
+    headline: data.headline,
+    completeness: calculateCompleteness(data),
+  };
+}
+
 export async function getProfessionalVisibility(userId: string) {
   const profile = await prisma.candidateProfile.findUnique({
     where: { userId },

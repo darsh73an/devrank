@@ -4,6 +4,16 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Production improvement roadmap · Day 6 · Candidate dashboard and actionable insights
+
+The dashboard now shows professional profile completeness, role-specific assessment results, worker checkpoints, prioritized actions, comparable score progression, platform evidence and recent account activity. The detailed view retains component scoring, evidence and advisory feedback, JSON export, and scorecard sharing controls. A private, branded assessment PDF uses the selected snapshot’s authorized data. [Dashboard architecture](docs/ARCHITECTURE.md#candidate-dashboard)
+
+The dashboard reuses scoring and readiness rules, worker stages, profile completeness, notification preferences and platform observations. Two private read endpoints supplement the existing report and status APIs. No database migration or additional AI inference is required.
+
+**Automated verification.** The full suite passed 711 tests (18 contracts, 120 web, 274 API, 299 worker) on disposable PostgreSQL and Redis. The web suite and focused tooltip checks passed after correcting a browser-rendering issue. Typecheck, lint, formatting, the isolated production build and `git diff --check` passed.
+
+**Browser verification.** Chromium passed 40 fixture combinations across 320, 375, 768 and 1440 px in both themes, covering no assessment, one assessment, multiple assessments, failed evaluations with insufficient evidence, and incomplete profiles. Dark checks used reduced motion. The checks also exercised chart focus and Escape, role selection, score comparison, PDF download, report recovery, and the existing bell and mobile menu. The browser used fixture identity and API responses. API integration tests exercised real PostgreSQL ownership and privacy boundaries.
+
 ## Production improvement roadmap · Day 5 · Notification centre
 
 Candidates, recruiters and admins have a notification bell and an authenticated inbox at `/notifications`. The inbox supports unread counts, category and unread filters, cursor pagination, read and delete actions, and a shortcut to account preferences. The existing six role-scoped preferences retain their values and false defaults. Browser polling pauses in hidden tabs and refreshes after actions or on focus.

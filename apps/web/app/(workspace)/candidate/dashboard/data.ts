@@ -1,11 +1,15 @@
 import {
   ApiSuccessResponseSchema,
   CandidateReportSchema,
+  CandidateDashboardSchema,
   PublicScorecardSchema,
   ScorecardShareSchema,
   ScorecardShareStatusSchema,
 } from "@devrank/contracts";
 
+export const dashboardResponse = ApiSuccessResponseSchema(
+  CandidateDashboardSchema,
+);
 export const reportResponse = ApiSuccessResponseSchema(CandidateReportSchema);
 export const shareStatusResponse = ApiSuccessResponseSchema(
   ScorecardShareStatusSchema,

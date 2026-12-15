@@ -1,3 +1,5 @@
+"use client";
+
 import {
   EVIDENCE_LABELS,
   PLATFORM_METADATA,

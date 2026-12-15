@@ -20,3 +20,4 @@ export * from "./professionalProfile";
 export * from "./accountSettings";
 
 export * from "./notifications";
+export * from "./candidateDashboard";

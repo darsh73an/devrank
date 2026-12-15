@@ -1,0 +1,210 @@
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
+import {
+  DEVELOPER_ROLE_METADATA,
+  PLATFORM_METADATA,
+  type CandidateReportSchema,
+} from "@devrank/contracts";
+
+type Report = ReturnType<typeof CandidateReportSchema.parse>;
+const green = rgb(0.06, 0.33, 0.23);
+const ink = rgb(0.1, 0.15, 0.18);
+const muted = rgb(0.32, 0.38, 0.42);
+
+function printable(text: string, font: PDFFont) {
+  return Array.from(text.slice(0, 3000).replace(/\s+/g, " "), (character) => {
+    try {
+      font.encodeText(character);
+      return character;
+    } catch {
+      return "?";
+    }
+  }).join("");
+}
+
+export async function createAssessmentPdf(report: Report, name: string | null) {
+  const score = report.latestScore;
+  if (!score)
+    throw Object.assign(new Error("Score snapshot not found"), { status: 404 });
+
+  const document = await PDFDocument.create();
+  document.setTitle("DevRank Developer Assessment");
+  document.setAuthor("DevRank");
+  const regular = await document.embedFont(StandardFonts.Helvetica);
+  const bold = await document.embedFont(StandardFonts.HelveticaBold);
+  let page: PDFPage;
+  let y = 0;
+  function addPage() {
+    page = document.addPage([595, 842]);
+    page.drawText("DevRank  /  Developer Assessment", {
+      x: 48,
+      y: 797,
+      font: bold,
+      size: 12,
+      color: green,
+    });
+    page.drawLine({
+      start: { x: 48, y: 783 },
+      end: { x: 547, y: 783 },
+      thickness: 1,
+      color: green,
+    });
+    page.drawText(`DevRank  |  Candidate copy  |  ${document.getPageCount()}`, {
+      x: 48,
+      y: 34,
+      font: regular,
+      size: 9,
+      color: muted,
+    });
+    y = 753;
+  }
+  function write(
+    text: string,
+    { font = regular, size = 11, color = ink } = {},
+  ) {
+    const lines = printable(text, font);
+    let line = "";
+    function draw(value: string) {
+      if (y < 60) addPage();
+      page.drawText(value, { x: 48, y, font, size, color });
+      y -= size + 5;
+    }
+    for (const word of lines.split(" ")) {
+      const combined = line ? line + " " + word : word;
+      if (font.widthOfTextAtSize(combined, size) <= 499) {
+        line = combined;
+        continue;
+      }
+      if (line) draw(line);
+      line = "";
+      for (const character of word) {
+        if (font.widthOfTextAtSize(line + character, size) > 499) {
+          draw(line);
+          line = "";
+        }
+        line += character;
+      }
+    }
+    if (line) draw(line);
+    y -= 3;
+  }
+  function heading(text: string) {
+    if (y < 115) addPage();
+    y -= 10;
+    write(text, { font: bold, size: 13, color: green });
+  }
+
+  addPage();
+  write(name?.trim() || "DevRank candidate", { font: bold, size: 24 });
+  write(DEVELOPER_ROLE_METADATA[score.role].label, { size: 14 });
+  write(`Evaluation date: ${score.scoredAt.slice(0, 10)} (UTC)`);
+  write(
+    `Methodology: scoring v${score.scoringVersion ?? " unknown"} / rule v${score.scoringRuleVersion ?? " unknown"}`,
+  );
+  heading("Assessment overview");
+  write(
+    `Developer Score: ${score.overallScore === null ? "Withheld (insufficient evidence)" : score.overallScore + " / 100"}`,
+  );
+  write(`Interview readiness: ${score.readiness ?? "Unavailable"}`);
+  write(
+    `Evidence confidence: ${score.dataTrustScore === null ? "Unavailable" : score.confidenceLevel.replaceAll("_", " ") + " (" + Math.round(score.dataTrustScore * 100) + "% data trust)"}`,
+  );
+
+  heading("Component scores");
+  for (const component of score.componentBreakdown)
+    write(
+      `${component.label}: ${component.rawScore === null ? component.status : (component.isLowerBound ? "at least " : "") + component.rawScore + " / 100"}`,
+    );
+
+  heading("Evidence sources and limitations");
+  const evidence = report.evidence;
+  const observations = [
+    ...evidence.platformSnapshots,
+    ...evidence.codingObservations,
+  ];
+  const platformNames = (platforms: (keyof typeof PLATFORM_METADATA)[]) =>
+    [...new Set(platforms)]
+      .map((platform) => PLATFORM_METADATA[platform].displayName)
+      .join(", ") || "None recorded";
+  write(
+    `Verified account ownership: ${platformNames(evidence.verifiedOwnershipPlatforms)}`,
+  );
+  write(
+    `Platform-fetched observations: ${platformNames(observations.filter(({ origin }) => origin === "fetched").map(({ platform }) => platform))}`,
+  );
+  write(
+    `Self-reported observations: ${platformNames(observations.filter(({ origin }) => origin === "self_reported").map(({ platform }) => platform))}. Self-reported values are candidate supplied.`,
+  );
+  write(
+    `Missing required components: ${evidence.missingRequiredComponents.map((key) => score.componentBreakdown.find((item) => item.key === key)?.label ?? key).join(", ") || "None recorded"}`,
+  );
+  const staleEvidence = [
+    ...evidence.platformSnapshots,
+    ...evidence.repositoryEvidences,
+    ...evidence.deploymentVerifications,
+  ].filter(({ evidenceTrust }) => evidenceTrust?.freshness === "stale").length;
+  if (staleEvidence)
+    write(
+      `Outdated evidence records: ${staleEvidence}. The assessment reflects observations available at the evaluation date.`,
+    );
+  write(
+    "Ownership verification confirms an account link. Component values may use partial or unavailable evidence.",
+  );
+
+  const feedback = report.feedbackReport;
+  const components = score.componentBreakdown.filter(
+    ({ rawScore }) => rawScore !== null,
+  );
+  heading("Strengths");
+  const strongest = [...components].sort(
+    (a, b) => b.weightedScore - a.weightedScore,
+  )[0];
+  write(
+    strongest && score.overallScore !== null
+      ? `Highest weighted contribution: ${strongest.label}.`
+      : "No scored strength recorded.",
+  );
+  heading("Improvement areas");
+  const weakest = [...components].sort((a, b) => a.rawScore! - b.rawScore!)[0];
+  if (evidence.missingRequiredComponents.length)
+    write("Supply evidence for the missing required components listed above.");
+  else
+    write(
+      weakest
+        ? `Lowest observed component score: ${weakest.label}.`
+        : "Collect assessment evidence to identify improvement areas.",
+    );
+
+  heading(
+    feedback?.source === "openai"
+      ? "AI advisory feedback"
+      : "Advisory feedback",
+  );
+  if (feedback) {
+    write(
+      `Source: ${feedback.source === "openai" ? "AI-generated" : feedback.source === "deterministic" ? "Rule-based" : "Unspecified"}. Advisory feedback is separate from the scored assessment.`,
+    );
+    write(feedback.summary);
+    for (const strength of feedback.strengths.slice(0, 5))
+      write(`Strength: ${strength}`);
+    for (const gap of feedback.gaps.slice(0, 5))
+      write(`Improvement area: ${gap}`);
+    for (const action of feedback.actionPlan.slice(0, 5))
+      write(`${action.title}: ${action.description}`);
+    if (
+      [feedback.strengths, feedback.gaps, feedback.actionPlan].some(
+        (items) => items.length > 5,
+      )
+    )
+      write("See the dashboard for the full advisory feedback.");
+  } else {
+    write("No advisory feedback is available for this assessment.");
+  }
+
+  return document.save();
+}

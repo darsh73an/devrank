@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
   CandidateProfileSchema,
+  CandidateDashboardSchema,
   CandidateOnboardingStepSchema,
   CollectionRunSchema,
   CollectionStatusResponseSchema,
@@ -27,6 +28,7 @@ import {
   privateResponse,
 } from "./assessmentReports";
 import { candidateResumeRouter } from "./candidateResumes";
+import { getCandidateDashboard } from "../services/candidateDashboard";
 import { professionalProfileRouter } from "./professionalProfile";
 
 const deleteResponse = ApiSuccessResponseSchema(
@@ -74,6 +76,26 @@ export function createCandidateRouter(
       next(error);
     }
   });
+
+  router.get(
+    "/dashboard",
+    privateResponse,
+    ...guards,
+    async (req, res, next) => {
+      try {
+        const data = await getCandidateDashboard(req.authUser!.id);
+        res.json(
+          ApiSuccessResponseSchema(CandidateDashboardSchema).parse({
+            success: true,
+            data,
+            requestId: req.requestId,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   router.get("/profile", ...guards, async (req, res, next) => {
     try {

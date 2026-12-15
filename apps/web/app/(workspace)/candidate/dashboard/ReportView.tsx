@@ -153,7 +153,10 @@ function Feedback({ report }: { report: Report }) {
     <Card as="section">
       <CardContent className="space-y-3 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-sm">
+          <h2
+            id="advisory-feedback"
+            className="scroll-mt-20 flex items-center gap-2 text-sm"
+          >
             <Icon name="spark" className="text-accent" />
             Advisory feedback
           </h2>
@@ -380,9 +383,13 @@ function CodeAnalysis({ report }: { report: Report }) {
 export function ReportView({
   report,
   viewingHistory = false,
+  section = "all",
+  hideOverviewDate = false,
 }: {
   report: Report;
   viewingHistory?: boolean;
+  section?: "all" | "overview" | "details";
+  hideOverviewDate?: boolean;
 }) {
   const score = report.latestScore;
   const diff = report.difference;
@@ -406,6 +413,26 @@ export function ReportView({
       </Card>
     );
   const readiness = explainReadiness(score, report.evidence);
+  const overview = (
+    <div className="space-y-3">
+      {viewingHistory && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Badge>Selected snapshot</Badge>
+          <Link className={linkStyle} href={dashboardUrl(score.role)}>
+            View latest {DEVELOPER_ROLE_METADATA[score.role].shortLabel}{" "}
+            assessment
+          </Link>
+        </div>
+      )}
+      <ScoreSummary
+        score={score}
+        readinessDetail={<ReadinessExplanation {...readiness} />}
+        trustDetail={<TrustExplanation score={score} />}
+        hideDate={hideOverviewDate}
+      />
+    </div>
+  );
+  if (section === "overview") return overview;
   const exportReport = CandidateReportExportDataSchema.parse({
     ...report,
     latestScore: { ...score, readinessExplanation: readiness.reason },
@@ -425,21 +452,18 @@ export function ReportView({
   );
   return (
     <div className="space-y-3">
-      {viewingHistory && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge>Selected snapshot</Badge>
-          <Link className={linkStyle} href={dashboardUrl(score.role)}>
-            View latest {DEVELOPER_ROLE_METADATA[score.role].shortLabel}{" "}
-            assessment
-          </Link>
-        </div>
-      )}
-      <ScoreSummary
-        score={score}
-        readinessDetail={<ReadinessExplanation {...readiness} />}
-        trustDetail={<TrustExplanation score={score} />}
-      />
-      <ReportExport key={score.id} report={exportReport} />
+      {section === "all" && overview}
+      <div className="flex flex-wrap items-start gap-2">
+        {section === "details" && (
+          <a
+            className="action action-primary"
+            href={`/candidate/dashboard/assessment.pdf?scoreId=${encodeURIComponent(score.id)}&role=${score.role}`}
+          >
+            <Icon name="file" /> Download assessment PDF
+          </a>
+        )}
+        <ReportExport key={score.id} report={exportReport} />
+      </div>
       <Card as="section">
         <CardContent className="space-y-2 px-4 py-3">
           <h2 className="flex items-center gap-2 text-sm">
@@ -549,10 +573,23 @@ export function ReportView({
           </ul>
         </CardContent>
       </Card>
-      <EvaluationHistory history={report.history} score={score} />
+      {section === "all" && (
+        <EvaluationHistory history={report.history} score={score} />
+      )}
       <EvidenceOverview report={report} />
       <Feedback report={report} />
-      <CodeAnalysis report={report} />
+      {section === "all" ? (
+        <CodeAnalysis report={report} />
+      ) : (
+        <details className="rounded-lg border border-line bg-surface p-3">
+          <summary className="cursor-pointer text-sm font-medium">
+            Technical code analysis
+          </summary>
+          <div className="mt-3">
+            <CodeAnalysis report={report} />
+          </div>
+        </details>
+      )}
     </div>
   );
 }

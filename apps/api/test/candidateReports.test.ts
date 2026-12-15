@@ -176,6 +176,8 @@ beforeAll(async () => {
       "history",
       "quality",
       "history-window",
+      "dashboard",
+      "pdf",
       "reviewer",
       "unrelated",
     ].map((label) => {
@@ -915,6 +917,12 @@ describe("candidate assessment reports", () => {
       (await read().expect(200)).body.data,
     );
     expect(latest.history).toHaveLength(20);
+    expect(latest.comparisonBaseline).toMatchObject({
+      id: prior.id,
+      scoringVersion: 1,
+      scoringRuleVersion: 1,
+      scoredAt: at(1).toISOString(),
+    });
     expect(latest.history.some(({ id }) => id === prior.id)).toBe(false);
     expect(latest.difference).toMatchObject({
       priorScoreId: prior.id,
@@ -1378,4 +1386,177 @@ describe("private candidate resumes", () => {
       await scoreCollectionRun(prisma, owner.id, first.collectionRunId),
     ).toEqual(first);
   });
+});
+
+it("downloads a lightweight owner-only PDF for a stored assessment", async () => {
+  const label = "pdf";
+  const owner = await candidate(label);
+  const run = await makeRun(owner.id);
+  const score = await makeScore(
+    owner.id,
+    run.id,
+    78,
+    new Date("2026-12-02T12:00:00Z"),
+    {
+      scoringVersion: 1,
+      scoringRuleVersion: 2,
+    },
+  );
+  const path = `${reportPath}/assessment.pdf?scoreId=${score.id}&role=backend`;
+  const result = await download(path, label).expect(200);
+  expect(result.headers["content-type"]).toBe("application/pdf");
+  expect(result.headers["content-disposition"]).toContain(
+    "devrank-assessment.pdf",
+  );
+  expect(result.headers["cache-control"]).toBe("no-store");
+  expect(result.headers["x-content-type-options"]).toBe("nosniff");
+  const pdf = await PDFDocument.load(result.body);
+  expect(pdf.getTitle()).toBe("DevRank Developer Assessment");
+  expect(pdf.getPageCount()).toBeGreaterThan(0);
+  expect(result.body.length).toBeLessThan(32_000);
+  await browse().get(path).expect(401);
+  await download(path, "empty").expect(404);
+  await download(path, "reviewer").expect(403);
+  await download(path.replace("backend", "frontend"), label).expect(404);
+  await download(`${reportPath}/assessment.pdf`, "empty").expect(404);
+});
+
+it("projects only account-owned dashboard activity and matching cached platform observations", async () => {
+  const label = "dashboard";
+  const owner = await candidate(label);
+  const at = new Date("2026-12-02T12:00:00Z");
+  const observedAt = new Date("2026-12-03T12:00:00Z");
+  const run = await prisma.collectionRun.create({
+    data: {
+      candidateProfileId: owner.id,
+      status: "failed",
+      startedAt: at,
+      completedAt: observedAt,
+      errorMessage: privateText,
+      metadata: { internal: privateText },
+    },
+  });
+  await prisma.platformAccount.create({
+    data: {
+      candidateProfileId: owner.id,
+      platform: "github",
+      handle: "DashboardExample",
+      verificationToken: privateText,
+      createdAt: at,
+    },
+  });
+  await prisma.platformSnapshot.createMany({
+    data: [
+      {
+        handle: "dashboardexample",
+        repos: 0,
+        time: observedAt,
+        method: "auto_fetched",
+      },
+      {
+        handle: "dashboardexample",
+        repos: 901,
+        time: new Date("2026-12-05T00:00:00Z"),
+        method: "manual_entry",
+      },
+      {
+        handle: "old-handle",
+        repos: 902,
+        time: new Date("2026-12-06T00:00:00Z"),
+        method: "auto_fetched",
+      },
+    ].map(({ handle, repos, time, method }) => ({
+      candidateProfileId: owner.id,
+      collectionRunId: run.id,
+      platform: "github",
+      collectionMethod: method as "auto_fetched" | "manual_entry",
+      rawPayload: { privateText },
+      normalizedMetrics: { handle, publicRepositoryCount: repos },
+      trustWeight: 1,
+      fetchedAt: time,
+    })),
+  });
+  await prisma.auditLog.createMany({
+    data: [
+      {
+        entityId: owner.id,
+        entityType: "CandidateProfile",
+        action: "candidate.professional_profile_published",
+      },
+      {
+        entityId: "platform",
+        entityType: "PlatformAccount",
+        action: "candidate.platform_verified",
+      },
+      {
+        entityId: "hiring",
+        entityType: "PipelineEntry",
+        action: "recruiter.private_evaluation",
+      },
+    ].map((entry) => ({
+      ...entry,
+      actorUserId: owner.userId,
+      metadata: { platform: "github", privateText },
+      createdAt: observedAt,
+    })),
+  });
+  await prisma.notification.createMany({
+    data: [
+      {
+        userId: owner.userId,
+        eventKey: "ticketStaffReply:local",
+        category: "support",
+      },
+      {
+        userId: owner.userId,
+        eventKey: "pipelineUpdated:local",
+        category: "recruitment",
+      },
+      {
+        userId: (await candidate("other")).userId,
+        eventKey: "ticketStatusChanged:other",
+        category: "support",
+      },
+    ].map(({ category, ...notice }) => ({
+      ...notice,
+      category: category as "support" | "recruitment",
+      title: privateText,
+      message: privateText,
+      destination: "/contact/tickets",
+      createdAt: observedAt,
+    })),
+  });
+  const endpoint = "/api/v1/candidate/dashboard";
+  await browse().get(endpoint).expect(401);
+  await browse().get(endpoint).set(headers("reviewer")).expect(403);
+  const result = await browse().get(endpoint).set(headers(label)).expect(200);
+  expect(result.headers["cache-control"]).toBe("no-store");
+  expect(result.body.data.profile.completeness.percentage).toBeGreaterThan(0);
+  expect(result.body.data.observations).toEqual([
+    {
+      platform: "github",
+      handle: "DashboardExample",
+      fetchedAt: observedAt.toISOString(),
+      metrics: { publicRepositoryCount: 0 },
+    },
+  ]);
+  expect(
+    result.body.data.activity.map(({ kind }: { kind: string }) => kind).sort(),
+  ).toEqual([
+    "evaluation_failed",
+    "evaluation_started",
+    "platform_verified",
+    "profile_published",
+    "support_reply",
+  ]);
+  expect(result.text).not.toContain(privateText);
+  const unrelated = await browse()
+    .get(endpoint)
+    .query({ candidateProfileId: owner.id })
+    .set(headers("other"))
+    .expect(200);
+  expect(unrelated.body.data.observations).toEqual([]);
+  expect(
+    unrelated.body.data.activity.map(({ kind }: { kind: string }) => kind),
+  ).toEqual(["support_status"]);
 });

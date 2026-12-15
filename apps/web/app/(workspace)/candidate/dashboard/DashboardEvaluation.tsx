@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
   CollectionStatusResponse,
@@ -11,7 +11,7 @@ import { Alert, Card, CardContent } from "../../../../components/ui";
 import { Evaluation } from "../onboarding/Evaluation";
 import { useOperation } from "../../../../lib/use-operation";
 import { ManualStatsDialog } from "../onboarding/PlatformSteps";
-import { linkStyle, reportDate } from "./score-format";
+import { linkStyle } from "./score-format";
 
 export function DashboardEvaluation({
   initial,
@@ -26,38 +26,32 @@ export function DashboardEvaluation({
   const [evaluation, setEvaluation] = useState(initial);
   const [accounts, setAccounts] = useState(initialAccounts);
   const [manual, setManual] = useState<PlatformAccount>();
-  const [lastCompleted, setLastCompleted] = useState(
-    initial.latestRun?.status === "done" ? initial.latestRun.id : null,
+  const lastTerminal = useRef(
+    initial.latestRun?.status === "done" ||
+      initial.latestRun?.status === "failed"
+      ? initial.latestRun.id
+      : null,
   );
   const operation = useOperation();
   const onEvaluation = useCallback(
     (next: CollectionStatusResponse) => {
       setEvaluation(next);
       if (
-        next.latestRun?.status === "done" &&
-        next.latestRun.id !== lastCompleted
+        (next.latestRun?.status === "done" ||
+          next.latestRun?.status === "failed") &&
+        next.latestRun.id !== lastTerminal.current
       ) {
-        setLastCompleted(next.latestRun.id);
+        lastTerminal.current = next.latestRun.id;
         router.refresh();
       }
     },
-    [lastCompleted, router],
+    [router],
   );
 
   return (
     <Card as="section">
       <CardContent className="space-y-3 px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Evaluation activity</h2>
-          {evaluation.latestRun && (
-            <time
-              className="text-xs text-foreground-muted"
-              dateTime={evaluation.latestRun.createdAt}
-            >
-              {reportDate(evaluation.latestRun.createdAt)}
-            </time>
-          )}
-        </div>
+        <h3 className="text-sm font-semibold">Evaluation status</h3>
         {operation.message &&
           (operation.message.error ? (
             <Alert variant="error">{operation.message.text}</Alert>
@@ -73,7 +67,7 @@ export function DashboardEvaluation({
           operation={operation}
           accounts={accounts}
           onManual={setManual}
-          showEvents
+          showCheckpoints
           onConsent={() => router.push("/candidate/onboarding?step=consent")}
         />
         {evaluation.manualFallbackPlatforms.length > 0 && (

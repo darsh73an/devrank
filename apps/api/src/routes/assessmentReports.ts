@@ -25,6 +25,8 @@ import {
   revokeScorecard,
 } from "../services/scorecardShares";
 
+import { createAssessmentPdf } from "../services/assessmentPdf";
+
 const reportResponse = ApiSuccessResponseSchema(CandidateReportSchema);
 const evidenceResponse = ApiSuccessResponseSchema(
   CandidateReportEvidenceSchema,
@@ -63,6 +65,34 @@ export function createAssessmentReportsRouter(
             requestId: req.requestId,
           }),
         );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+  router.get(
+    "/assessment.pdf",
+    privateResponse,
+    auth,
+    requireOnboardingComplete,
+    requireRole("candidate"),
+    async (req, res, next) => {
+      try {
+        const user = req.authUser!;
+        const report = await getCandidateReport(
+          user.id,
+          CandidateReportQuerySchema.parse(req.query),
+        );
+        const pdf = await createAssessmentPdf(report, user.name);
+        res
+          .set({
+            "Content-Type": "application/pdf",
+            "Content-Disposition":
+              'attachment; filename="devrank-assessment.pdf"',
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "X-Content-Type-Options": "nosniff",
+          })
+          .send(Buffer.from(pdf));
       } catch (error) {
         next(error);
       }

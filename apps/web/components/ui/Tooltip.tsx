@@ -103,3 +103,11 @@ export function Tooltip({
     </span>
   );
 }
+
+export function TooltipLabel({ label, text }: { label: string; text: string }) {
+  return (
+    <Tooltip text={text}>
+      <span>{label}</span>
+    </Tooltip>
+  );
+}

@@ -118,13 +118,14 @@ const scoreHistoryComparison = z.discriminatedUnion("status", [
     ]),
   }),
 ]);
-export const ScoreHistoryItemSchema = scoreHistoryItem.extend({
-  comparison: scoreHistoryComparison.optional(),
-});
 const scoreValue = CandidateScoreSchema.shape.overallScore;
 export const ReportScoringVersionsSchema = z.object({
   scoringVersion: z.number().int().positive().optional().catch(undefined),
   scoringRuleVersion: z.number().int().positive().optional().catch(undefined),
+});
+export const ScoreHistoryItemSchema = scoreHistoryItem.extend({
+  ...ReportScoringVersionsSchema.shape,
+  comparison: scoreHistoryComparison.optional(),
 });
 export const ReportScoreExplanationSchema = z.object({
   readyThreshold: scoreValue.optional(),
@@ -267,6 +268,7 @@ export const CandidateReportSchema = CandidateAssessmentReportSchema.pick({
   latestScore: ReportScoreSchema.nullable(),
   difference: CandidateScoreDifferenceSchema.nullable(),
   history: z.array(ScoreHistoryItemSchema),
+  comparisonBaseline: ScoreHistoryItemSchema.optional(),
   feedbackReport: FeedbackReportSchema.extend({
     source: z.enum(["openai", "deterministic", "unknown"]),
     advisory: z.literal(true),

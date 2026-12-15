@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import {
   PLATFORM_METADATA,
   type CollectionStatusResponse,
+  type CollectionStatus,
   type PlatformAccount,
 } from "@devrank/contracts";
 import { Alert, Button } from "../../../../components/ui";
@@ -40,6 +41,7 @@ export function Evaluation({
   onManual,
   onConsent,
   showEvents = false,
+  showCheckpoints = false,
 }: {
   evaluation: CollectionStatusResponse;
   onEvaluation: (evaluation: CollectionStatusResponse) => void;
@@ -49,6 +51,7 @@ export function Evaluation({
   onManual: (account: PlatformAccount) => void;
   onConsent: () => void;
   showEvents?: boolean;
+  showCheckpoints?: boolean;
 }) {
   const {
     collectionStatus: status,
@@ -199,16 +202,20 @@ export function Evaluation({
               }
               label={statusLabels[status]}
             />
-            <span className="text-sm tabular-nums">
-              {Math.round(progressPercentage)}%
-            </span>
+            {!showCheckpoints && (
+              <span className="text-sm tabular-nums">
+                {Math.round(progressPercentage)}%
+              </span>
+            )}
           </div>
-          <progress
-            className="evaluation-progress block h-2 w-full"
-            aria-label="Evaluation progress"
-            value={progressPercentage}
-            max={100}
-          />
+          {!showCheckpoints && (
+            <progress
+              className="evaluation-progress block h-2 w-full"
+              aria-label="Evaluation progress"
+              value={progressPercentage}
+              max={100}
+            />
+          )}
           {status === "failed" && (
             <Alert variant="error">
               {failureDescriptions[latestRun.errorMessage ?? ""] ??
@@ -216,6 +223,15 @@ export function Evaluation({
             </Alert>
           )}
         </div>
+      )}
+      {showCheckpoints && latestRun && (
+        <EvaluationCheckpoints evaluation={evaluation} />
+      )}
+      {showCheckpoints && active && (
+        <p className="text-sm text-foreground-muted">
+          You can leave this page while the worker runs. Return to check the
+          latest status.
+        </p>
       )}
       {showEvents && evaluation.logs.length > 0 && (
         <details className="rounded-md border border-line px-3 py-2 text-sm">
@@ -276,6 +292,17 @@ export function Evaluation({
       {pollError && (
         <Alert variant="error">
           {pollError}
+          {!expired && active && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="ml-2"
+              onClick={() => void refresh()}
+            >
+              Retry status
+            </Button>
+          )}
           {expired && (
             <Link
               prefetch={false}
@@ -314,5 +341,63 @@ export function Evaluation({
         )}
       </div>
     </div>
+  );
+}
+
+const checkpoints = {
+  collecting: "Platform data collection",
+  scanning: "Repository and deployment analysis",
+  scoring: "Score calculation",
+  generating_feedback: "Advisory feedback",
+  done: "Completion",
+} as const;
+
+export function EvaluationCheckpoints({
+  evaluation,
+}: {
+  evaluation: CollectionStatusResponse;
+}) {
+  const status = evaluation.latestRun?.status;
+  const reached = new Set<CollectionStatus>(
+    evaluation.logs
+      .filter(({ step, status }) => step === status)
+      .map(({ status }) => status),
+  );
+  const stages = Object.entries(checkpoints) as [
+    keyof typeof checkpoints,
+    string,
+  ][];
+  const lastReached = stages.reduce(
+    (last, [stage], index) => (reached.has(stage) ? index : last),
+    -1,
+  );
+  return (
+    <ol
+      aria-label="Worker checkpoints"
+      className="grid gap-1.5 sm:grid-cols-3 xl:grid-cols-5"
+    >
+      {stages.map(([stage, label], index) => {
+        const current = status === stage && stage !== "done";
+        const state = current
+          ? "In progress"
+          : status === "failed" && index === lastReached
+            ? "Last reached"
+            : reached.has(stage) || (status === "done" && stage === "done")
+              ? "Reached"
+              : status === "done" || status === "failed"
+                ? "No checkpoint recorded"
+                : "Awaiting checkpoint";
+        return (
+          <li
+            key={stage}
+            aria-current={current ? "step" : undefined}
+            className={`rounded-md border bg-canvas px-2.5 py-2 text-xs ${current ? "border-accent" : "border-line"}`}
+          >
+            <span className="block font-medium">{label}</span>
+            <span className="text-foreground-muted">{state}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

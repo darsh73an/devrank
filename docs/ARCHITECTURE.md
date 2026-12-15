@@ -22,6 +22,23 @@ The four supported role targets are SDE, Frontend, Backend, and Full Stack. Cand
 
 Copy `.env.example` to `.env`, then run `docker compose up -d` to start PostgreSQL and Redis. Use the root npm scripts to run workspace type checks, linting, formatting checks, and builds. The API exposes `GET /health` for process liveness and `GET /ready` for PostgreSQL readiness. Worker and queue readiness require independent operational checks. The API stops accepting requests on SIGINT or SIGTERM and closes database connections after its HTTP server drains.
 
+## Candidate dashboard
+
+The Next.js candidate workspace renders profile completeness and actions, assessment overview and worker checkpoints, recommended next steps, score progression, connected platforms, recent activity, and the detailed assessment. Recommendations are deterministic and use the existing profile completeness rules, consent, platform status, evidence freshness, coverage, and saved feedback. The dashboard reuses the global shell, shared theme, tooltips, alerts, and loading state.
+
+| Endpoint                                           | Candidate-owned data                                                                                                                                                 |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/candidate/dashboard`                  | Headline and completeness, up to one cached platform observation per current handle, and the latest 12 projected activity events.                                    |
+| `GET /api/v1/report?role=&scoreId=`                | Existing assessment and up to 20 score snapshots for the selected role. History includes stored methodology versions and an optional compatible comparison baseline. |
+| `GET /api/v1/candidate/status`                     | Existing status and sanitized worker stage events. Active evaluations continue when the browser closes.                                                              |
+| `GET /api/v1/report/assessment.pdf?role=&scoreId=` | Private attachment generated from the authorized assessment snapshot. Next.js streams it through `/candidate/dashboard/assessment.pdf`.                              |
+
+A score comparison requires the same candidate and role, distinct runs, sufficient data, matching stored methodology and scoring rules, and compatible component definitions. A recorded baseline outside the 20-item window is revalidated before display. The chart plots the selected scoring configuration and the history list identifies other versions and withheld scores.
+
+The dashboard reuses persisted platform observations and the original fetch timestamp, scoped to the current linked handle and account lifetime. It labels account ownership independently from fetched statistics and self-reported values. Recent activity uses stored run timestamps and allowlisted account events from audit records and recipient notifications. Support updates use available inbox events and follow their existing preference and retention behavior. The API returns event labels and time data without audit metadata, worker logs, ticket text, or recruiter pipeline activity.
+
+Dashboard reads use authenticated ownership, bounded history and activity, fixed query counts and cached evidence. The PDF uses the existing `pdf-lib` dependency, built-in fonts, and local layout. It never fetches external assets. Role and snapshot ownership checks are shared with the private assessment report. Owner downloads use private attachment headers and remain independent of voluntary public scorecard sharing. Stored Unicode characters outside the built-in font’s coverage are rendered as replacement characters. No changes to the database schema, worker stages, score calculations, or readiness rules are required.
+
 ## Background collection
 
 Run `npm run dev:worker` locally or `node apps/worker/dist/index.js` after building the workspaces. The worker connects using `DATABASE_URL` and `REDIS_URL`. A trusted producer creates a pending `CollectionRun` in PostgreSQL and calls `enqueueCollectionRun(client, queue, collectionRunId)`. The producer records queue intent and the pending event before publishing a stable BullMQ job ID. The worker derives the candidate from the run. Queue messages carry only the run ID.

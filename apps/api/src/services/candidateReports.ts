@@ -710,16 +710,24 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
           take: 20,
         })
       : [];
+    const historyItem = (row: CandidateScore) => ({
+      id: row.id,
+      ...presentScore(row),
+      ...ReportScoringVersionsSchema.parse(
+        CandidateEvidenceSummarySchema.safeParse(row.evidenceSummary).data ??
+          {},
+      ),
+    });
     const historyItems = score
       ? history.map((prior) => ({
-          id: prior.id,
-          ...presentScore(prior),
+          ...historyItem(prior),
           comparison: compareHistoryItem(score, prior),
         }))
       : [];
-    const latestComparison = historyItems.find(
+    let comparisonBaseline = historyItems.find(
       ({ comparison }) => comparison.status === "comparable",
-    )?.comparison;
+    );
+    const latestComparison = comparisonBaseline?.comparison;
     let difference =
       latestComparison?.status === "comparable"
         ? latestComparison.difference
@@ -740,8 +748,10 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
         scoreId: recorded.priorScoreId,
       });
       const comparison = prior && compareHistoryItem(score, prior);
-      if (comparison?.status === "comparable")
+      if (prior && comparison?.status === "comparable") {
         difference = comparison.difference;
+        comparisonBaseline = { ...historyItem(prior), comparison };
+      }
     }
     const [feedback, run] = score
       ? await Promise.all([
@@ -809,6 +819,7 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
       },
       difference,
       history: historyItems,
+      comparisonBaseline,
       feedbackReport: feedbackReport
         ? {
             ...feedbackReport,

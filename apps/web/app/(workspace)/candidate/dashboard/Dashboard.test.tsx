@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   CandidateReportExportSchema,
   type CollectionStatusResponse,
+  type CandidateDashboardData,
   type PlatformAccount,
 } from "@devrank/contracts";
 import { readEvaluation, saveConsents } from "../onboarding/actions";
@@ -13,9 +14,25 @@ import { DashboardEvaluation } from "./DashboardEvaluation";
 import { createScorecardLink, deleteScorecardLink } from "./actions";
 import { ReportView } from "./ReportView";
 import { ShareControls } from "./ShareControls";
+import { ApiClientError, requestApi } from "../../../../lib/api";
+import { AssessmentComparison, ScoreProgression } from "./EvaluationHistory";
+import CandidateDashboard from "./page";
+import DashboardLoading from "./loading";
+import { recommendNextSteps } from "./recommendations";
 import { githubFile } from "./score-format";
 import { assessmentFixture, evaluationFixture } from "./report.fixture";
 
+vi.mock("../../../../lib/session", () => ({
+  requireRole: async () => ({
+    name: "Sam Developer",
+    candidateProfile: { targetRole: "backend" },
+  }),
+  getSessionToken: async () => "signed-in",
+}));
+vi.mock("../../../../lib/api", async (load) => ({
+  ...(await load<typeof import("../../../../lib/api")>()),
+  requestApi: vi.fn(),
+}));
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh }),
@@ -832,11 +849,13 @@ it("polls the active run, refreshes the stored report on completion and prompts 
       <DashboardEvaluation initial={state} accounts={[account]} consent />,
     ),
   );
-  expect(container.querySelector("progress")?.value).toBe(30);
-  expect(container.textContent).toContain("Collection activity");
+  expect(
+    container.querySelector('[aria-current="step"]')?.textContent,
+  ).toContain("Platform data collection");
+  expect(container.textContent).toContain("You can leave this page");
   await act(() => vi.advanceTimersByTimeAsync(4000));
   expect(refresh).toHaveBeenCalledOnce();
-  expect(container.querySelector("progress")?.value).toBe(100);
+  expect(container.textContent).toContain("CompletionReached");
   expect(container.textContent).toContain("Add LeetCode stats");
   expect(container.textContent).toContain("Start a new evaluation");
 });
@@ -860,4 +879,282 @@ it("stops polling after an expired session and offers sign-in", async () => {
   expect(container.querySelector('a[href="/sign-in"]')?.textContent).toBe(
     "Sign in",
   );
+});
+
+const contextFixture: CandidateDashboardData = {
+  profile: {
+    headline: "Backend engineer",
+    completeness: {
+      percentage: 86,
+      missingSections: ["skills"],
+      completedSections: [
+        "headline",
+        "bio",
+        "location",
+        "background",
+        "links",
+        "availability",
+      ],
+      recommendations: [
+        {
+          section: "skills",
+          message: "Add a technical skill you can discuss.",
+        },
+      ],
+    },
+  },
+  activity: [
+    {
+      id: "event",
+      at: "2026-12-04T15:00:00Z",
+      kind: "platform_disconnected",
+      platform: "codeforces",
+    },
+  ],
+  observations: [
+    {
+      platform: "github",
+      handle: "sam-dev",
+      fetchedAt: "2026-11-30T10:00:00Z",
+      metrics: { publicRepositoryCount: 0 },
+    },
+  ],
+};
+
+const github: PlatformAccount = {
+  id: "github",
+  candidateProfileId: "candidate",
+  platform: "github",
+  handle: "sam-dev",
+  collectionMethod: "auto_fetched",
+  profileUrl: null,
+  isVerified: false,
+  verifiedAt: null,
+  verificationToken: null,
+  verificationExpiresAt: null,
+  lastSyncedAt: null,
+  manualStats: { problemsSolved: 10 },
+  createdAt: "2026-11-05T10:00:00Z",
+  updatedAt: "2026-11-05T10:00:00Z",
+};
+
+it("renders the dashboard in priority order using the signed-in candidate's data", async () => {
+  vi.mocked(requestApi).mockImplementation(async (path) => {
+    if (path.startsWith("/api/v1/report")) return assessmentFixture;
+    if (path.endsWith("/status")) return evaluationFixture;
+    if (path.endsWith("/platforms")) return [github];
+    if (path.endsWith("/consents"))
+      return { permissions: { data_collection: true } };
+    if (path.endsWith("/dashboard")) return contextFixture;
+    if (path.endsWith("/share")) return { activeLink: null };
+    throw new Error("Unexpected API call " + path);
+  });
+  const view = await CandidateDashboard({ searchParams: Promise.resolve({}) });
+  await act(() => root.render(view));
+  expect(container.querySelector("h1")?.textContent).toBe(
+    "Welcome, Sam Developer",
+  );
+  expect(container.textContent).toContain("Backend engineer");
+  expect(
+    container.querySelector<HTMLMeterElement>("#profile-completeness")?.value,
+  ).toBe(86);
+  const headings = [...container.querySelectorAll("h2")].map(
+    ({ textContent }) => textContent?.trim(),
+  );
+  const ordered = [
+    "Assessment overview",
+    "Recommended next steps",
+    "Score progression",
+    "Connected platforms",
+    "Recent activity",
+    "Detailed assessment breakdown",
+  ];
+  expect(headings.filter((heading) => ordered.includes(heading ?? ""))).toEqual(
+    ordered,
+  );
+  expect(container.textContent).toContain("Platform-fetched · 0 public repos");
+  expect(container.textContent).toContain("Self-reported · 10 solved");
+  expect(
+    container.querySelector('time[datetime="2026-11-30T10:00:00Z"]'),
+  ).toBeTruthy();
+  expect(container.textContent).toContain("Codeforces · Platform disconnected");
+  expect(
+    container.querySelector(
+      'a[href^="/candidate/dashboard/assessment.pdf?scoreId=score"]',
+    ),
+  ).toBeTruthy();
+});
+
+it("prioritizes real blockers and links actions to their existing workflows", () => {
+  const items = recommendNextSteps({
+    context: contextFixture,
+    report: assessmentFixture,
+    accounts: [github],
+    setupPending: true,
+  });
+  expect(items[0]).toMatchObject({
+    title: "Finish evaluation setup",
+    href: "/candidate/onboarding",
+  });
+  expect(items.map(({ title }) => title)).toEqual(
+    expect.arrayContaining([
+      "Fill required evidence gaps",
+      "Reconnect Codeforces",
+      "Verify linked developer accounts",
+      "Complete your professional profile",
+      "Improve Testing and Docker",
+      "Review advisory feedback",
+    ]),
+  );
+  expect(
+    items.find(({ title }) => title === "Reconnect Codeforces")?.href,
+  ).toBe("/settings/connected-accounts");
+  expect(recommendNextSteps({ setupPending: false })).toEqual([]);
+});
+
+it("shows comparison dates, readiness and coverage from the compatible baseline", async () => {
+  const current = assessmentFixture.latestScore!;
+  const prior = {
+    ...assessmentFixture.history[1],
+    readiness: "Needs Growth" as const,
+    scoringVersion: 1,
+  };
+  const difference = {
+    ...assessmentFixture.difference!,
+    components: [
+      {
+        key: "apiProjects",
+        previousAvailable: false,
+        currentAvailable: true,
+        rawScoreDelta: null,
+        weightedScoreDelta: null,
+        effectiveWeightDelta: 0,
+      },
+    ],
+  };
+  const report = {
+    ...assessmentFixture,
+    comparisonBaseline: prior,
+    difference,
+    history: [
+      { ...current, comparison: { status: "selected" as const } },
+      { ...prior, comparison: { status: "comparable" as const, difference } },
+      {
+        ...prior,
+        id: "incompatible",
+        scoringVersion: 2,
+        comparison: { status: "incompatible" as const },
+      },
+    ],
+  };
+  await act(() =>
+    root.render(
+      <>
+        <AssessmentComparison report={report} />
+        <ScoreProgression report={report} role="backend" />
+      </>,
+    ),
+  );
+  expect(container.textContent).toContain("Needs Growth → Trainable");
+  expect(container.textContent).toContain("0 → 1 of 1");
+  expect(container.textContent).toContain("Evidence gained");
+  expect(container.textContent).toContain("Scoring v2");
+  expect(container.querySelectorAll("figure li")).toHaveLength(2);
+  const point = container.querySelector<HTMLAnchorElement>("figure a")!;
+  await act(() => point.focus());
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
+    "60 / 100",
+  );
+  await act(() =>
+    window.document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape" }),
+    ),
+  );
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+});
+
+it("provides meaningful loading, empty, insufficient and recoverable assessment failure states", async () => {
+  await act(() => root.render(<DashboardLoading />));
+  expect(container.querySelector('[aria-busy="true"]')?.textContent).toContain(
+    "Loading",
+  );
+  const renderDashboard = async () => {
+    const view = await CandidateDashboard({
+      searchParams: Promise.resolve({}),
+    });
+    await act(() => root.render(view));
+  };
+  vi.mocked(requestApi).mockRejectedValue(new ApiClientError(503, "temporary"));
+  await renderDashboard();
+  expect(container.textContent).toContain(
+    "The assessment report is temporarily unavailable.",
+  );
+  expect(
+    container.querySelector('a[href="/candidate/dashboard?role=backend"]')
+      ?.textContent,
+  ).toBe("Open latest assessment");
+  vi.mocked(requestApi).mockImplementation(async (path) => {
+    if (path.startsWith("/api/v1/report"))
+      return { ...assessmentFixture, latestScore: null, history: [] };
+    if (path.endsWith("/platforms")) return [];
+    if (path.endsWith("/dashboard")) return { ...contextFixture, activity: [] };
+    throw new ApiClientError(503, "temporary");
+  });
+  await renderDashboard();
+  expect(container.textContent).toContain(
+    "No scored evaluations for this role yet",
+  );
+  expect(container.textContent).toContain("No account activity recorded yet");
+  expect(container.querySelector('a[href*="assessment.pdf"]')).toBeNull();
+  await act(() =>
+    root.render(
+      <AssessmentComparison
+        report={{
+          ...assessmentFixture,
+          difference: null,
+          latestScore: {
+            ...assessmentFixture.latestScore!,
+            isInsufficientData: true,
+            overallScore: null,
+          },
+        }}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain(
+    "insufficient evidence for a score comparison",
+  );
+});
+
+it("recovers from a failed status request and shows the last recorded checkpoint on worker failure", async () => {
+  vi.useFakeTimers();
+  const initial: CollectionStatusResponse = {
+    ...evaluationFixture,
+    logs: [...evaluationFixture.logs],
+    manualFallbackPlatforms: [],
+  };
+  const failed: CollectionStatusResponse = {
+    ...initial,
+    collectionStatus: "failed",
+    latestRun: {
+      ...initial.latestRun!,
+      status: "failed",
+      errorMessage: "worker_error",
+    },
+  };
+  vi.mocked(readEvaluation)
+    .mockRejectedValueOnce(new Error("network"))
+    .mockResolvedValueOnce({ data: failed });
+  await act(() =>
+    root.render(
+      <DashboardEvaluation initial={initial} accounts={[]} consent />,
+    ),
+  );
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(container.textContent).toContain("Retrying");
+  await click("Retry status");
+  expect(container.textContent).toContain("Evaluation failed");
+  expect(container.textContent).toContain("Last reached");
+  expect(container.querySelector('[aria-current="step"]')).toBeNull();
+  expect(refresh).toHaveBeenCalledOnce();
 });

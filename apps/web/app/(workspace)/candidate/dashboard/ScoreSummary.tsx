@@ -1,4 +1,4 @@
-import { Tooltip } from "../../../../components/ui/Tooltip";
+import { TooltipLabel } from "../../../../components/ui/Tooltip";
 import {
   DEVELOPER_ROLE_METADATA,
   type PublicScorecardSchema,
@@ -46,10 +46,12 @@ export function ScoreSummary({
   score,
   readinessDetail,
   trustDetail,
+  hideDate = false,
 }: {
   score: Score;
   readinessDetail?: ReactNode;
   trustDetail?: ReactNode;
+  hideDate?: boolean;
 }) {
   const {
     overallScore,
@@ -65,9 +67,10 @@ export function ScoreSummary({
         <CardHeader>
           <h2>
             <Icon name="chart" />{" "}
-            <Tooltip text="Role-weighted assessment of the available coding and project evidence, on a 100-point scale.">
-              <span>Developer Score</span>
-            </Tooltip>
+            <TooltipLabel
+              label="Developer Score"
+              text="Role-weighted assessment of the available coding and project evidence, on a 100-point scale."
+            />
           </h2>
         </CardHeader>
         <div className="metric-body">
@@ -77,6 +80,9 @@ export function ScoreSummary({
                 {overallScore === null ? "—" : scoreText(overallScore)}{" "}
                 {overallScore !== null && <small>/ 100</small>}
               </p>
+              <span className="mr-2 text-xs text-foreground-muted">
+                Interview readiness
+              </span>
               <Badge
                 variant={
                   readiness === "Ready"
@@ -93,8 +99,13 @@ export function ScoreSummary({
             {overallScore !== null && <ScoreRing value={overallScore} />}
           </div>
           <p className={`text-xs ${muted}`}>
-            {DEVELOPER_ROLE_METADATA[role].shortLabel} ·{" "}
-            <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
+            Role suitability · {DEVELOPER_ROLE_METADATA[role].label}
+            {!hideDate && (
+              <>
+                {" "}
+                · <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
+              </>
+            )}
           </p>
         </div>
         {readinessDetail && (
@@ -108,9 +119,10 @@ export function ScoreSummary({
         <CardHeader>
           <h2>
             <Icon name="shield" />{" "}
-            <Tooltip text="Measures confidence in the assessment evidence, including its sources and coverage.">
-              <span>Data Trust Score</span>
-            </Tooltip>
+            <TooltipLabel
+              label="Data Trust Score"
+              text="Measures confidence in the assessment evidence, including its sources and coverage."
+            />
           </h2>
         </CardHeader>
         <div className="metric-body">
