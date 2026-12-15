@@ -7,6 +7,7 @@ import {
   PlatformAccountSchema,
   invalidPlatformHandleMessage,
 } from "@devrank/contracts";
+import { stageNotification } from "../services/notifications";
 import { prisma } from "../db";
 import {
   linkPlatformAccount,
@@ -156,11 +157,23 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
           };
           const account = await tx.platformAccount.findUnique({
             where,
-            select: { id: true, platform: true },
+            select: { id: true, platform: true, isVerified: true },
           });
           if (!account) throw accountNotLinked(platform);
           await tx.platformAccount.delete({ where });
-          await auditAccount(tx, userId, account, "candidate.platform_deleted");
+          const audit = await auditAccount(
+            tx,
+            userId,
+            account,
+            "candidate.platform_deleted",
+          );
+          if (account.isVerified)
+            await stageNotification(
+              tx,
+              "platformVerificationRemoved",
+              audit.id,
+              { userId },
+            );
         },
       );
       res.json(

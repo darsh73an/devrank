@@ -7,6 +7,8 @@ import {
   supportSubmission,
   ticketReference,
 } from "@devrank/contracts";
+import type { SupportStatus } from "../generated/prisma/client";
+import { stageNotification } from "../services/notifications";
 import { prisma } from "../db";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { limitSupportWrites } from "../middleware/recruiterRateLimit";
@@ -74,11 +76,25 @@ export function createSupportRouter(
         const key = createHash("sha256")
           .update(JSON.stringify([submissionKey, data]))
           .digest("hex");
-        const ticket = await prisma.supportTicket.upsert({
-          where: { submissionKey: key },
-          create: { ...data, submissionKey: key },
-          update: { submissionKey: key },
-          select: { reference: true },
+        const ticket = await prisma.$transaction(async (tx) => {
+          const [created] = await tx.supportTicket.createManyAndReturn({
+            data: { ...data, submissionKey: key },
+            skipDuplicates: true,
+            select: { reference: true },
+          });
+          if (!created)
+            return tx.supportTicket.findUniqueOrThrow({
+              where: { submissionKey: key },
+              select: { reference: true },
+            });
+          await stageNotification(
+            tx,
+            "ticketOpened",
+            created.reference,
+            { admins: true, excludeUserId: user?.id },
+            created.reference,
+          );
+          return created;
         });
         res
           .status(201)
@@ -165,8 +181,9 @@ export function createSupportRouter(
           data: { updatedAt: new Date() },
         });
         if (!updated.count) throw fail(404, "Active ticket not found");
-        await tx.supportReply.create({
-          data: { reference, message, administrator: administrator },
+        const reply = await tx.supportReply.create({
+          data: { reference, message, administrator },
+          select: { id: true, ticket: { select: { ownerId: true } } },
         });
         if (administrator)
           await tx.auditLog.create({
@@ -177,6 +194,23 @@ export function createSupportRouter(
               entityId: reference,
             },
           });
+        const ownerId = reply.ticket.ownerId;
+        if (administrator && ownerId && ownerId !== req.authUser!.id)
+          await stageNotification(
+            tx,
+            "ticketStaffReply",
+            reply.id,
+            { userId: ownerId },
+            reference,
+          );
+        if (!administrator)
+          await stageNotification(
+            tx,
+            "ticketOwnerReply",
+            reply.id,
+            { admins: true, excludeUserId: req.authUser!.id },
+            reference,
+          );
       });
       res.json({
         success: true,
@@ -193,11 +227,13 @@ export function createSupportRouter(
       const reference = ticketReference.parse(req.params.reference);
       const change = supportChange.parse(req.body);
       await prisma.$transaction(async (tx) => {
-        const updated = await tx.supportTicket.updateMany({
-          where: { reference },
-          data: change,
-        });
-        if (!updated.count) throw fail(404, "Ticket not found");
+        const [before] = await tx.$queryRaw<
+          { status: SupportStatus; ownerId: string | null }[]
+        >`
+          SELECT status, "ownerId" FROM "SupportTicket" WHERE reference = ${reference} FOR UPDATE
+        `;
+        if (!before) throw fail(404, "Ticket not found");
+        await tx.supportTicket.update({ where: { reference }, data: change });
         if (change.status)
           await tx.supportTicket.updateMany({
             where: {
@@ -212,7 +248,7 @@ export function createSupportRouter(
                 : null,
             },
           });
-        await tx.auditLog.create({
+        const audit = await tx.auditLog.create({
           data: {
             actorUserId: req.authUser!.id,
             action: "support.update",
@@ -221,6 +257,19 @@ export function createSupportRouter(
             metadata: change,
           },
         });
+        if (
+          before.ownerId &&
+          before.ownerId !== req.authUser!.id &&
+          change.status &&
+          change.status !== before.status
+        )
+          await stageNotification(
+            tx,
+            "ticketStatusChanged",
+            audit.id,
+            { userId: before.ownerId },
+            reference,
+          );
       });
       res.json({
         success: true,

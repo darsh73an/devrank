@@ -86,3 +86,14 @@ export const limitPersonalDataExports = limiter(
   3,
   "ACCOUNT_SETTINGS_RATE_LIMIT",
 );
+
+export const limitNotificationReads = limiter(
+  (req) => `devrank:notification-reads:${req.authUser!.id}`,
+  90,
+  "NOTIFICATION_RATE_LIMIT",
+);
+export const limitNotificationWrites = limiter(
+  (req) => `devrank:notification-writes:${req.authUser!.id}`,
+  30,
+  "NOTIFICATION_RATE_LIMIT",
+);

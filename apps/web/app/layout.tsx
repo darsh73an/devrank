@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { NavigationFeedback } from "../components/nav/NavigationFeedback";
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
+import { NotificationChanges } from "../lib/notifications";
 import { ThemeProvider } from "../lib/theme";
 import { clerkConfigured, clerkRoutes } from "../lib/auth-config";
 import "./globals.css";
@@ -48,7 +49,7 @@ export default function RootLayout({
       <Suspense fallback={null}>
         <NavigationFeedback />
       </Suspense>
-      {children}
+      <NotificationChanges>{children}</NotificationChanges>
       <ToastRegion />
     </ThemeProvider>
   );

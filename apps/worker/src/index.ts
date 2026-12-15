@@ -6,6 +6,7 @@ import {
   createCollectionQueue,
   startCollectionWorker,
 } from "./collection/queue";
+import { startNotificationDelivery } from "./notifications";
 import { createOpenAIFeedback } from "./scoring/openAIFeedback";
 
 async function main() {
@@ -48,12 +49,13 @@ async function main() {
     codeAnalysis: createCodeAnalysis(),
     onError: (code) => console.error(`Collection worker: ${code}.`),
   });
+  const closeNotifications = startNotificationDelivery(client);
   let closing = false;
   async function shutdown() {
     if (closing) return;
     closing = true;
     try {
-      await runtime.close();
+      await Promise.all([runtime.close(), closeNotifications()]);
       await queue.close();
     } finally {
       connection.disconnect();

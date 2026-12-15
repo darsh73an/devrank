@@ -81,7 +81,7 @@ it("retains failed preference edits, prevents concurrent submissions and clears 
   );
   expect(host.querySelectorAll("input")).toHaveLength(1);
   expect(host.textContent).toContain(
-    "Notification delivery is still in development.",
+    "Choose which optional updates appear in your notification inbox.",
   );
   const checkbox = input('[type="checkbox"]');
   await act(() => checkbox.click());

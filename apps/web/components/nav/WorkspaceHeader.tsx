@@ -1,3 +1,4 @@
+import { NotificationBell } from "../notifications/NotificationBell";
 import { SiteHeader } from "./SiteHeader";
 import { AccountMenu } from "./AccountMenu";
 import { Brand } from "./Brand";
@@ -17,9 +18,10 @@ export function WorkspaceHeader({ role }: { role: "Candidate" | "Recruiter" }) {
             {role} workspace
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <div id="workspace-menu-slot" className="lg:hidden" />
           <ThemeToggle />
+          <NotificationBell />
           <AccountMenu />
         </div>
       </div>

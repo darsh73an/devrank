@@ -6,6 +6,7 @@ import {
 } from "@devrank/contracts";
 import { Prisma, type PlatformAccount } from "../generated/prisma/client";
 import { duplicatePlatformAccount } from "./platformErrors";
+import { stageNotification } from "./notifications";
 import { normalizePlatformAccount } from "./platformNormalizer";
 
 export function platformCollectionMethod(
@@ -99,11 +100,27 @@ export async function linkPlatformAccount(
       sameHandle && !oauthVerified ? existing.verificationExpiresAt : null,
     lastSyncedAt: sameHandle ? existing.lastSyncedAt : null,
   };
-  return tx.platformAccount.upsert({
+  const account = await tx.platformAccount.upsert({
     where,
     create: { candidateProfileId, platform, ...state },
     update: state,
   });
+  if (account.isVerified && (!existing?.isVerified || !sameHandle)) {
+    await stageNotification(
+      tx,
+      "platformVerified",
+      account.id + ":" + account.updatedAt.toISOString(),
+      { candidateProfileId },
+    );
+  } else if (existing?.isVerified && !account.isVerified) {
+    await stageNotification(
+      tx,
+      "platformVerificationRemoved",
+      account.id + ":" + account.updatedAt.toISOString(),
+      { candidateProfileId },
+    );
+  }
+  return account;
 }
 
 export function serializePlatformAccount(account: PlatformAccount) {

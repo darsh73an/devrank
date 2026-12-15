@@ -93,6 +93,8 @@ model User {
   pipelineUpdates         PipelineEntry[]                 @relation("PipelineEntryUpdater")
   auditLogs               AuditLog[]                      @relation("AuditLogActor")
   notificationPreferences AccountNotificationPreferences?
+  notifications           Notification[]
+  notificationEvents      NotificationOutbox[]
 }
 
 model AccountNotificationPreferences {
@@ -104,6 +106,49 @@ model AccountNotificationPreferences {
   recruitmentActivity         Boolean @default(false)
   platformVerificationUpdates Boolean @default(false)
   user                        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum NotificationCategory {
+  evaluation
+  verification
+  application
+  recruitment
+  support
+  operations
+}
+
+model Notification {
+  id          String               @id @default(cuid())
+  userId      String
+  category    NotificationCategory
+  title       String               @db.VarChar(100)
+  message     String               @db.VarChar(240)
+  destination String               @db.VarChar(200)
+  eventKey    String               @db.VarChar(200)
+  createdAt   DateTime             @default(now())
+  readAt      DateTime?
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventKey])
+  @@index([userId, createdAt, id])
+  @@index([userId, category, createdAt, id])
+  @@index([createdAt])
+}
+
+model NotificationOutbox {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String
+  eventKey    String    @db.VarChar(200)
+  kind        String    @db.VarChar(48)
+  reference   String?   @db.VarChar(128)
+  createdAt   DateTime  @default(now())
+  availableAt DateTime  @default(now())
+  processedAt DateTime?
+  attempts    Int       @default(0)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventKey])
+  @@index([createdAt])
 }
 
 enum CandidateOnboardingStep {

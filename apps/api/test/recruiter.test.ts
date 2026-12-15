@@ -930,6 +930,16 @@ describe("Day 25 recruiter review", () => {
     const a = await reviewCandidate("stages-a");
     const original = await reviewScore(a.id, 80);
     const job = await openJob();
+    const { recruiterProfile } = await prisma.jobPosting.findUniqueOrThrow({
+      where: { id: job },
+      select: { recruiterProfile: { select: { userId: true } } },
+    });
+    await prisma.accountNotificationPreferences.createMany({
+      data: [
+        { userId: a.userId, recruitmentActivity: true },
+        { userId: recruiterProfile.userId, recruitmentActivity: true },
+      ],
+    });
     const attempts = await Promise.all([
       shortlist(job, a.id, { notes: secret }),
       shortlist(job, a.id, { notes: secret }),
@@ -996,6 +1006,15 @@ describe("Day 25 recruiter review", () => {
           metadata: expect.objectContaining({ decision: "accept" }),
         }),
       ]),
+    );
+    const pipelineEvents = await prisma.notificationOutbox.findMany({
+      where: { kind: "pipelineUpdated", reference: job },
+      select: { userId: true },
+    });
+    expect(pipelineEvents).toEqual(
+      Array.from({ length: 4 }, () => ({
+        userId: recruiterProfile.userId,
+      })),
     );
     expect(JSON.stringify(events)).not.toMatch(
       /Explained trade-offs|private-repository-link-and-contact/,

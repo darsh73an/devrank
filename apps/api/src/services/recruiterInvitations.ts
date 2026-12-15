@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { stageNotification } from "./notifications";
 import type { Prisma } from "../generated/prisma/client";
 
 export async function issueInvitation(
@@ -8,6 +9,7 @@ export async function issueInvitation(
   companyName: string,
   expiresInDays: number,
   applicationId: string,
+  applicantUserId: string,
 ) {
   const createdAt = new Date();
   const invitation = await tx.recruiterInvitation.create({
@@ -28,6 +30,9 @@ export async function issueInvitation(
       entityType: "RecruiterInvitation",
       entityId: invitation.id,
     },
+  });
+  await stageNotification(tx, "invitationAvailable", invitation.id, {
+    userId: applicantUserId,
   });
   return invitation;
 }

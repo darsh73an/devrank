@@ -452,6 +452,11 @@ describe("candidate verification API", () => {
           data: {
             clerkUserId: handle(label),
             email: `${handle(label)}@example.test`,
+            ...(label === "token" && {
+              notificationPreferences: {
+                create: { platformVerificationUpdates: true },
+              },
+            }),
             ...(label === "recruiter"
               ? { role: "recruiter", recruiterProfile: { create: {} } }
               : { candidateProfile: { create: {} } }),
@@ -503,14 +508,19 @@ describe("candidate verification API", () => {
       expect(accountData(await post("token", `${platform}/verify`))).toEqual(
         confirmed,
       );
+      const verification = await prisma.auditLog.findMany({
+        where: { entityId: initial.id, action: "candidate.platform_verified" },
+      });
+      expect(verification).toHaveLength(1);
       expect(
-        await prisma.auditLog.count({
+        await prisma.notificationOutbox.findMany({
           where: {
-            entityId: initial.id,
-            action: "candidate.platform_verified",
+            eventKey: "platformVerified:" + verification[0].id,
+            user: { clerkUserId: handle("token") },
           },
+          select: { kind: true, reference: true },
         }),
-      ).toBe(1);
+      ).toEqual([{ kind: "platformVerified", reference: null }]);
       expect(
         await prisma.auditLog.count({
           where: {

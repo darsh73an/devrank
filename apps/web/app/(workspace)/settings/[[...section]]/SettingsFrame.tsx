@@ -35,7 +35,7 @@ export const sections = {
     href: "/settings/notifications",
     icon: "inbox",
     description:
-      "Choose which updates you want to receive when delivery becomes available.",
+      "Choose which updates appear in your DevRank notification inbox.",
   },
   appearance: {
     label: "Appearance",

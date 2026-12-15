@@ -21,6 +21,7 @@ import {
   loadAssessmentEvidence,
 } from "./candidateReports";
 import { candidateReference, currentGrant } from "./recruiterDiscovery";
+import { stageNotification } from "./notifications";
 import { jobNotFound, lockOwnedJob } from "./recruiterJobs";
 
 const candidateNotFound = () =>
@@ -335,8 +336,22 @@ export function updatePipeline(
           updatedByUserId: actorUserId,
         },
       });
-      if (moved)
-        await auditStage(tx, actorUserId, entry, existing.stage, decision);
+      if (moved) {
+        const event = await auditStage(
+          tx,
+          actorUserId,
+          entry,
+          existing.stage,
+          decision,
+        );
+        await stageNotification(
+          tx,
+          "pipelineUpdated",
+          event.id,
+          { userId: actorUserId },
+          job.id,
+        );
+      }
       if (notesChanged || feedbackChanged || ratingChanged)
         await tx.auditLog.create({
           data: {

@@ -171,6 +171,7 @@ export function createAdminRouter(
             companyName,
             expiresInDays,
             applicationId,
+            row.userId,
           );
           await tx.auditLog.create({
             data: {

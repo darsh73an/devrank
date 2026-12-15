@@ -11,6 +11,7 @@ function isProtected(request: NextRequest) {
   if (segment === "settings") return child !== "export";
   return [
     "workspace",
+    "notifications",
     "become-a-recruiter",
     "onboarding",
     "candidate",

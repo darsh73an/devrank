@@ -26,6 +26,11 @@
     "./prisma": {
       "types": "./src/generated/prisma/client.ts",
       "default": "./dist/generated/prisma/client.js"
+    },
+    "./notifications": {
+      "types": "./src/services/notifications.ts",
+      "development": "./src/services/notifications.ts",
+      "default": "./dist/services/notifications.js"
     }
   },
   "scripts": {

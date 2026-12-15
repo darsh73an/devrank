@@ -4,6 +4,18 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Production improvement roadmap · Day 5 · Notification centre
+
+Candidates, recruiters and admins have a notification bell and an authenticated inbox at `/notifications`. The inbox supports unread counts, category and unread filters, cursor pagination, read and delete actions, and a shortcut to account preferences. The existing six role-scoped preferences retain their values and false defaults. Browser polling pauses in hidden tabs and refreshes after actions or on focus.
+
+Coverage includes terminal worker evaluation results, platform verification changes, recruiter application decisions and invitation availability, recruiter-owned pipeline stage transitions, support activity, and staff operational alerts. Pipeline information stays in the owning recruiter workspace. Candidate hiring notifications depend on an explicit candidate-facing source event. [Event coverage and API](docs/ARCHITECTURE.md#notification-centre)
+
+The additive `20261215020000_notification_centre` migration adds indexed inbox and outbox tables with recipient-level event deduplication and 90-day retention. It passed on an empty disposable database and on a populated Day 4 disposable schema. The configured local PostgreSQL database then accepted the migration. Row counts and fingerprints matched across seven existing tables, and Prisma reported 15 applied migrations with no schema difference. The existing worker retries failed notification inserts independently of evaluation jobs. A built-worker smoke test delivered a staged event through the running poller.
+
+**Automated verification.** 703 tests passed across the final workspace results (18 contracts, 114 web, 272 API and 299 worker). The full run found a stale Day 4 copy assertion. After correcting it and the browser findings, the web suite passed separately. Typecheck, lint, formatting, the isolated production build and `git diff --check` passed. The PostgreSQL client deprecation and Next.js ESLint plugin detection warnings remain.
+
+**Browser verification.** Chromium passed all 24 combinations of candidate, recruiter and admin at 320, 375, 768 and 1440 px in light and dark themes. Dark cases used reduced motion. The checks covered header fit, hamburger and bell interaction, Escape and focus, category filtering and pagination. Additional mobile checks covered loading, failure recovery, outside dismissal, destination navigation, marking one or all as read, delete confirmation, empty states and the preferences shortcut. The browser used fixture Clerk identities, real notification routes and disposable PostgreSQL and Redis. Temporary verification services and build directories were removed.
+
 ## Production improvement roadmap · Day 4 · Dedicated account settings
 
 Candidates, recruiters and admins can open account settings from the Clerk menu. The centre includes General, Security, Privacy, Connected accounts, Notifications, Appearance and Data management. Clerk owns identity and security. Candidate privacy and platform actions reuse the existing permission, publishing, scorecard, linking and ownership workflows. Notification choices are saved as role-specific opt-in preferences for Day 5. Account deletion requests go through private support. [Account settings architecture and endpoints](docs/ARCHITECTURE.md#account-settings)

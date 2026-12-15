@@ -147,11 +147,17 @@ async function candidate(
     platformAccounts?: Prisma.PlatformAccountCreateWithoutCandidateProfileInput[];
     deploymentUrls?: string[];
     granted?: boolean;
+    notifications?: boolean;
   } = {},
 ) {
   const user = await prisma.user.create({
     data: {
       clerkUserId: `day18-${randomUUID()}`,
+      ...(options.notifications && {
+        notificationPreferences: {
+          create: { evaluationCompleted: true, evaluationFailed: true },
+        },
+      }),
       candidateProfile: {
         create: {
           targetRole: "sde",
@@ -681,12 +687,20 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
     });
     const runtime = await setup({ github });
     await runtime.start();
-    const id = await candidate({ platformAccounts: [githubAccount] });
+    const id = await candidate({
+      platformAccounts: [githubAccount],
+      notifications: true,
+    });
     const run = await createRun(id);
     const job = await runtime.enqueue(run.id);
     await vi.waitFor(async () => expect(await job.getState()).toBe("delayed"), {
       timeout: 5_000,
     });
+    expect(
+      await prisma.notificationOutbox.count({
+        where: { eventKey: { endsWith: ":" + run.id } },
+      }),
+    ).toBe(0);
     const partial = await status(run.id);
     expect(partial.state.lastFailure).toMatchObject({
       code: "upstream_retry",
@@ -699,6 +713,12 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
       }),
     ).toBe(1);
     const completed = await terminal(run.id);
+    expect(
+      await prisma.notificationOutbox.findMany({
+        where: { eventKey: { endsWith: ":" + run.id } },
+        select: { kind: true },
+      }),
+    ).toEqual([{ kind: "evaluationCompleted" }]);
     expect(retriedAt - rateLimitedAt).toBeGreaterThanOrEqual(995);
     expect(
       completed.state.logs.filter(({ step }) => step === "retry_scheduled"),
@@ -945,8 +965,15 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
       { deployment },
       { backoffMs: 40, maxBackoffMs: 65, attempts: 3 },
     );
+    const operator = await prisma.user.create({
+      data: { clerkUserId: "day5-worker-admin-" + randomUUID(), role: "admin" },
+    });
+    createdUsers.push(operator.id);
     const worker = await runtime.start();
-    const id = await candidate({ deploymentUrls: [deploymentUrl] });
+    const id = await candidate({
+      deploymentUrls: [deploymentUrl],
+      notifications: true,
+    });
     const run = await createRun(id);
     const job = await runtime.enqueue(run.id);
     const failed = await terminal(run.id, "failed");
@@ -964,6 +991,35 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
     );
     expect(JSON.stringify(failed)).not.toContain("private:secret");
     expect(worker.onError).not.toHaveBeenCalled();
+    const events = await prisma.notificationOutbox.findMany({
+      where: { eventKey: { endsWith: ":" + run.id } },
+      select: {
+        kind: true,
+        reference: true,
+        userId: true,
+        user: { select: { role: true } },
+      },
+    });
+    expect(events.filter(({ user }) => user.role === "candidate")).toEqual([
+      {
+        kind: "evaluationFailed",
+        reference: null,
+        user: { role: "candidate" },
+        userId: expect.any(String),
+      },
+    ]);
+    expect(events.find(({ userId }) => userId === operator.id)).toMatchObject({
+      kind: "evaluationNeedsReview",
+      reference: null,
+    });
+    expect(
+      events
+        .filter(({ user }) => user.role === "admin")
+        .every(
+          ({ kind, reference }) =>
+            kind === "evaluationNeedsReview" && reference === null,
+        ),
+    ).toBe(true);
   });
 
   it("recovers a stalled run after worker loss and lease expiry without repeating saved evidence", async () => {

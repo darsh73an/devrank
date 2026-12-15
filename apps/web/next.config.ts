@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
       },
       { source: "/scorecards/:token", headers: sharedProfileHeaders },
       { source: "/profiles/:publicId", headers: sharedProfileHeaders },
+      { source: "/notifications", headers: sharedProfileHeaders },
       { source: "/settings/:path*", headers: sharedProfileHeaders },
     ];
   },

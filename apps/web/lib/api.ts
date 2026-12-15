@@ -31,12 +31,13 @@ export async function apiFetch(
   try {
     const headers = new Headers(init?.headers);
     if (token) headers.set("Authorization", `Bearer ${token}`);
+    const timeout = AbortSignal.timeout(20000);
     return await fetch(new URL(path, base), {
       ...init,
       headers,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(20000),
+      signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     });
   } catch {
     throw new ApiClientError(

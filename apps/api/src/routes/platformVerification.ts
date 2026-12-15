@@ -30,6 +30,8 @@ import {
   requireSupportedPlatform,
 } from "../services/platformErrors";
 
+import { stageNotification } from "../services/notifications";
+
 const challengeResponse = ApiSuccessResponseSchema(
   PlatformVerificationChallengeSchema,
 );
@@ -102,7 +104,8 @@ async function markVerified(
       verificationExpiresAt: null,
     },
   });
-  await auditAccount(tx, userId, updated, action);
+  const audit = await auditAccount(tx, userId, updated, action);
+  await stageNotification(tx, "platformVerified", audit.id, { userId });
   return serializePlatformAccount(updated);
 }
 

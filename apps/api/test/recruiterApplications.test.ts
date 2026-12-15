@@ -136,8 +136,8 @@ it("isolates pending applications and private reviews by subject and role", asyn
   expect((await post("/apply", "alice", input)).status).toBe(201);
 });
 it("serializes approval and acceptance, binds the invitation to the original subject and retains both work histories", async () => {
-  const profile = (await post("/auth/developer", "developer", {})).body.data
-    .candidateProfile;
+  const account = (await post("/auth/developer", "developer", {})).body.data;
+  const profile = account.candidateProfile;
   const run = await prisma.collectionRun.create({
     data: { candidateProfileId: profile.id, status: "done" },
   });
@@ -182,6 +182,9 @@ it("serializes approval and acceptance, binds the invitation to the original sub
       candidateScoreId: score.id,
     },
   });
+  await prisma.accountNotificationPreferences.create({
+    data: { userId: account.id, recruiterApplicationUpdates: true },
+  });
   const id = (await post("/apply", "developer", input)).body.data.id;
   const review = () =>
     post(adminPath + "/" + id + "/review", "admin", { status: "Approved" });
@@ -192,6 +195,24 @@ it("serializes approval and acceptance, binds the invitation to the original sub
   const detail = (await get(adminPath + "/" + id, "admin")).body.data;
   const token = detail.invitation.token;
   expect(token).toMatch(/^[0-9a-f]{48}$/);
+  const applicantEvents = await prisma.notificationOutbox.findMany({
+    where: { userId: account.id },
+    orderBy: { kind: "asc" },
+    select: { kind: true, reference: true },
+  });
+  expect(applicantEvents).toEqual([
+    { kind: "applicationApproved", reference: null },
+    { kind: "invitationAvailable", reference: null },
+  ]);
+  expect(
+    await prisma.notificationOutbox.findFirst({
+      where: {
+        user: { clerkUserId: prefix + "admin" },
+        eventKey: "applicationSubmitted:" + id,
+      },
+      select: { kind: true, reference: true },
+    }),
+  ).toEqual({ kind: "applicationSubmitted", reference: id });
   expect((await get("/apply/me", "developer")).text).not.toContain(token);
   expect(JSON.stringify(detail.history)).not.toContain(token);
   const accept = (who: string) =>

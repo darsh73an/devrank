@@ -13,6 +13,7 @@ import {
   collectionProgress as progress,
   pendingCollectionEvent,
 } from "@devrank/api/collection";
+import { stageNotification } from "@devrank/api/notifications";
 import type { Prisma, PrismaClient } from "../prisma";
 import {
   CollectionStopped,
@@ -134,6 +135,28 @@ export function createCollectionState(
           metadata: { ...record, pipeline: state } as Prisma.InputJsonValue,
         },
       });
+      const operationalFailure =
+        updated.status === "failed" &&
+        (updated.errorMessage === "worker_error" ||
+          updated.errorMessage === "stalled");
+      if (
+        updated.status === "done" ||
+        (updated.status === "failed" &&
+          (updated.startedAt || operationalFailure))
+      ) {
+        await stageNotification(
+          tx,
+          updated.status === "done"
+            ? "evaluationCompleted"
+            : "evaluationFailed",
+          collectionRunId,
+          { candidateProfileId },
+        );
+      }
+      if (operationalFailure)
+        await stageNotification(tx, "evaluationNeedsReview", collectionRunId, {
+          admins: true,
+        });
       return updated;
     });
   }

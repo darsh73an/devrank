@@ -12,6 +12,7 @@ import { prisma } from "../db";
 import type { RecruiterApplication } from "../generated/prisma/client";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { limitRecruiterWrites } from "../middleware/recruiterRateLimit";
+import { stageNotification } from "../services/notifications";
 import { issueInvitation } from "../services/recruiterInvitations";
 
 const entityType = "RecruiterApplication";
@@ -88,6 +89,13 @@ export function createApplicantRouter(auth: RequestHandler = requireAuth) {
               action: "recruiter.application_submitted",
             },
           });
+          await stageNotification(
+            tx,
+            "applicationSubmitted",
+            application.id,
+            { admins: true },
+            application.id,
+          );
           return application;
         });
         res.status(201).json({
@@ -185,7 +193,15 @@ export function createApplicationReviewRouter() {
           const { companyName } = RecruiterApplicationInputSchema.parse(
             row.details,
           );
-          await issueInvitation(tx, actorUserId, row.email, companyName, 7, id);
+          await issueInvitation(
+            tx,
+            actorUserId,
+            row.email,
+            companyName,
+            7,
+            id,
+            row.userId,
+          );
         }
         await tx.auditLog.create({
           data: {
@@ -198,6 +214,14 @@ export function createApplicationReviewRouter() {
                 : "admin.application_rejected",
           },
         });
+        await stageNotification(
+          tx,
+          decision.status === "Approved"
+            ? "applicationApproved"
+            : "applicationRejected",
+          row.id,
+          { userId: row.userId },
+        );
         return summary(row);
       });
       res.json({ success: true, data: result, requestId: req.requestId });

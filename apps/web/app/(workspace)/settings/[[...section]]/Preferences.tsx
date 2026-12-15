@@ -28,11 +28,11 @@ const events = {
   ],
   supportTicketReplies: [
     "Support ticket replies",
-    "DevRank support responds to a ticket you opened.",
+    "A support ticket you opened gets a reply or changes status. Admins can also receive replies on tickets they manage.",
   ],
   recruitmentActivity: [
     "Recruitment activity",
-    "A hiring workflow you take part in has an update.",
+    "A hiring workflow shares an update with you. Recruiters can receive stage changes in their hiring pipeline.",
   ],
   platformVerificationUpdates: [
     "Platform verification updates",
@@ -55,8 +55,8 @@ export function NotificationSettings({
   return (
     <SettingsCard title="Event preferences">
       <p className="text-sm text-foreground-muted">
-        DevRank saves these choices now. Notification delivery is still in
-        development.
+        Choose which optional updates appear in your notification inbox.
+        Essential account and security messages are managed separately.
       </p>
       <form
         className="space-y-3"

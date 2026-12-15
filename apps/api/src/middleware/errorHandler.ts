@@ -67,7 +67,8 @@ export const errorHandler: ErrorRequestHandler = (
         : error.code === "RECRUITER_RATE_LIMIT" ||
             error.code === "SUPPORT_RATE_LIMIT" ||
             error.code === "PROFESSIONAL_PROFILE_RATE_LIMIT" ||
-            error.code === "ACCOUNT_SETTINGS_RATE_LIMIT"
+            error.code === "ACCOUNT_SETTINGS_RATE_LIMIT" ||
+            error.code === "NOTIFICATION_RATE_LIMIT"
           ? "Too many requests. Try again shortly."
           : "Collection cooldown is active";
     if (

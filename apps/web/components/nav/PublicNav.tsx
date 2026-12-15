@@ -1,3 +1,4 @@
+import { NotificationBell } from "../notifications/NotificationBell";
 import { AdminMenu } from "./AdminMenu";
 import { SiteHeader } from "./SiteHeader";
 import Link from "./GuardedLink";
@@ -29,6 +30,7 @@ export function PublicNav({
           <ThemeToggle />
           {signedIn ? (
             <>
+              <NotificationBell />
               <Link href="/workspace" className="nav-link">
                 Workspace
               </Link>
