@@ -1,5 +1,11 @@
 import type { NextConfig } from "next";
 
+const sharedProfileHeaders = [
+  { key: "Cache-Control", value: "private, no-store" },
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   async headers() {
@@ -11,14 +17,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
-      {
-        source: "/scorecards/:token",
-        headers: [
-          { key: "Cache-Control", value: "private, no-store" },
-          { key: "Referrer-Policy", value: "no-referrer" },
-          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
-        ],
-      },
+      { source: "/scorecards/:token", headers: sharedProfileHeaders },
+      { source: "/profiles/:publicId", headers: sharedProfileHeaders },
     ];
   },
   experimental: { serverActions: { bodySizeLimit: "11mb" } },

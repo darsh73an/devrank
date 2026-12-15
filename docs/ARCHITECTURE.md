@@ -92,6 +92,14 @@ Profiles start private. Publishing grants access to the allowlisted preview fiel
 
 Professional visibility is independent of recruiter discovery, contact sharing, scorecard sharing, and other candidate consents. Owner and public responses use no-store and no-referrer headers, and public responses request search engine exclusion. Redis applies a 60-per-minute profile write limit per candidate and a 120-per-minute public read limit per request IP. Withdrawal is available after exhausting the write limit. Deployments behind a shared proxy should apply edge throttling per client IP. Foreign keys enforce parent relationships, and the API scopes writes to the authenticated owner. Database constraints enforce skill uniqueness, date consistency, and the pairing of public ID and consent timestamp. Candidate row locks serialize record-limit checks and coordinate public reads with withdrawal and deletion.
 
+### Professional profile web routes
+
+The candidate editor at `/candidate/profile` uses server actions to forward the candidate session to the owner endpoints. It validates drafts with the shared contracts and reloads the owner view after a successful mutation so completeness, record order and visibility come from the API. Employment and internships share the experience endpoint and record limit. Featured projects use the API's numeric display order. GitHub account management and target role selection use the existing evaluation setup.
+
+The editor previews the anonymous allowlist through `GET /public-preview` even while private. The public route at `/profiles/:publicId` uses the same presentation, passing only the parsed anonymous response. It forwards no session or cookies to the API. Public HTML and data requests use no-store, and the page uses generic metadata, no-referrer and search engine exclusion. It hides a browser history snapshot before restoring it and reloads the link on restoration. Invalid IDs, private links and revoked links share the unavailable state. Revocation takes effect on the next request. A tab already showing the profile or a copy saved by a viewer can still contain the previously delivered content.
+
+Only GitHub verification is present in the anonymous allowlist. The candidate's Clerk avatar, target role, other platform connections, account details and assessment data remain in signed-in surfaces. Legacy portfolio URLs that fail the professional link contract are omitted from the editor response. The persisted onboarding value is preserved.
+
 ## Candidate reports and evidence
 
 | Endpoint                         | Access and behavior                                                                                                                                                   |

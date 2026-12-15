@@ -283,6 +283,7 @@ export function serializeOwnerProfessionalProfile(
   return {
     ...data,
     imageUrl: optionalValue(ProfessionalLinkSchema, imageUrl),
+    portfolioUrl: optionalValue(ProfessionalLinkSchema, data.portfolioUrl),
     visibility: serializeVisibility(profile),
     completeness: calculateCompleteness(data),
   };

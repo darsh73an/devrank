@@ -1,41 +1,56 @@
-import Link from "next/link";
-import { Icon } from "../../../../components/ui/Icon";
-import { requireRole } from "../../../../lib/session";
+import { DEVELOPER_ROLE_METADATA } from "@devrank/contracts";
+import { Alert } from "../../../../components/ui";
+import { ApiClientError, requestApi } from "../../../../lib/api";
+import {
+  professionalProfilePath,
+  profileResponse,
+} from "../../../../lib/professional-profile";
+import { getSessionToken, requireRole } from "../../../../lib/session";
+import { accountsResponse, candidatePath } from "../onboarding/data";
+import { CandidateProfile } from "./CandidateProfile";
 
 export const metadata = { title: "Candidate profile" };
 
-export default async function CandidateProfile() {
+export default async function CandidateProfilePage() {
   const account = await requireRole("candidate");
-  const fields = [
-    ["Name", account.name],
-    ["Email", account.email],
-    ["Target role", account.candidateProfile?.targetRole],
-    ["Experience", account.candidateProfile?.experienceLevel],
-  ];
-  return (
-    <section className="max-w-2xl space-y-4">
-      <header className="page-heading flex flex-wrap items-center justify-between gap-3">
-        <h1>Candidate profile</h1>
-        <Link
-          href="/candidate/onboarding?step=profile"
-          className="action action-secondary"
+  const token = await getSessionToken();
+  const target = account.candidateProfile?.targetRole;
+  try {
+    const [profile, verifiedPlatforms] = await Promise.all([
+      requestApi(professionalProfilePath, token, profileResponse),
+      requestApi(`${candidatePath}/platforms`, token, accountsResponse)
+        .then((accounts) =>
+          accounts
+            .filter(({ isVerified }) => isVerified)
+            .map(({ platform }) => platform),
+        )
+        .catch((error) => {
+          if (!(error instanceof ApiClientError)) throw error;
+          return [];
+        }),
+    ]);
+    return (
+      <CandidateProfile
+        profile={profile}
+        targetRole={
+          target ? DEVELOPER_ROLE_METADATA[target].label : "Not selected"
+        }
+        verifiedPlatforms={verifiedPlatforms}
+      />
+    );
+  } catch (error) {
+    if (!(error instanceof ApiClientError)) throw error;
+    return (
+      <section className="max-w-xl space-y-4">
+        <h1 className="text-2xl font-semibold">Candidate profile</h1>
+        <Alert variant="error">{error.message}</Alert>
+        <a
+          className="text-sm font-medium text-accent hover:underline"
+          href="/candidate/profile"
         >
-          <Icon name="sliders" /> Edit candidate profile
-        </Link>
-      </header>
-      <dl className="ui-card divide-y divide-line">
-        {fields.map(([label, value]) => (
-          <div
-            key={label}
-            className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[9rem_1fr]"
-          >
-            <dt className="font-medium">{label}</dt>
-            <dd className="break-words text-foreground-muted">
-              {value ?? "Not provided"}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
+          Reload profile
+        </a>
+      </section>
+    );
+  }
 }

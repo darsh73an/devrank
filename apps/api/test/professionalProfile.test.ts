@@ -647,7 +647,7 @@ describe("professional profile publication", () => {
     ).toBe(0);
   });
 
-  it("omits unsafe legacy text and credential-bearing URLs from the preview", async () => {
+  it("keeps the owner profile readable and strips unsafe legacy fields from the preview", async () => {
     const { id } = await lookup("existing");
     await prisma.candidateProfile.update({
       where: { id },
@@ -657,6 +657,12 @@ describe("professional profile publication", () => {
         portfolioUrl: "https://user:password@example.test/",
       },
     });
+    const owned = await owner("get", "", "existing").expect(200);
+    expect(owned.body.data).toMatchObject({
+      imageUrl,
+      portfolioUrl: null,
+    });
+    expect(owned.body.data.completeness.missingSections).toContain("links");
     const preview = await owner("get", "/public-preview", "existing").expect(
       200,
     );
