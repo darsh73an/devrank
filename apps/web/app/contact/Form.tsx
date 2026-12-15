@@ -16,14 +16,20 @@ export function ContactForm({
   name,
   email,
   signedIn,
+  privacyRequest = false,
+  subject,
 }: {
   name: string;
   email: string;
   signedIn: boolean;
+  privacyRequest?: boolean;
+  subject?: string;
 }) {
   const changes = useFormChanges();
   const [length, setLength] = useState(0);
-  const [category, select] = useState<string>(supportCategory.options[8]);
+  const [category, select] = useState<string>(
+    privacyRequest ? "Privacy and data requests" : "General enquiries",
+  );
   const [busy, setBusy] = useState(false),
     [reference, confirm] = useState(""),
     [error, setError] = useState("");
@@ -66,6 +72,7 @@ export function ContactForm({
         ))}
       </div>
       <form
+        id="support-request"
         ref={changes.ref}
         className="ui-card p-5 grid gap-4 sm:grid-cols-2 support-form"
         onSubmit={async (event) => {
@@ -134,7 +141,12 @@ export function ContactForm({
         </label>
         <label>
           Subject
-          <input name="subject" required maxLength={160} />
+          <input
+            name="subject"
+            required
+            maxLength={160}
+            defaultValue={subject}
+          />
         </label>
         <label className="sm:col-span-2">
           Message

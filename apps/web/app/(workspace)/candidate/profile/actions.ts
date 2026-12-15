@@ -120,6 +120,7 @@ export async function publishProfessionalProfile(input: unknown) {
       parsed.data,
     );
     revalidatePath(candidateProfilePage);
+    revalidatePath("/settings/privacy");
     return true;
   });
 }
@@ -133,6 +134,7 @@ export async function revokeProfessionalProfile() {
       "DELETE",
     );
     revalidatePath(candidateProfilePage);
+    revalidatePath("/settings/privacy");
     return true;
   });
 }

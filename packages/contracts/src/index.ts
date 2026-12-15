@@ -17,3 +17,4 @@ export * from "./recruiterReview";
 export * from "./recruiterApplication";
 export * from "./support";
 export * from "./professionalProfile";
+export * from "./accountSettings";

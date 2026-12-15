@@ -1,7 +1,7 @@
 import { AdminMenu } from "./AdminMenu";
 import { SiteHeader } from "./SiteHeader";
 import Link from "./GuardedLink";
-import { UserButton } from "@clerk/nextjs";
+import { AccountMenu } from "./AccountMenu";
 import { Brand } from "./Brand";
 import { PublicNavLinks } from "./PublicNavLinks";
 import { ThemeToggle } from "./ThemeToggle";
@@ -27,19 +27,20 @@ export function PublicNav({
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {admin && <AdminMenu />}
           <ThemeToggle />
-          {!minimal &&
-            (signedIn ? (
-              <>
-                <Link href="/workspace" className="nav-link">
-                  Workspace
-                </Link>
-                <UserButton />
-              </>
-            ) : (
+          {signedIn ? (
+            <>
+              <Link href="/workspace" className="nav-link">
+                Workspace
+              </Link>
+              <AccountMenu />
+            </>
+          ) : (
+            !minimal && (
               <Link href="/sign-in" className="nav-link">
                 Sign In
               </Link>
-            ))}
+            )
+          )}
         </div>
       </nav>
     </SiteHeader>

@@ -4,6 +4,37 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Production improvement roadmap · Day 4 · Dedicated account settings
+
+Candidates, recruiters and admins can open account settings from the Clerk menu. The centre includes General, Security, Privacy, Connected accounts, Notifications, Appearance and Data management. Clerk owns identity and security. Candidate privacy and platform actions reuse the existing permission, publishing, scorecard, linking and ownership workflows. Notification choices are saved as role-specific opt-in preferences for Day 5. Account deletion requests go through private support. [Account settings architecture and endpoints](docs/ARCHITECTURE.md#account-settings)
+
+The additive `20261215010000_account_notification_preferences` migration was deployed first to a disposable database populated at the Day 3 schema. It preserved existing records and defaulted all six flags to false for newly created preference rows. The same migration was then applied to the configured loopback PostgreSQL development database. Counts and fingerprints matched across seven existing tables, and Prisma reported all 14 migrations applied.
+
+**Automated verification.** All 687 tests passed in one full run (16 contracts, 107 web, 265 API and 299 worker). Fourteen new tests cover role eligibility, missing preference rows, parallel writes, failed submission recovery, consent isolation, platform management, shared theme persistence, and export authentication, redaction and throttling. The existing PostgreSQL client deprecation warning appeared during API tests.
+
+**Browser verification.** Chromium checked all seven sections at 320, 375, 768 and 1440 px in light and dark for all three roles (168 section checks). Dark cases used reduced motion. The workflow used fixture Clerk identities with the real Express routes, disposable PostgreSQL and disposable Redis. It exercised the account menu, keyboard navigation, failed-save recovery, unsaved-change protection, notification and theme persistence, consent withdrawal, profile publication and revocation, platform linking and verification challenges, JSON export and a deletion request submitted through support.
+
+**Quality checks.** Typecheck, lint, formatting, the isolated production build and `git diff --check` passed. Prisma found no schema drift. Next.js reported its existing ESLint plugin detection warning. Temporary verification services and build output were removed. Existing development services continued running.
+
+**Clerk configuration.** The configured Clerk development instance currently allows provider-side self-service deletion. The DevRank settings UI hides the deletion control. Disable self-service deletion in Clerk before releasing the support-only deletion flow. Provider-enabled smoke requests to settings and the existing candidate dashboard timed out. Password, MFA and session changes require provider-backed verification with signed-in Clerk test identities.
+
+<details>
+<summary>Changed files</summary>
+
+- `apps/api/prisma/` — `schema.prisma` and `migrations/20261215010000_account_notification_preferences/migration.sql`
+- `apps/api/src/` — `index.ts`, `routes/accountSettings.ts`, `services/personalData.ts`, `services/professionalProfiles.ts`, `middleware/errorHandler.ts` and `middleware/recruiterRateLimit.ts`
+- `apps/api/test/accountSettings.test.ts`
+- `packages/contracts/src/` — `accountSettings.ts` and `index.ts`
+- `apps/web/app/(workspace)/settings/[[...section]]/` — `page.tsx`, `loading.tsx`, `actions.ts`, `SettingsFrame.tsx`, `SettingsCard.tsx`, `SettingsLoadError.tsx`, `Identity.tsx`, `PrivacyAndPlatforms.tsx`, `Preferences.tsx`, `DataManagement.tsx` and `Settings.test.tsx`
+- `apps/web/app/(workspace)/settings/export/` — `route.ts` and `route.test.ts`
+- `apps/web/app/(workspace)/candidate/` — `dashboard/ShareControls.tsx`, `onboarding/ConsentControls.tsx`, `onboarding/PlatformSteps.tsx`, `onboarding/Wizard.tsx` and `profile/actions.ts`
+- `apps/web/app/contact/` — `Form.tsx` and `page.tsx`
+- `apps/web/components/` — `nav/AccountMenu.tsx`, `nav/PublicNav.tsx`, `nav/WorkspaceHeader.tsx` and `ui/Icon.tsx`
+- `apps/web/` — `lib/account-settings.ts`, `app/globals.css`, `middleware.ts` and `next.config.ts`
+- `PROGRESS.md`, `README.md` and `docs/ARCHITECTURE.md`
+
+</details>
+
 ## Production improvement roadmap · Day 3 · Professional candidate profile UI
 
 The candidate workspace now has a professional header with the existing Clerk avatar and verified platform connections. Candidates can edit their headline, location, availability, open-to-work status, biography, skills, education, employment, internships, projects and links. Inline editors use the shared validation contracts, keep drafts after a failed request, and reuse the global loading, toast, confirmation and unsaved-change controls. Project display order comes from the API. The completeness card shows the backend percentage and links to recommended sections. Education or a project satisfies the background recommendation without requiring work experience.

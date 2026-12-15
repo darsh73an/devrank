@@ -7,7 +7,8 @@ import {
 import { clerkConfigured, clerkRoutes } from "./lib/auth-config";
 
 function isProtected(request: NextRequest) {
-  const [, segment] = request.nextUrl.pathname.split("/");
+  const [, segment, child] = request.nextUrl.pathname.split("/");
+  if (segment === "settings") return child !== "export";
   return [
     "workspace",
     "become-a-recruiter",

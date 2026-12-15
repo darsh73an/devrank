@@ -74,3 +74,15 @@ export const limitPublicProfessionalProfiles = limiter(
   120,
   "PROFESSIONAL_PROFILE_RATE_LIMIT",
 );
+
+export const limitNotificationPreferenceWrites = limiter(
+  (req) => `devrank:notification-preferences:${req.authUser!.id}`,
+  20,
+  "ACCOUNT_SETTINGS_RATE_LIMIT",
+);
+
+export const limitPersonalDataExports = limiter(
+  (req) => `devrank:personal-data-export:${req.authUser!.id}`,
+  3,
+  "ACCOUNT_SETTINGS_RATE_LIMIT",
+);

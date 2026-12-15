@@ -78,20 +78,32 @@ enum PipelineStage {
 }
 
 model User {
-  supportTickets        SupportTicket[]
-  id                    String                 @id @default(cuid())
-  clerkUserId           String                 @unique
-  email                 String?                @unique
-  name                  String?
-  role                  UserRole               @default(candidate)
-  createdAt             DateTime               @default(now())
-  updatedAt             DateTime               @updatedAt
-  candidateProfile      CandidateProfile?
-  recruiterProfile      RecruiterProfile?
-  recruiterApplications RecruiterApplication[]
-  invitationsSent       RecruiterInvitation[]  @relation("InvitationSender")
-  pipelineUpdates       PipelineEntry[]        @relation("PipelineEntryUpdater")
-  auditLogs             AuditLog[]             @relation("AuditLogActor")
+  supportTickets          SupportTicket[]
+  id                      String                          @id @default(cuid())
+  clerkUserId             String                          @unique
+  email                   String?                         @unique
+  name                    String?
+  role                    UserRole                        @default(candidate)
+  createdAt               DateTime                        @default(now())
+  updatedAt               DateTime                        @updatedAt
+  candidateProfile        CandidateProfile?
+  recruiterProfile        RecruiterProfile?
+  recruiterApplications   RecruiterApplication[]
+  invitationsSent         RecruiterInvitation[]           @relation("InvitationSender")
+  pipelineUpdates         PipelineEntry[]                 @relation("PipelineEntryUpdater")
+  auditLogs               AuditLog[]                      @relation("AuditLogActor")
+  notificationPreferences AccountNotificationPreferences?
+}
+
+model AccountNotificationPreferences {
+  userId                      String  @id
+  evaluationCompleted         Boolean @default(false)
+  evaluationFailed            Boolean @default(false)
+  recruiterApplicationUpdates Boolean @default(false)
+  supportTicketReplies        Boolean @default(false)
+  recruitmentActivity         Boolean @default(false)
+  platformVerificationUpdates Boolean @default(false)
+  user                        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 enum CandidateOnboardingStep {

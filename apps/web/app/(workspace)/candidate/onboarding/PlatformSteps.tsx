@@ -147,6 +147,7 @@ export function PlatformSteps({
   onAccount,
   onUnlink,
   onManual,
+  settings = false,
 }: {
   accounts: PlatformAccount[];
   verification: boolean;
@@ -154,21 +155,155 @@ export function PlatformSteps({
   onAccount: (account: PlatformAccount) => void;
   onUnlink: (platform: Platform) => void;
   onManual: (account: PlatformAccount) => void;
+  settings?: boolean;
 }) {
   const [selected, setSelected] = useState<Platform>("github");
   const [handle, setHandle] = useState("");
-  useUnsavedChanges(() => handle.length > 0);
+  const [editing, setEditing] = useState<Platform>();
+  const editor = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const initialHandle =
+    accounts.find(({ platform }) => platform === editing)?.handle ?? "";
+  const dirty = handle !== initialHandle;
+  useUnsavedChanges(() => dirty);
+  useEffect(() => {
+    if (editing) editor.current?.focus();
+  }, [editing]);
   const [unavailable, setUnavailable] = useState<Platform[]>([]);
   const [now, setNow] = useState(Date.now);
 
   useEffect(() => {
-    if (!verification) return;
+    if (!verification && !settings) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [verification]);
+  }, [verification, settings]);
+
+  function startEditing(platform: Platform, currentHandle = "") {
+    if (dirty && !window.confirm("Discard your unsaved changes?")) return;
+    setSelected(platform);
+    setEditing(platform);
+    setHandle(currentHandle);
+    operation.setMessage(undefined);
+  }
+
+  function closeEditor() {
+    setEditing(undefined);
+    setHandle("");
+    requestAnimationFrame(() =>
+      list.current
+        ?.querySelector<HTMLButtonElement>(`[data-edit-platform="${editing}"]`)
+        ?.focus(),
+    );
+  }
+
+  const linkForm = (
+    <form
+      inert={operation.busy}
+      className={
+        settings
+          ? "flex flex-wrap items-end gap-2"
+          : "grid items-end gap-3 sm:grid-cols-[1fr_2fr_auto]"
+      }
+      onSubmit={(event) => {
+        event.preventDefault();
+        const parsed = LinkPlatformAccountSchema.safeParse({
+          platform: selected,
+          handle,
+        });
+        if (!parsed.success) {
+          operation.setMessage({
+            error: true,
+            text: invalidPlatformHandleMessage(selected),
+          });
+          return;
+        }
+        void operation.execute(
+          () => linkAccount(parsed.data),
+          (account) => {
+            onAccount(account);
+            if (settings) closeEditor();
+            else setHandle("");
+            const existing = accounts.find(
+              ({ platform }) => platform === account.platform,
+            );
+            if (
+              existing?.handle.toLowerCase() === account.handle.toLowerCase()
+            ) {
+              return `This ${platformLabel(account.platform)} account is already linked.`;
+            }
+            return existing
+              ? `${platformLabel(account.platform)} link updated.`
+              : `${platformLabel(account.platform)} account linked.`;
+          },
+        );
+      }}
+    >
+      {!settings && (
+        <label className="grid min-w-0 gap-1 text-sm">
+          Platform
+          <select
+            className={inputClass}
+            value={selected}
+            onChange={(event) =>
+              setSelected(PlatformSchema.parse(event.target.value))
+            }
+          >
+            {PlatformSchema.options.map((platform) => (
+              <option key={platform} value={platform}>
+                {platformLabel(platform)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="grid min-w-0 flex-1 basis-52 gap-1 text-sm">
+        Handle or public profile URL
+        <input
+          className={inputClass}
+          ref={editor}
+          name="handle"
+          value={handle}
+          maxLength={512}
+          onChange={(event) => setHandle(event.target.value)}
+        />
+      </label>
+      <Button
+        type="submit"
+        loading={operation.busy && settings}
+        disabled={operation.busy}
+      >
+        {accounts.some((account) => account.platform === selected)
+          ? "Update link"
+          : "Link account"}
+      </Button>
+      {settings && (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            if (!dirty || window.confirm("Discard your unsaved changes?"))
+              closeEditor();
+          }}
+        >
+          Cancel
+        </Button>
+      )}
+      {settings && operation.message?.error && (
+        <Alert variant="error" className="w-full">
+          {operation.message.text}
+        </Alert>
+      )}
+    </form>
+  );
+  const platforms = settings
+    ? PlatformSchema.options
+    : accounts.map(({ platform }) => platform);
 
   return (
     <div className="space-y-4">
+      {settings && !editing && operation.message?.error && (
+        <Alert variant="error">{operation.message.text}</Alert>
+      )}
       {verification ? (
         <p className="text-sm text-foreground-muted">
           When you request a check, DevRank reads your public profile for a
@@ -176,77 +311,9 @@ export function PlatformSteps({
           README. You can continue with unverified accounts.
         </p>
       ) : (
-        <form
-          inert={operation.busy}
-          className="grid items-end gap-3 sm:grid-cols-[1fr_2fr_auto]"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const parsed = LinkPlatformAccountSchema.safeParse({
-              platform: selected,
-              handle,
-            });
-            if (!parsed.success) {
-              operation.setMessage({
-                error: true,
-                text: invalidPlatformHandleMessage(selected),
-              });
-              return;
-            }
-            void operation.execute(
-              () => linkAccount(parsed.data),
-              (account) => {
-                onAccount(account);
-                setHandle("");
-                const existing = accounts.find(
-                  ({ platform }) => platform === account.platform,
-                );
-                if (
-                  existing?.handle.toLowerCase() ===
-                  account.handle.toLowerCase()
-                ) {
-                  return `This ${platformLabel(account.platform)} account is already linked.`;
-                }
-                return existing
-                  ? `${platformLabel(account.platform)} link updated.`
-                  : `${platformLabel(account.platform)} account linked.`;
-              },
-            );
-          }}
-        >
-          <label className="grid min-w-0 gap-1 text-sm">
-            Platform
-            <select
-              className={inputClass}
-              value={selected}
-              onChange={(event) =>
-                setSelected(PlatformSchema.parse(event.target.value))
-              }
-            >
-              {PlatformSchema.options.map((platform) => (
-                <option key={platform} value={platform}>
-                  {platformLabel(platform)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid min-w-0 gap-1 text-sm">
-            Handle or public profile URL
-            <input
-              className={inputClass}
-              name="handle"
-              value={handle}
-              maxLength={512}
-              onChange={(event) => setHandle(event.target.value)}
-            />
-          </label>
-          <Button type="submit" disabled={operation.busy}>
-            {accounts.some((account) => account.platform === selected)
-              ? "Update link"
-              : "Link account"}
-          </Button>
-        </form>
+        !settings && linkForm
       )}
-      {!accounts.length && (
+      {!settings && !accounts.length && (
         <div className="space-y-2">
           <StatusBadge status="disconnected" label="Disconnected" />
           <EmptyState
@@ -262,15 +329,43 @@ export function PlatformSteps({
           manual stats as self-reported.
         </p>
       )}
-      {accounts.length > 0 && (
-        <ul className="divide-y divide-line rounded-md border border-line">
-          {accounts.map((account) => {
-            const {
-              platform,
-              isVerified,
-              verificationExpiresAt,
-              verificationToken,
-            } = account;
+      {platforms.length > 0 && (
+        <ul
+          ref={list}
+          className="divide-y divide-line rounded-md border border-line"
+        >
+          {platforms.map((platform) => {
+            const account = accounts.find((item) => item.platform === platform);
+            const label = platformLabel(platform);
+            const icon = platform === "github" ? "git" : "code";
+            if (!account)
+              return (
+                <li key={platform} className="space-y-3 px-3 py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="flex items-center gap-2 whitespace-nowrap text-sm font-semibold">
+                        <Icon name={icon} className="text-accent" />
+                        {label}
+                      </p>
+                      <StatusBadge status="disconnected" label="Disconnected" />
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={operation.busy || editing === platform}
+                      aria-label={`Connect ${label}`}
+                      data-edit-platform={platform}
+                      onClick={() => startEditing(platform)}
+                    >
+                      Connect
+                    </Button>
+                  </div>
+                  {editing === platform && linkForm}
+                </li>
+              );
+            const { isVerified, verificationExpiresAt, verificationToken } =
+              account;
             const currentToken =
               verificationToken &&
               verificationExpiresAt &&
@@ -285,14 +380,11 @@ export function PlatformSteps({
                 platform as keyof typeof PLATFORM_VERIFICATION_INSTRUCTIONS
               ];
             return (
-              <li key={account.id} className="space-y-3 bg-surface px-3 py-3.5">
+              <li key={platform} className="space-y-3 bg-surface px-3 py-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 text-sm font-semibold">
-                      <Icon
-                        name={account.platform === "github" ? "git" : "code"}
-                        className="text-accent"
-                      />
+                      <Icon name={icon} className="text-accent" />
                       {platformLabel(platform)}
                     </p>
                     <a
@@ -304,7 +396,31 @@ export function PlatformSteps({
                       className="break-all text-sm text-accent hover:underline"
                     >
                       {account.handle}
+                      {settings && (
+                        <>
+                          <Icon
+                            name="external"
+                            className="ml-1 inline-block align-text-bottom"
+                          />
+                          <span className="sr-only">
+                            {" "}
+                            (external profile, opens in a new tab)
+                          </span>
+                        </>
+                      )}
                     </a>
+                    {settings && account.lastSyncedAt && (
+                      <p className="text-xs text-foreground-muted">
+                        Last successful sync{" "}
+                        <time dateTime={account.lastSyncedAt}>
+                          {new Date(account.lastSyncedAt)
+                            .toISOString()
+                            .slice(0, 16)
+                            .replace("T", " ")}{" "}
+                          UTC
+                        </time>
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <StatusBadge status="connected" label="Connected" />
@@ -312,7 +428,7 @@ export function PlatformSteps({
                       text={
                         isVerified
                           ? "Ownership of this linked account has been checked."
-                          : "Verify ownership using the instructions in the verification step."
+                          : "Verify ownership using the instructions for this platform."
                       }
                     >
                       <span>
@@ -346,7 +462,7 @@ export function PlatformSteps({
                     )}
                   </div>
                 </div>
-                {verification &&
+                {(verification || settings) &&
                   !isVerified &&
                   (instructions ? (
                     <div className="space-y-2">
@@ -452,9 +568,25 @@ export function PlatformSteps({
                           : "Enter manual stats"}
                       </Button>
                     )}
+                    {settings && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={operation.busy || editing === platform}
+                        aria-label={`Reconnect ${label}`}
+                        data-edit-platform={platform}
+                        onClick={() => startEditing(platform, account.handle)}
+                      >
+                        Reconnect
+                      </Button>
+                    )}
                     {!verification && (
                       <ConfirmAction
-                        title={`Unlink ${platformLabel(platform)}?`}
+                        title={`Unlink ${label}?`}
+                        aria-label={
+                          settings ? `Disconnect ${label}` : undefined
+                        }
                         consequence="This account and its verification will be removed from your linked platforms. Link it again to use it for future evaluations."
                         type="button"
                         size="sm"
@@ -464,23 +596,25 @@ export function PlatformSteps({
                           operation.execute(
                             () => unlinkAccount(platform),
                             () => {
+                              if (editing === platform) closeEditor();
                               onUnlink(platform);
                               return `${platformLabel(platform)} account unlinked.`;
                             },
                           )
                         }
                       >
-                        Unlink {platformLabel(platform)}
+                        {settings ? "Disconnect" : `Unlink ${label}`}
                       </ConfirmAction>
                     )}
                   </div>
                 )}
+                {editing === platform && linkForm}
               </li>
             );
           })}
         </ul>
       )}
-      {verification &&
+      {(verification || settings) &&
         accounts.some(
           ({ platform, isVerified }) => platform === "github" && isVerified,
         ) &&

@@ -12,8 +12,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  CONSENT_PURPOSE_METADATA,
-  ConsentPurposeSchema,
   DEVELOPER_ROLE_METADATA,
   DeveloperRoleSchema,
   EXPERIENCE_LEVEL_METADATA,
@@ -34,13 +32,9 @@ import {
   CardContent,
   CardHeader,
 } from "../../../../components/ui";
-import {
-  removeResume,
-  saveConsents,
-  updateProfile,
-  uploadResume,
-} from "./actions";
+import { removeResume, updateProfile, uploadResume } from "./actions";
 import { Evaluation } from "./Evaluation";
+import { ConsentControls } from "./ConsentControls";
 import {
   nextSavedStep,
   profileInput,
@@ -443,70 +437,11 @@ export function Wizard({
             receives selected, sanitized assessment signals to help generate
             feedback.
           </p>
-          <ul className="divide-y divide-line rounded-md border border-line">
-            {ConsentPurposeSchema.options.map((purpose) => {
-              const info = CONSENT_PURPOSE_METADATA[purpose];
-              const granted = consents.permissions[purpose];
-              const consequences = {
-                data_collection:
-                  "New evaluations require this permission. Grant it again to resume assessment.",
-                recruiter_discovery:
-                  "Your profile will leave recruiter discovery and eligible recruiters will lose resume access.",
-                recruiter_outreach:
-                  "Recruiters will lose permission to move you to interview or offer in named review.",
-                contact_sharing:
-                  "Recruiters will lose access to your direct contact email.",
-                scorecard_sharing:
-                  "Any active public scorecard link will stop working.",
-                resume_sharing:
-                  "Eligible recruiters will lose download access to your stored resume.",
-              };
-              return (
-                <li
-                  key={purpose}
-                  className="grid grid-cols-1 items-center gap-x-4 gap-y-2.5 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-4"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <p className="text-sm font-semibold">{info.label}</p>
-                      <Badge variant={granted ? "success" : "default"}>
-                        {granted ? "Granted" : "Off"}
-                      </Badge>
-                    </div>
-                    <p className="text-sm text-foreground-muted">
-                      {info.description}{" "}
-                      {info.requiredForEvaluation &&
-                        "Required to submit an evaluation."}
-                    </p>
-                  </div>
-                  <ConfirmAction
-                    title={`Revoke ${info.label}?`}
-                    consequence={granted ? consequences[purpose] : undefined}
-                    type="button"
-                    size="sm"
-                    className="w-22 justify-self-start"
-                    variant="secondary"
-                    disabled={operation.busy}
-                    aria-label={`${granted ? "Revoke" : "Grant"} ${info.label}`}
-                    run={() =>
-                      operation.execute(
-                        () =>
-                          saveConsents({
-                            consents: [{ purpose, granted: !granted }],
-                          }),
-                        (updated) => {
-                          setConsents(updated);
-                          return `${info.label} ${updated.permissions[purpose] ? "granted" : "revoked"}.`;
-                        },
-                      )
-                    }
-                  >
-                    {granted ? "Revoke" : "Grant"}
-                  </ConfirmAction>
-                </li>
-              );
-            })}
-          </ul>
+          <ConsentControls
+            consents={consents}
+            onChange={setConsents}
+            operation={operation}
+          />
           {continueButton}
         </>
       );

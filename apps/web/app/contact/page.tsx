@@ -43,7 +43,7 @@ const faq = [
     <>
       Recruiter access depends on the information you consent to share. Review
       your settings in your{" "}
-      <Link href="/candidate/profile">developer profile</Link>.
+      <Link href="/settings/privacy">account settings</Link>.
     </>,
   ],
   [
@@ -63,8 +63,17 @@ const faq = [
     </>,
   ],
 ];
-export default async function ContactPage() {
-  const user = clerkConfigured ? await currentUser() : null;
+export default async function ContactPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ topic?: string }>;
+}) {
+  const [user, { topic }] = await Promise.all([
+    clerkConfigured ? currentUser() : null,
+    searchParams,
+  ]);
+  const privacyRequest =
+    topic === "privacy" || (topic === "account-deletion" && Boolean(user));
   return (
     <>
       <main
@@ -83,6 +92,12 @@ export default async function ContactPage() {
         </header>
         <ContactForm
           signedIn={!!user}
+          privacyRequest={privacyRequest}
+          subject={
+            topic === "account-deletion" && user
+              ? "Account deletion request"
+              : undefined
+          }
           name={[user?.firstName, user?.lastName].filter(Boolean).join(" ")}
           email={
             user?.primaryEmailAddress?.verification?.status === "verified"

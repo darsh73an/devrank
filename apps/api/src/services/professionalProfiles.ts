@@ -101,7 +101,7 @@ function optionalValue<T>(schema: z.ZodType<T>, input: unknown) {
   return result.success ? result.data : null;
 }
 
-function publicLink(input: string | null) {
+export function publicLink(input: string | null) {
   const value = optionalValue(ProfessionalLinkSchema, input);
   if (!value) return null;
   const link = new URL(value);

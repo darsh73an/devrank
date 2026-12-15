@@ -2,7 +2,7 @@
 import { notify } from "../../../../components/ui/Toast";
 import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
 
-import Link from "next/link";
+import Link from "../../../../components/nav/GuardedLink";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -21,8 +21,10 @@ export function ShareControls({
   scoreId,
   allowed,
   initialStatus,
+  settings = false,
 }: {
   scoreId?: string;
+  settings?: boolean;
   allowed: boolean;
   initialStatus: ShareStatus;
 }) {
@@ -85,12 +87,14 @@ export function ShareControls({
         <p className={`text-sm ${muted}`}>
           Anyone with the link can view the chosen snapshot’s score, readiness
           and data trust. The link expires and can be revoked.
+          {settings && " Turning off sharing also revokes the active link."}
         </p>
         {activeLink && (
           <p className={`text-xs ${muted}`}>
-            {activeLink.scoreId === scoreId
-              ? "Sharing this snapshot."
-              : "Sharing another snapshot."}{" "}
+            {scoreId &&
+              (activeLink.scoreId === scoreId
+                ? "Sharing this snapshot. "
+                : "Sharing another snapshot. ")}
             Expires{" "}
             <time dateTime={activeLink.expiresAt}>
               {reportDate(activeLink.expiresAt)}
@@ -148,6 +152,14 @@ export function ShareControls({
             >
               {activeLink ? "Replace active link" : "Create link"}
             </ConfirmAction>
+          )}
+          {settings && permission && (
+            <Link
+              className="action action-secondary min-h-8 text-sm"
+              href="/candidate/dashboard"
+            >
+              Manage links in evaluations
+            </Link>
           )}
           {activeLink && (
             <ConfirmAction

@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
       },
       { source: "/scorecards/:token", headers: sharedProfileHeaders },
       { source: "/profiles/:publicId", headers: sharedProfileHeaders },
+      { source: "/settings/:path*", headers: sharedProfileHeaders },
     ];
   },
   experimental: { serverActions: { bodySizeLimit: "11mb" } },

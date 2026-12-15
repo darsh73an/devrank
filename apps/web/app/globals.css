@@ -1094,3 +1094,12 @@ button:enabled:active,
 .form-control[aria-invalid="true"] {
   border-color: var(--color-error);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-clerk *,
+  .settings-clerk *::before,
+  .settings-clerk *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

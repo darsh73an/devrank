@@ -3,6 +3,7 @@ import { pool, prisma } from "./db";
 import { requestId } from "./middleware/requestId";
 import { errorHandler } from "./middleware/errorHandler";
 import { authRouter } from "./routes/auth";
+import { createAccountSettingsRouter } from "./routes/accountSettings";
 import { webhooksRouter } from "./routes/webhooks";
 import { candidateRouter } from "./routes/candidate";
 import { adminRouter } from "./routes/admin";
@@ -38,6 +39,7 @@ app.use(
   }),
 );
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/account/settings", createAccountSettingsRouter());
 app.use("/api/v1/candidate", candidateRouter);
 app.use("/api/v1/report", createAssessmentReportsRouter());
 app.use("/api/v1/public/scorecards", publicScorecardRouter);

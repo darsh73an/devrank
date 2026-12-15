@@ -1,5 +1,5 @@
 import { SiteHeader } from "./SiteHeader";
-import { UserButton } from "@clerk/nextjs";
+import { AccountMenu } from "./AccountMenu";
 import { Brand } from "./Brand";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -20,7 +20,7 @@ export function WorkspaceHeader({ role }: { role: "Candidate" | "Recruiter" }) {
         <div className="flex shrink-0 items-center gap-3">
           <div id="workspace-menu-slot" className="lg:hidden" />
           <ThemeToggle />
-          <UserButton />
+          <AccountMenu />
         </div>
       </div>
     </SiteHeader>
