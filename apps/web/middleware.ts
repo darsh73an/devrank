@@ -19,15 +19,23 @@ function isProtected(request: NextRequest) {
   ].includes(segment);
 }
 
-const authenticate = clerkMiddleware(async (auth, request) => {
-  if (request.nextUrl.pathname === "/become-a-recruiter") {
-    const session = await auth();
-    if (!session.userId)
-      return session.redirectToSignIn({
-        returnBackUrl: new URL("/become-a-recruiter", request.url).href,
-      });
-  } else if (isProtected(request)) await auth.protect();
-}, clerkRoutes);
+const authenticate = clerkMiddleware(
+  async (auth, request) => {
+    if (request.nextUrl.pathname === "/become-a-recruiter") {
+      const session = await auth();
+      if (!session.userId)
+        return session.redirectToSignIn({
+          returnBackUrl: new URL("/become-a-recruiter", request.url).href,
+        });
+    } else if (isProtected(request)) await auth.protect();
+  },
+  {
+    ...clerkRoutes,
+    authorizedParties: process.env.CLERK_AUTHORIZED_PARTIES?.split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  },
+);
 
 export default function middleware(
   request: NextRequest,

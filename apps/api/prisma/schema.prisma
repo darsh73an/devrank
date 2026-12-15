@@ -95,6 +95,7 @@ model User {
   notificationPreferences AccountNotificationPreferences?
   notifications           Notification[]
   notificationEvents      NotificationOutbox[]
+  notificationRecovery    NotificationRecovery[]
 }
 
 model AccountNotificationPreferences {
@@ -141,13 +142,25 @@ model NotificationOutbox {
   eventKey    String    @db.VarChar(200)
   kind        String    @db.VarChar(48)
   reference   String?   @db.VarChar(128)
-  createdAt   DateTime  @default(now())
-  availableAt DateTime  @default(now())
+  createdAt   DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
+  availableAt DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
   processedAt DateTime?
   attempts    Int       @default(0)
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, eventKey])
+  @@index([createdAt])
+}
+
+model NotificationRecovery {
+  userId    String
+  eventKey  String   @db.VarChar(200)
+  kind      String   @db.VarChar(48)
+  reference String?  @db.VarChar(128)
+  createdAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventKey])
   @@index([createdAt])
 }
 

@@ -3,6 +3,12 @@ import Redis from "ioredis";
 import type { RequestHandler } from "express";
 
 let client: Redis | undefined;
+
+export function closeRateLimiter() {
+  client?.disconnect();
+  client = undefined;
+}
+
 const limiter =
   (
     key: (req: Parameters<RequestHandler>[0]) => string,

@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import { CodeAnalysisReportSchema } from "@devrank/contracts";
+import { QueueEvents } from "bullmq";
 import { setTimeout as delay } from "node:timers/promises";
 import Redis from "ioredis";
 import {
@@ -14,7 +16,7 @@ import {
 import { seedDatabase } from "../../api/prisma/seed";
 import { pool, prisma } from "../../api/src/db";
 import { createCodeAnalysis } from "../src/code-analysis/review";
-import type { EvidenceCacheTtls } from "../src/collection/cache";
+import { digest, type EvidenceCacheTtls } from "../src/collection/cache";
 import {
   collectionConfig,
   type CollectionConfig,
@@ -139,6 +141,20 @@ async function setup(
     rateKey: (platform: string) =>
       `${prefix}:candidate-collection:rate:${platform}`,
     enqueue: (id: string) => enqueueCollectionRun(prisma, queue, id),
+    async expireAbandonedLocks(jobId: string, candidateId: string) {
+      // Advance the two Redis lease expirations after closing their owner.
+      // BullMQ still detects the stalled active job and applies its retry policy.
+      const owner = digest(candidateId);
+      const result = await producer
+        .multi()
+        .pexpire(queue.toKey(jobId + ":lock"), 0)
+        .pexpire(queue.toKey("candidate:" + owner), 0)
+        .exec();
+      expect(result).toEqual([
+        [null, 1],
+        [null, 1],
+      ]);
+    },
   };
 }
 
@@ -1022,75 +1038,108 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
     ).toBe(true);
   });
 
-  it("recovers a stalled run after worker loss and lease expiry without repeating saved evidence", async () => {
-    const github = githubProject();
-    const deployment = vi.fn<NonNullable<CollectionTransports["deployment"]>>(
-      async ({ signal }) => {
-        await delay(60_000, undefined, { signal });
-        return { verification: null, failureReason: "timeout" };
-      },
-    );
-    const runtime = await setup({ github, deployment });
-    const abandoned = await runtime.start();
-    const id = await candidate({
-      platformAccounts: [githubAccount],
-      deploymentUrls: [deploymentUrl],
-    });
-    const run = await createRun(id);
-    await runtime.enqueue(run.id);
-    await vi.waitFor(() => expect(deployment).toHaveBeenCalledTimes(1), {
-      timeout: 5_000,
-    });
-    expect((await status(run.id)).run.status).toBe("scanning");
-    const githubCalls = github.mock.calls.length;
-    await abandoned.crash();
+  it(
+    "recovers a stalled run after worker loss and lease expiry without repeating saved evidence",
+    { timeout: 15_000 },
+    async () => {
+      const github = githubProject();
+      const deploymentEntered = new EventEmitter();
+      const deployment = vi.fn<NonNullable<CollectionTransports["deployment"]>>(
+        async ({ signal }) => {
+          deploymentEntered.emit("entered");
+          await delay(60_000, undefined, { signal });
+          return { verification: null, failureReason: "timeout" };
+        },
+      );
+      const runtime = await setup({ github, deployment }, { lockMs: 30_000 });
+      const abandoned = await runtime.start();
+      const id = await candidate({
+        platformAccounts: [githubAccount],
+        deploymentUrls: [deploymentUrl],
+      });
+      const run = await createRun(id);
+      const scanning = once(deploymentEntered, "entered", {
+        signal: AbortSignal.timeout(5_000),
+      });
+      const job = await runtime.enqueue(run.id);
+      await scanning;
+      expect(deployment).toHaveBeenCalledTimes(1);
+      expect((await status(run.id)).run.status).toBe("scanning");
+      const githubCalls = github.mock.calls.length;
+      await abandoned.crash();
+      await runtime.expireAbandonedLocks(job.id!, id);
 
-    const recoveredProbe = vi.fn<
-      NonNullable<CollectionTransports["deployment"]>
-    >(async () => ({ verification: null, failureReason: "blocked_address" }));
-    await runtime.start({ github, deployment: recoveredProbe });
-    const completed = await terminal(run.id);
-    expect(
-      completed.state.logs.filter(({ step }) => step === "scanning"),
-    ).toHaveLength(1);
-    expect(github).toHaveBeenCalledTimes(githubCalls);
-    expect(recoveredProbe).toHaveBeenCalledTimes(1);
-    expect(
-      await prisma.candidateScore.count({ where: { collectionRunId: run.id } }),
-    ).toBe(1);
-    expect(
-      await prisma.repositoryEvidence.count({
-        where: { collectionRunId: run.id },
-      }),
-    ).toBe(1);
-  });
+      const recoveredProbe = vi.fn<
+        NonNullable<CollectionTransports["deployment"]>
+      >(async () => ({ verification: null, failureReason: "blocked_address" }));
+      await runtime.start({ github, deployment: recoveredProbe });
+      const completed = await terminal(run.id);
+      expect(
+        completed.state.logs.filter(({ step }) => step === "scanning"),
+      ).toHaveLength(1);
+      expect(github).toHaveBeenCalledTimes(githubCalls);
+      expect(recoveredProbe).toHaveBeenCalledTimes(1);
+      expect(
+        await prisma.candidateScore.count({
+          where: { collectionRunId: run.id },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.repositoryEvidence.count({
+          where: { collectionRunId: run.id },
+        }),
+      ).toBe(1);
+    },
+  );
 
-  it("persists a terminal failure after BullMQ exhausts stalled-job recovery", async () => {
-    const deployment = vi.fn<NonNullable<CollectionTransports["deployment"]>>(
-      async ({ signal }) => {
-        await delay(60_000, undefined, { signal });
-        return { verification: null, failureReason: "timeout" };
-      },
-    );
-    const runtime = await setup({ deployment });
-    const id = await candidate({ deploymentUrls: [deploymentUrl] });
-    const run = await createRun(id);
-    const first = await runtime.start();
-    await runtime.enqueue(run.id);
-    await vi.waitFor(() => expect(deployment).toHaveBeenCalledTimes(1), {
-      timeout: 5_000,
-    });
-    await first.crash();
-    const second = await runtime.start();
-    await vi.waitFor(() => expect(deployment).toHaveBeenCalledTimes(2), {
-      timeout: 5_000,
-    });
-    await second.crash();
-    await runtime.start();
-    expect((await terminal(run.id, "failed")).state.lastFailure).toEqual({
-      code: "stalled",
-    });
-  });
+  it(
+    "persists a terminal failure after BullMQ exhausts stalled-job recovery",
+    { timeout: 15_000 },
+    async () => {
+      const deploymentEntered = new EventEmitter();
+      const deployment = vi.fn<NonNullable<CollectionTransports["deployment"]>>(
+        async ({ signal }) => {
+          deploymentEntered.emit("entered");
+          await delay(60_000, undefined, { signal });
+          return { verification: null, failureReason: "timeout" };
+        },
+      );
+      const runtime = await setup({ deployment }, { lockMs: 30_000 });
+      const id = await candidate({ deploymentUrls: [deploymentUrl] });
+      const run = await createRun(id);
+      const first = await runtime.start();
+      const firstScan = once(deploymentEntered, "entered", {
+        signal: AbortSignal.timeout(5_000),
+      });
+      const job = await runtime.enqueue(run.id);
+      await firstScan;
+      await first.crash();
+      await runtime.expireAbandonedLocks(job.id!, id);
+      const secondScan = once(deploymentEntered, "entered", {
+        signal: AbortSignal.timeout(5_000),
+      });
+      const second = await runtime.start();
+      await secondScan;
+      expect((await runtime.queue.getJob(job.id!))?.stalledCounter).toBe(1);
+      await second.crash();
+      await runtime.expireAbandonedLocks(job.id!, id);
+
+      const events = new QueueEvents(runtime.queue.name, {
+        connection: { ...runtime.redis.options, maxRetriesPerRequest: null },
+        prefix: runtime.queue.opts.prefix,
+      });
+      cleanups.push(() => events.close());
+      await events.waitUntilReady();
+      await runtime.start();
+      await expect(job.waitUntilFinished(events, 5_000)).rejects.toThrow(
+        "job stalled more than allowable limit",
+      );
+      expect(deployment).toHaveBeenCalledTimes(2);
+      expect((await terminal(run.id, "failed")).state.lastFailure).toEqual({
+        code: "stalled",
+      });
+    },
+  );
 
   it("drains an active run on graceful shutdown", async () => {
     let finish!: () => void;

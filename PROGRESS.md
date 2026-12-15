@@ -4,6 +4,24 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Production improvement roadmap · Day 7 · Final integration and readiness
+
+Notification events now survive a failed outbox insert through a recipient-scoped recovery table written in the same transaction as the source action. The existing worker transfers recovery rows and rechecks preferences before delivery. UTC outbox defaults fix delayed delivery when PostgreSQL runs in a non-UTC timezone. Tests cover replay after an insert failure, duplicate suppression, account isolation and preference changes.
+
+The integration audit sequenced Prisma reads in profile, assessment and scoring transactions and verified the traced profile and report regressions without the PostgreSQL client warning. Stall recovery tests synchronize on the deployment phase and BullMQ's terminal result, then assert the persisted outcome. Their crash fixture expires the abandoned Redis locks explicitly. Production evaluation retry settings are unchanged.
+
+The API now rejects pending Clerk sessions. Guest support can distinguish clients through an explicitly configured ingress and API trust chain. Account settings accommodate long identity fields, and assessment PDFs identify unsupported glyphs with Unicode code points. The PDF downloads use the selected snapshot and omit comparison history from the download query path.
+
+**Database verification.** All 16 migrations applied on disposable PostgreSQL and on the configured loopback development database. Both reported no Prisma schema drift. Counts and full-row fingerprints matched across 28 existing development tables before and after the additive migration.
+
+**Automated verification.** The full suite passed 718 tests (18 contracts, 124 web, 277 API and 299 worker), up from 711 on Day 6. After fixing Prisma's nested professional-profile reads, 59 targeted tests passed with query tracing and no concurrent-query warning. Both stalled-job tests passed 12 consecutive focused runs after controlling lock expiry. Repository typecheck and the isolated production build passed.
+
+**Browser verification.** Chromium checked candidate, recruiter and admin pages against the local API with fixture identities. Before the reboot, 26 page checks passed at 320 px across both themes. After resuming, 90 additional checks passed at 375, 768 and 1440 px across both themes. The resumed run checked narrow layouts, active navigation, hamburger and notification keyboard interaction, focus restoration and reduced motion. It downloaded an assessment PDF, exercised the personal-data export boundary, and saved, published and revoked a professional profile against disposable PostgreSQL.
+
+**Runtime and performance.** With recovery blocked by a PostgreSQL constraint, the worker left the committed recovery row intact. After the constraint was removed, a fresh worker delivered exactly one notification. The loopback fixture measured 30 warmed requests per endpoint. Median times were 6.2 ms for dashboard context, 4.2 ms for the professional profile, and 8.6 ms for the assessment PDF. These measurements exclude Clerk network calls. Lint, repository-wide formatting and `git diff --check` passed.
+
+**Release boundary.** Local verification uses synthetic identities and provider fixtures. The configured Clerk instance must be checked with isolated provider-backed candidate, recruiter and administrator accounts. Confirm the provider's self-deletion setting before release. [Deployment checklist](README.md#production-deployment-checklist) · [Release audit](docs/RELEASE-AUDIT.md)
+
 ## Production improvement roadmap · Day 6 · Candidate dashboard and actionable insights
 
 The dashboard now shows professional profile completeness, role-specific assessment results, worker checkpoints, prioritized actions, comparable score progression, platform evidence and recent account activity. The detailed view retains component scoring, evidence and advisory feedback, JSON export, and scorecard sharing controls. A private, branded assessment PDF uses the selected snapshot’s authorized data. [Dashboard architecture](docs/ARCHITECTURE.md#candidate-dashboard)

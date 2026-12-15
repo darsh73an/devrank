@@ -11,6 +11,8 @@ import { createOpenAIFeedback } from "./scoring/openAIFeedback";
 
 async function main() {
   const config = configFromEnv();
+  if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL?.trim())
+    throw new Error("REDIS_URL is required in production");
   const url = process.env.REDIS_URL ?? "redis://127.0.0.1:56379";
   const connection = new Redis(url, { maxRetriesPerRequest: null });
   const control = new Redis(url, {

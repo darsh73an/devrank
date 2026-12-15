@@ -291,14 +291,60 @@ export function serializeOwnerProfessionalProfile(
 
 export async function findOwnerProfessionalProfile(
   userId: string,
-  tx: Prisma.TransactionClient = prisma,
+  tx?: Prisma.TransactionClient,
 ) {
-  const profile = await tx.candidateProfile.findUnique({
-    where: { userId },
-    select: ownerSelect,
-  });
+  const profile = tx
+    ? await loadTransactionalProfile(tx, { userId })
+    : await prisma.candidateProfile.findUnique({
+        where: { userId },
+        select: ownerSelect,
+      });
   if (!profile) throw profileNotFound();
   return profile;
+}
+
+async function loadTransactionalProfile(
+  tx: Prisma.TransactionClient,
+  where: Prisma.CandidateProfileWhereUniqueInput,
+): Promise<OwnerProfile | null> {
+  const {
+    platformAccounts,
+    professionalSkills,
+    education,
+    experience,
+    featuredProjects,
+    ...fields
+  } = ownerSelect;
+  const profile = await tx.candidateProfile.findUnique({
+    where,
+    select: { ...fields, id: true },
+  });
+  if (!profile) return null;
+  const scope = { candidateProfileId: profile.id };
+  // Prisma's nested selects can issue overlapping queries on the transaction's pg client.
+  return {
+    ...profile,
+    platformAccounts: await tx.platformAccount.findMany({
+      ...platformAccounts,
+      where: { ...platformAccounts.where, ...scope },
+    }),
+    professionalSkills: await tx.candidateSkill.findMany({
+      ...professionalSkills,
+      where: scope,
+    }),
+    education: await tx.candidateEducation.findMany({
+      ...education,
+      where: scope,
+    }),
+    experience: await tx.candidateExperience.findMany({
+      ...experience,
+      where: scope,
+    }),
+    featuredProjects: await tx.candidateFeaturedProject.findMany({
+      ...featuredProjects,
+      where: scope,
+    }),
+  };
 }
 
 export async function getProfessionalProfileSummary(userId: string) {
@@ -378,13 +424,10 @@ export function getPublicProfessionalProfile(publicId: string) {
     if (!match || !(await lockCandidateProfileForSharing(tx, match.id)))
       throw publicProfileNotFound();
     // Resolve again after the lock in case visibility was revoked or the link rotated.
-    const profile = await tx.candidateProfile.findUnique({
-      where: {
-        publicProfileId: publicId,
-        publicProfileConsentAt: { not: null },
-        user: { role: "candidate" },
-      },
-      select: profileSelect,
+    const profile = await loadTransactionalProfile(tx, {
+      publicProfileId: publicId,
+      publicProfileConsentAt: { not: null },
+      user: { role: "candidate" },
     });
     if (!profile) throw publicProfileNotFound();
     return publicRepresentation(profile);

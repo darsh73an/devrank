@@ -28,7 +28,7 @@ async function resolveClerkToken(token: string): Promise<ClerkIdentity> {
       : undefined,
   });
   const userId = String(claims.sub ?? "");
-  if (!userId)
+  if (!userId || typeof claims.sid !== "string" || claims.sts === "pending")
     throw Object.assign(new Error("Invalid bearer token"), { status: 401 });
   const user = await createClerkClient({
     secretKey: process.env.CLERK_SECRET_KEY,

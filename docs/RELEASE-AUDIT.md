@@ -1,4 +1,36 @@
-# Day 30 release audit
+# Production improvement release audit
+
+## Day 7 verification boundary
+
+The full local suite passed 718 tests with disposable PostgreSQL and Redis. Fixture coverage spans developer-first onboarding, profile editing and publication, platform ownership, BullMQ evaluation progress and retries, assessment comparison, downloads, notifications, settings and support. Recruiter and admin fixtures cover applications, verified-email invitations, owned jobs, discovery, comparisons, pipeline, moderation and operational access. A locally signed Clerk-shaped fixture verifies rejection of pending and expired bearer sessions. Provider settings and real identities were outside this run.
+
+### Browser workflows
+
+Chromium passed 26 page checks at 320 px before the system restarted and 90 more at 375, 768 and 1440 px after resuming, in light and dark themes. The resumed matrix covered the candidate dashboard and profile, contact form, recruiter jobs, discovery and pipeline, admin workspace, applications and support, settings, and the inbox. Tests exercised viewport fit, keyboard navigation, popover dismissal and focus return. The candidate journey also saved a biography, verified the anonymous rendering of a newly published link, revoked the link, downloaded the assessment PDF, and checked that a guest cannot export data. The browser used Clerk fixtures and real local Express endpoints, PostgreSQL and Redis.
+
+### Security and resilience
+
+- Professional profile publication, recruiter discovery and scorecard sharing keep distinct gates. Revocation ends subsequent public access. Profile URLs use no-store and no-referrer, and profiles display allowlisted text and validated links. Staging should verify that CDN rules and application logs preserve these boundaries.
+- Owner-only assessment PDFs and personal-data exports enforce account scope. Report tests cover correct scores and versions, date, private-field exclusions, Unicode fallback and multipage layout. A bracketed code point identifies a glyph the built-in fonts cannot show. Full multilingual font coverage is unavailable.
+- A failed notification outbox write can commit through durable recovery on the same database. A failed worker transfer retains saved events, and recipient and event IDs suppress duplicates. During a runtime smoke check, a fresh worker picked up the same recovery row after the injected PostgreSQL failure was cleared and delivered one notification. If PostgreSQL cannot persist either the outbox or recovery record, the business transaction rolls back. Events lost before recovery shipped cannot be inferred safely.
+- The guest support limiter accepts a forwarded IP only through two configured trust boundaries. Deployments without that setup share the proxy peer bucket and need per-client edge limits. Confirm the ingress strips caller-supplied headers and rejects direct access to privileged proxy paths. [Proxy setup](ARCHITECTURE.md#support-tickets)
+- Express liveness and database readiness have separate endpoints. Monitor Redis, BullMQ and notification backlogs independently. Application shutdown closes its PostgreSQL and Redis connections. Deployed failover, CDN behavior and provider authentication are open checks. The Prisma upgrade advisory and Next.js ESLint detection warning do not affect the separate lint run.
+
+### Performance and outstanding measurements
+
+The selected assessment PDF path skips candidate comparison history and repository advisory reconstruction. It uses stored evidence without new platform or OpenAI requests. The dashboard composes six protected reads covering report, progress, platforms, consent, scorecard sharing and activity. Each API request still performs Clerk identity resolution. Local fixtures do not establish provider rate limits, export behavior for unusually large accounts, or production performance. Next.js reported 103 kB of shared first-load JavaScript, 244 kB for the candidate dashboard and 295 kB for settings in the isolated build.
+
+The local loopback measurements below use a warmed fixture with 30 sequential requests per endpoint, after five warm-ups. Timings include the response body and exclude Clerk network calls.
+
+| Express route                                | Median | 95th percentile |
+| -------------------------------------------- | -----: | --------------: |
+| `GET /api/v1/candidate/dashboard`            | 6.2 ms |          9.4 ms |
+| `GET /api/v1/candidate/professional-profile` | 4.2 ms |          5.5 ms |
+| `GET /api/v1/report/assessment.pdf`          | 8.6 ms |         10.5 ms |
+
+Before release, complete the [deployment checklist](../README.md#production-deployment-checklist), including turning off Clerk self-service deletion. Use controlled accounts for password management, MFA where configured, active session management, logout and stale-session handling. The Day 30 verification below records earlier work and should be read as historical evidence.
+
+## Day 30 release audit
 
 **Disposition:** Local release checks passed. Days 26–30 remain open for provider-backed staging verification. There was no production deployment or production load test.
 

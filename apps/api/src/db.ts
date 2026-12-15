@@ -15,10 +15,14 @@ const connectionString =
   process.env.DATABASE_URL ??
   "postgresql://devrank:devrank@localhost:5432/devrank?schema=public";
 
+if (process.env.NODE_ENV === "production" && !process.env.DATABASE_URL?.trim())
+  throw new Error("DATABASE_URL is required in production");
+
 export const pool =
   globalForPrisma.pool ??
   new Pool({
     connectionString,
+    connectionTimeoutMillis: 5_000,
   });
 
 const adapter = new PrismaPg(pool);

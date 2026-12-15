@@ -15,6 +15,7 @@ import {
   requireRole,
 } from "../middleware/auth";
 import {
+  getAssessmentPdfData,
   getCandidateEvidence,
   getCandidateReport,
 } from "../services/candidateReports";
@@ -79,7 +80,7 @@ export function createAssessmentReportsRouter(
     async (req, res, next) => {
       try {
         const user = req.authUser!;
-        const report = await getCandidateReport(
+        const report = await getAssessmentPdfData(
           user.id,
           CandidateReportQuerySchema.parse(req.query),
         );

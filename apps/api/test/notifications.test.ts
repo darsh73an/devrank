@@ -263,12 +263,6 @@ it("protects the committed action and retries a failed delivery without duplicat
         where: { id: owner.id },
         data: { name: "Business action" },
       });
-      await stageNotification(
-        tx,
-        "evaluationCompleted",
-        "invalid".repeat(100),
-        { userId: owner.id },
-      );
       await stageNotification(tx, "evaluationCompleted", "recoverable", {
         userId: owner.id,
       });
@@ -313,8 +307,70 @@ it("protects the committed action and retries a failed delivery without duplicat
     await deliverNotifications(prisma, afterDelay);
     expect(await records(owner.id)).toHaveLength(1);
     expect(log.mock.calls).toEqual([
-      ["Notification event staging failed."],
       ["Notification delivery failed. The event will retry."],
+    ]);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it("commits source writes during an outbox failure and recovers opted-in recipients once", async () => {
+  const owner = await account("candidate", settings);
+  const optedOut = await account("candidate");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // A PostgreSQL statement failure aborts the transaction unless staging rolls back to its savepoint.
+    await prisma.$executeRaw`
+      ALTER TABLE "NotificationOutbox" ADD CONSTRAINT "test_recovery_event"
+      CHECK ("eventKey" <> 'evaluationCompleted:recovery-fixture') NOT VALID
+    `;
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: owner.id },
+          data: { name: "Committed while outbox unavailable" },
+        });
+        for (const userId of [owner.id, optedOut.id])
+          await stageNotification(
+            tx,
+            "evaluationCompleted",
+            "recovery-fixture",
+            { userId },
+          );
+      });
+      expect(
+        await prisma.user.findUniqueOrThrow({ where: { id: owner.id } }),
+      ).toMatchObject({
+        name: "Committed while outbox unavailable",
+      });
+      expect(
+        await prisma.notificationRecovery.findMany({
+          where: { eventKey: "evaluationCompleted:recovery-fixture" },
+          select: { userId: true },
+        }),
+      ).toEqual([{ userId: owner.id }]);
+      await deliverNotifications(prisma);
+      expect(
+        await prisma.notificationRecovery.count({
+          where: { userId: owner.id },
+        }),
+      ).toBe(1);
+      expect(await records(owner.id)).toHaveLength(0);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE "NotificationOutbox" DROP CONSTRAINT "test_recovery_event"`;
+    }
+    await Promise.all([
+      deliverNotifications(prisma),
+      deliverNotifications(prisma),
+    ]);
+    expect(
+      await prisma.notificationRecovery.count({ where: { userId: owner.id } }),
+    ).toBe(0);
+    expect(await records(owner.id)).toHaveLength(1);
+    expect(await records(optedOut.id)).toHaveLength(0);
+    expect(log.mock.calls).toEqual([
+      ["Notification event saved for recovery."],
+      ["Notification event recovery unavailable."],
     ]);
   } finally {
     log.mockRestore();

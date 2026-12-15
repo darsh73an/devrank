@@ -292,31 +292,29 @@ export async function loadAssessmentEvidence(
     ({ provenance }) => provenance?.deploymentVerificationIds ?? [],
   );
   const scope = { collectionRunId: { in: runIds } };
-  const [platformRows, repoRows, deploymentRows] = await Promise.all([
-    platforms.length
-      ? tx.platformSnapshot.findMany({
-          where: { ...scope, id: { in: platforms } },
-          select: platformSelect,
-        })
-      : [],
-    repos.length
-      ? tx.repositoryEvidence.findMany({
-          where: {
-            ...scope,
-            id: { in: repos },
-            isFork: false,
-            isDuplicate: false,
-          },
-          select: repoSelect,
-        })
-      : [],
-    deployments.length
-      ? tx.deploymentVerification.findMany({
-          where: { ...scope, id: { in: deployments } },
-          select: deploymentSelect,
-        })
-      : [],
-  ]);
+  const platformRows = platforms.length
+    ? await tx.platformSnapshot.findMany({
+        where: { ...scope, id: { in: platforms } },
+        select: platformSelect,
+      })
+    : [];
+  const repoRows = repos.length
+    ? await tx.repositoryEvidence.findMany({
+        where: {
+          ...scope,
+          id: { in: repos },
+          isFork: false,
+          isDuplicate: false,
+        },
+        select: repoSelect,
+      })
+    : [];
+  const deploymentRows = deployments.length
+    ? await tx.deploymentVerification.findMany({
+        where: { ...scope, id: { in: deployments } },
+        select: deploymentSelect,
+      })
+    : [];
   const byId = <T extends { id: string }>(rows: T[]) =>
     new Map(rows.map((row) => [row.id, row]));
   const platformIndex = byId(platformRows);
@@ -683,6 +681,86 @@ function compareHistoryItem(
   };
 }
 
+async function loadReportFeedback(
+  tx: Prisma.TransactionClient,
+  score: CandidateScore,
+) {
+  const feedback = await tx.feedbackReport.findFirst({
+    where: {
+      candidateProfileId: score.candidateProfileId,
+      candidateScoreId: score.id,
+      role: score.role,
+    },
+  });
+
+  const feedbackReport =
+    feedback &&
+    FeedbackReportSchema.safeParse({
+      ...feedback,
+      createdAt: feedback.createdAt.toISOString(),
+      generatedAt: feedback.generatedAt.toISOString(),
+    }).data;
+  return feedbackReport
+    ? {
+        ...feedbackReport,
+        advisory: true as const,
+        source: feedbackReport.modelVersion.startsWith("openai:")
+          ? ("openai" as const)
+          : feedbackReport.modelVersion.startsWith("deterministic-")
+            ? ("deterministic" as const)
+            : ("unknown" as const),
+      }
+    : null;
+}
+
+function reportScore(
+  score: CandidateScore,
+  {
+    summary,
+    evidence,
+    components,
+  }: Pick<
+    Awaited<ReturnType<typeof loadEvidence>>,
+    "summary" | "evidence" | "components"
+  >,
+) {
+  return {
+    ...presentScore(score),
+    ...ReportScoringVersionsSchema.parse(summary),
+    id: score.id,
+    collectionRunId: score.collectionRunId,
+    explanation: presentScoreExplanation(summary),
+    componentBreakdown: components.map((item, index) => ({
+      ...item,
+      ...evidence.componentCoverage[index],
+      rawScore:
+        evidence.componentCoverage[index].status === "observed"
+          ? item.rawScore
+          : null,
+    })),
+    evidenceSummary: summary,
+  };
+}
+
+const assessmentPdfData = CandidateReportSchema.pick({
+  latestScore: true,
+  evidence: true,
+  feedbackReport: true,
+});
+
+export function getAssessmentPdfData(userId: string, query: ReportQuery) {
+  return withCandidateProfile(userId, async (tx, candidateProfileId) => {
+    const score = await findReportScore(tx, candidateProfileId, query);
+    if (!score) throw scoreNotFound();
+    const evidence = await loadEvidence(tx, score);
+    return assessmentPdfData.parse({
+      latestScore: reportScore(score, evidence),
+      evidence: evidence.evidence,
+      feedbackReport: await loadReportFeedback(tx, score),
+    });
+  });
+}
+
 export function getCandidateReport(userId: string, query: ReportQuery) {
   return withCandidateProfile(userId, async (tx, candidateProfileId) => {
     const score = await findReportScore(tx, candidateProfileId, query);
@@ -753,28 +831,13 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
         comparisonBaseline = { ...historyItem(prior), comparison };
       }
     }
-    const [feedback, run] = score
-      ? await Promise.all([
-          tx.feedbackReport.findFirst({
-            where: {
-              candidateProfileId,
-              candidateScoreId: score.id,
-              role: score.role,
-            },
-          }),
-          tx.collectionRun.findFirst({
-            where: { id: score.collectionRunId, candidateProfileId },
-            select: { metadata: true },
-          }),
-        ])
-      : [null, null];
-    const feedbackReport =
-      feedback &&
-      FeedbackReportSchema.safeParse({
-        ...feedback,
-        createdAt: feedback.createdAt.toISOString(),
-        generatedAt: feedback.generatedAt.toISOString(),
-      }).data;
+    const feedbackReport = score ? await loadReportFeedback(tx, score) : null;
+    const run = score
+      ? await tx.collectionRun.findFirst({
+          where: { id: score.collectionRunId, candidateProfileId },
+          select: { metadata: true },
+        })
+      : null;
     const reports =
       z
         .object({ codeAnalysisReports: z.array(z.unknown()).max(10) })
@@ -801,36 +864,12 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
     return CandidateReportSchema.parse({
       candidateProfileId,
       targetRole,
-      latestScore: score && {
-        ...presentScore(score),
-        ...ReportScoringVersionsSchema.parse(summary),
-        id: score.id,
-        collectionRunId: score.collectionRunId,
-        explanation: presentScoreExplanation(summary),
-        componentBreakdown: components.map((item, index) => ({
-          ...item,
-          ...evidence.componentCoverage[index],
-          rawScore:
-            evidence.componentCoverage[index].status === "observed"
-              ? item.rawScore
-              : null,
-        })),
-        evidenceSummary: summary,
-      },
+      latestScore:
+        score && reportScore(score, { summary, evidence, components }),
       difference,
       history: historyItems,
       comparisonBaseline,
-      feedbackReport: feedbackReport
-        ? {
-            ...feedbackReport,
-            advisory: true,
-            source: feedbackReport.modelVersion.startsWith("openai:")
-              ? "openai"
-              : feedbackReport.modelVersion.startsWith("deterministic-")
-                ? "deterministic"
-                : "unknown",
-          }
-        : null,
+      feedbackReport,
       codeAnalysisReports: approvedReports,
       evidence,
     });

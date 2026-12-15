@@ -82,37 +82,35 @@ export function scoreCollectionRun(
     });
     if (!rule) throw new Error(`No active scoring rule for ${role}`);
 
-    const [platformAccounts, platforms, repos, probes] = await Promise.all([
-      tx.platformAccount.findMany({
-        where: { candidateProfileId },
-        select: {
-          id: true,
-          candidateProfileId: true,
-          platform: true,
-          handle: true,
-          isVerified: true,
-          manualStats: true,
-          updatedAt: true,
-          collectionMethod: true,
-        },
-      }),
-      tx.platformSnapshot.findMany({
-        where: scope,
-        select: {
-          id: true,
-          candidateProfileId: true,
-          collectionRunId: true,
-          platform: true,
-          collectionMethod: true,
-          normalizedMetrics: true,
-          trustWeight: true,
-          fetchedAt: true,
-          createdAt: true,
-        },
-      }),
-      tx.repositoryEvidence.findMany({ where: scope }),
-      tx.deploymentVerification.findMany({ where: scope }),
-    ]);
+    const platformAccounts = await tx.platformAccount.findMany({
+      where: { candidateProfileId },
+      select: {
+        id: true,
+        candidateProfileId: true,
+        platform: true,
+        handle: true,
+        isVerified: true,
+        manualStats: true,
+        updatedAt: true,
+        collectionMethod: true,
+      },
+    });
+    const platforms = await tx.platformSnapshot.findMany({
+      where: scope,
+      select: {
+        id: true,
+        candidateProfileId: true,
+        collectionRunId: true,
+        platform: true,
+        collectionMethod: true,
+        normalizedMetrics: true,
+        trustWeight: true,
+        fetchedAt: true,
+        createdAt: true,
+      },
+    });
+    const repos = await tx.repositoryEvidence.findMany({ where: scope });
+    const probes = await tx.deploymentVerification.findMany({ where: scope });
     const revisions = new Map(
       platformAccounts.map((account) => [
         account.platform,

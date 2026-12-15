@@ -7,7 +7,7 @@ import {
   ScorecardShareStatusSchema,
 } from "@devrank/contracts";
 import express from "express";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFPage } from "pdf-lib";
 import request from "supertest";
 import {
   afterAll,
@@ -30,6 +30,7 @@ import { createCandidateRouter } from "../src/routes/candidate";
 import { createRecruiterResumeRouter } from "../src/routes/candidateResumes";
 import { scoreCollectionRun } from "../../worker/src/scoring/persistence";
 import { seedDatabase } from "../prisma/seed";
+import { createAssessmentPdf } from "../src/services/assessmentPdf";
 
 const prefix = `reports-${randomUUID()}`;
 const privateText = "private-fixture-secret@example.test";
@@ -1419,6 +1420,34 @@ it("downloads a lightweight owner-only PDF for a stored assessment", async () =>
   await download(path, "reviewer").expect(403);
   await download(path.replace("backend", "frontend"), label).expect(404);
   await download(`${reportPath}/assessment.pdf`, "empty").expect(404);
+
+  const { body } = await browse()
+    .get(path.replace("/assessment.pdf", ""))
+    .set(headers(label))
+    .expect(200);
+  const report = CandidateReportSchema.parse(body.data);
+  const drawText = vi.spyOn(PDFPage.prototype, "drawText");
+  try {
+    const longName = "Jose\u0301 李 🚀 " + "W".repeat(2400);
+    const longPdf = await PDFDocument.load(
+      await createAssessmentPdf(report, longName),
+    );
+    const rendered = drawText.mock.calls.map(([line]) => line).join("\n");
+    expect(longPdf.getPageCount()).toBeGreaterThan(1);
+    expect(rendered).toContain("José [U+674E] [U+1F680]");
+    expect(rendered).toContain("Developer Score: 78 / 100");
+    expect(rendered).toContain("Evaluation date: 2026-12-02 (UTC)");
+    expect(rendered).toContain("scoring v1 / rule v2");
+    expect(rendered).not.toContain(privateText);
+    for (const [line, options] of drawText.mock.calls) {
+      expect(
+        options!.font!.widthOfTextAtSize(line, options!.size!),
+      ).toBeLessThanOrEqual(499);
+      expect(options!.y).toBeGreaterThanOrEqual(34);
+    }
+  } finally {
+    drawText.mockRestore();
+  }
 });
 
 it("projects only account-owned dashboard activity and matching cached platform observations", async () => {

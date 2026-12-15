@@ -39,14 +39,18 @@ export function GeneralSettings({ account }: { account: AuthMeResponse }) {
           <dl className="grid min-w-0 flex-1 gap-3 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-foreground-muted">Full name</dt>
-              <dd className="font-medium">{name || "No name set"}</dd>
+              <dd className="font-medium [overflow-wrap:anywhere]">
+                {name || "No name set"}
+              </dd>
             </div>
             <div>
               <dt className="text-foreground-muted">Email address</dt>
               <dd className="flex flex-wrap items-center gap-2 font-medium">
-                {!isLoaded
-                  ? "Loading email…"
-                  : email || "No verified primary email"}
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {!isLoaded
+                    ? "Loading email…"
+                    : email || "No verified primary email"}
+                </span>
                 {email && <Badge variant="success">Verified</Badge>}
               </dd>
             </div>

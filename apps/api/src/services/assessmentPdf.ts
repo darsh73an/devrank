@@ -11,20 +11,25 @@ import {
   type CandidateReportSchema,
 } from "@devrank/contracts";
 
-type Report = ReturnType<typeof CandidateReportSchema.parse>;
+type Report = Pick<
+  ReturnType<typeof CandidateReportSchema.parse>,
+  "latestScore" | "evidence" | "feedbackReport"
+>;
 const green = rgb(0.06, 0.33, 0.23);
 const ink = rgb(0.1, 0.15, 0.18);
 const muted = rgb(0.32, 0.38, 0.42);
 
-function printable(text: string, font: PDFFont) {
-  return Array.from(text.slice(0, 3000).replace(/\s+/g, " "), (character) => {
-    try {
-      font.encodeText(character);
-      return character;
-    } catch {
-      return "?";
-    }
-  }).join("");
+function printable(characters: string[], font: PDFFont) {
+  return characters
+    .map((character) => {
+      try {
+        font.encodeText(character);
+        return character;
+      } catch {
+        return `[U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`;
+      }
+    })
+    .join("");
 }
 
 export async function createAssessmentPdf(report: Report, name: string | null) {
@@ -39,6 +44,7 @@ export async function createAssessmentPdf(report: Report, name: string | null) {
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
   let page: PDFPage;
   let y = 0;
+  let usedCodePoints = false;
   function addPage() {
     page = document.addPage([595, 842]);
     page.drawText("DevRank  /  Developer Assessment", {
@@ -67,7 +73,11 @@ export async function createAssessmentPdf(report: Report, name: string | null) {
     text: string,
     { font = regular, size = 11, color = ink } = {},
   ) {
-    const lines = printable(text, font);
+    const characters = Array.from(text.normalize("NFC").replace(/\s+/g, " "));
+    const excerpt = characters.slice(0, 3000);
+    let lines = printable(excerpt, font);
+    if (lines !== excerpt.join("")) usedCodePoints = true;
+    if (characters.length > excerpt.length) lines += " [text shortened]";
     let line = "";
     function draw(value: string) {
       if (y < 60) addPage();
@@ -205,6 +215,14 @@ export async function createAssessmentPdf(report: Report, name: string | null) {
   } else {
     write("No advisory feedback is available for this assessment.");
   }
+  if (usedCodePoints)
+    write(
+      "Bracketed U+ codes identify characters unavailable in the PDF font.",
+      {
+        size: 10,
+        color: muted,
+      },
+    );
 
   return document.save();
 }

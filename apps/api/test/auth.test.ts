@@ -1,7 +1,13 @@
 import express from "express";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { verifyToken } from "@clerk/backend";
 import request from "supertest";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { createRequireAuth, requireRole } from "../src/middleware/auth";
+import {
+  createRequireAuth,
+  requireAuth,
+  requireRole,
+} from "../src/middleware/auth";
 import { errorHandler } from "../src/middleware/errorHandler";
 import { requestId } from "../src/middleware/requestId";
 import { createWebhooksRouter } from "../src/routes/webhooks";
@@ -123,6 +129,55 @@ describe("auth middleware", () => {
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe("FORBIDDEN");
   });
+});
+
+it("rejects signed pending sessions and expired sessions at the API boundary", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const jwtKey = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const origin = "https://fixture.example.test";
+  const now = Math.floor(Date.now() / 1000);
+  function token(claims: { exp: number; sts?: string }) {
+    const encode = (value: unknown) =>
+      Buffer.from(JSON.stringify(value)).toString("base64url");
+    const body =
+      encode({ alg: "RS256", typ: "JWT", kid: "fixture" }) +
+      "." +
+      encode({
+        sub: "user_fixture",
+        sid: "sess_fixture",
+        azp: origin,
+        iat: now - 120,
+        nbf: now - 120,
+        ...claims,
+      });
+    return (
+      body +
+      "." +
+      sign("RSA-SHA256", Buffer.from(body), privateKey).toString("base64url")
+    );
+  }
+  vi.stubEnv("CLERK_JWT_KEY", jwtKey);
+  vi.stubEnv("CLERK_AUTHORIZED_PARTIES", origin);
+  vi.stubEnv("CLERK_SECRET_KEY", "");
+  try {
+    const app = express();
+    app.use(requestId);
+    app.get("/", requireAuth, (_req, res) => res.sendStatus(204));
+    app.use(errorHandler);
+    const pending = token({ exp: now + 60, sts: "pending" });
+    expect(
+      await verifyToken(pending, { jwtKey, authorizedParties: [origin] }),
+    ).toMatchObject({ sts: "pending" });
+    for (const bearer of [pending, token({ exp: now - 60 })])
+      await request(app)
+        .get("/")
+        .set("Authorization", "Bearer " + bearer)
+        .expect(401);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 describe("Clerk webhook verification", () => {

@@ -162,8 +162,8 @@ function destination(template: Template, reference?: string | null) {
 }
 
 /**
- * Stage only opted-in recipients in the source transaction. Isolate staging
- * errors so PostgreSQL can still commit the source action after a local error.
+ * Stage opted-in recipients in the source transaction. If the outbox write
+ * fails, record the same recipients in the recovery table before committing.
  */
 export async function stageNotification(
   tx: Prisma.TransactionClient,
@@ -182,12 +182,11 @@ export async function stageNotification(
       : "candidateProfileId" in audience
         ? Prisma.sql`owner.id = (SELECT "userId" FROM "CandidateProfile" WHERE id = ${audience.candidateProfileId})`
         : Prisma.sql`owner.role = 'admin' AND owner.id IS DISTINCT FROM ${audience.excludeUserId ?? null}`;
-  await tx.$executeRaw`SAVEPOINT stage_notification`;
-  try {
-    destination(template, reference);
-    await tx.$executeRaw`
-      INSERT INTO "NotificationOutbox" ("userId", "eventKey", kind, reference)
-      SELECT owner.id, ${kind + ":" + sourceId}, ${kind}, ${reference ?? null}
+  destination(template, reference);
+  const eventKey = kind + ":" + sourceId;
+  const recipients = Prisma.sql`
+      SELECT owner.id, ${eventKey}, ${kind}, ${reference ?? null},
+        CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
       FROM "User" owner
       WHERE ${recipient} AND owner.role IN (${roleFilter})
         ${
@@ -198,14 +197,22 @@ export async function stageNotification(
           )`
             : Prisma.empty
         }
-      ON CONFLICT ("userId", "eventKey") DO NOTHING
+  `;
+  await tx.$executeRaw`SAVEPOINT stage_notification`;
+  try {
+    await tx.$executeRaw`
+      INSERT INTO "NotificationOutbox" ("userId", "eventKey", kind, reference, "createdAt")
+      ${recipients} ON CONFLICT ("userId", "eventKey") DO NOTHING
     `;
   } catch {
     await tx.$executeRaw`ROLLBACK TO SAVEPOINT stage_notification`;
-    console.error("Notification event staging failed.");
-  } finally {
-    await tx.$executeRaw`RELEASE SAVEPOINT stage_notification`;
+    await tx.$executeRaw`
+      INSERT INTO "NotificationRecovery" ("userId", "eventKey", kind, reference, "createdAt")
+      ${recipients} ON CONFLICT ("userId", "eventKey") DO NOTHING
+    `;
+    console.error("Notification event saved for recovery.");
   }
+  await tx.$executeRaw`RELEASE SAVEPOINT stage_notification`;
 }
 
 export function notificationCutoff(now = new Date()) {
@@ -216,6 +223,29 @@ export async function deliverNotifications(
   client: PrismaClient,
   now = new Date(),
 ) {
+  try {
+    // The delete and insert are one statement. A failed insert leaves the
+    // recovery rows available for the next poll or for another worker.
+    await client.$executeRaw`
+      WITH pending AS (
+        SELECT "userId", "eventKey" FROM "NotificationRecovery"
+        WHERE "createdAt" >= ${notificationCutoff(now)}
+        ORDER BY "createdAt", "userId", "eventKey"
+        LIMIT 50 FOR UPDATE SKIP LOCKED
+      ), recovered AS (
+        DELETE FROM "NotificationRecovery" recovery USING pending
+        WHERE recovery."userId" = pending."userId"
+          AND recovery."eventKey" = pending."eventKey"
+        RETURNING recovery.*
+      )
+      INSERT INTO "NotificationOutbox" ("userId", "eventKey", kind, reference, "createdAt", "availableAt")
+      SELECT "userId", "eventKey", kind, reference, "createdAt", ${now}
+      FROM recovered
+      ON CONFLICT ("userId", "eventKey") DO NOTHING
+    `;
+  } catch {
+    console.error("Notification event recovery unavailable.");
+  }
   return client.$transaction(
     async (tx) => {
       const events = await tx.$queryRaw<NotificationOutbox[]>`
@@ -298,4 +328,13 @@ export async function pruneNotifications(
       )
     `;
   }
+  await client.$executeRaw`
+    DELETE FROM "NotificationRecovery" recovery USING (
+      SELECT "userId", "eventKey" FROM "NotificationRecovery"
+      WHERE "createdAt" < ${cutoff}
+      ORDER BY "createdAt" LIMIT 500 FOR UPDATE SKIP LOCKED
+    ) expired
+    WHERE recovery."userId" = expired."userId"
+      AND recovery."eventKey" = expired."eventKey"
+  `;
 }

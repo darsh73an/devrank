@@ -131,3 +131,21 @@ it("keeps guest and account tickets separate and serializes retries", async () =
     .send(input)
     .expect(429);
 });
+
+it("uses separate guest buckets only for addresses supplied by a trusted proxy peer", async () => {
+  const proxied = express();
+  proxied.set("trust proxy", "127.0.0.1/32");
+  proxied.use(
+    requestId,
+    express.json(),
+    createSupportRouter(auth),
+    errorHandler,
+  );
+  const prefix = "2001:db8:" + randomUUID().slice(0, 4);
+  const submit = (address: string) =>
+    request(proxied).post("/").set("X-Forwarded-For", address).send(input);
+  for (let attempt = 0; attempt < 6; attempt++)
+    await submit(`${prefix}::1`).expect(201);
+  await submit(`2001:db8::99, ${prefix}::1`).expect(429);
+  await submit(`${prefix}::2`).expect(201);
+});

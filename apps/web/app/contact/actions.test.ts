@@ -1,11 +1,14 @@
 import { expect, it, vi } from "vitest";
 import { apiFetch } from "../../lib/api";
-import { updateTicket } from "./actions";
+import { headers } from "next/headers";
+import { submitSupport, updateTicket } from "./actions";
 vi.mock("../../lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("../../lib/session", () => ({
   getSessionToken: async () => "account-token",
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: vi.fn() }));
+vi.mock("../../lib/auth-config", () => ({ clerkConfigured: false }));
 it("posts only the reply body when React supplies action metadata", async () => {
   const form = new FormData();
   form.set("message", "Example reply");
@@ -22,3 +25,35 @@ it("posts only the reply body when React supplies action metadata", async () => 
     }),
   );
 });
+
+it.each([
+  ["", "203.0.113.20", undefined],
+  ["1", "203.0.113.20, 203.0.113.21", undefined],
+  ["1", "203.0.113.20", "203.0.113.20"],
+  ["1", "2001:db8::2", "2001:db8::2"],
+])(
+  "forwards only a single ingress address when configured (%s, %s)",
+  async (mode, edge, expected) => {
+    vi.stubEnv("TRUST_EDGE_CLIENT_IP", mode);
+    try {
+      vi.mocked(headers).mockResolvedValue(
+        new Headers({
+          "x-devrank-client-ip": edge,
+          "x-forwarded-for": "203.0.113.99",
+        }),
+      );
+      vi.mocked(apiFetch).mockResolvedValue(
+        Response.json({ data: { reference: "fixture" } }),
+      );
+      await expect(submitSupport(new FormData(), "fixture")).resolves.toEqual({
+        reference: "fixture",
+      });
+      const forwarded = new Headers(
+        vi.mocked(apiFetch).mock.lastCall?.[2]?.headers,
+      );
+      expect(forwarded.get("x-forwarded-for")).toBe(expected ?? null);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
