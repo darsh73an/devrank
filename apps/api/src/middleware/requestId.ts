@@ -15,6 +15,7 @@ export type AuthenticatedUser = {
   clerkUserId: string;
   email: string | null;
   name: string | null;
+  imageUrl?: string;
   role: "candidate" | "recruiter" | "admin";
   onboardingComplete: boolean;
   verifiedGithubHandle?: string;

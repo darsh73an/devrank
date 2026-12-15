@@ -105,20 +105,45 @@ enum CandidateOnboardingStep {
   evaluation
 }
 
+enum CandidateEmploymentType {
+  full_time
+  part_time
+  contract
+  freelance
+  internship
+  apprenticeship
+  volunteer
+  other
+}
+
+enum CandidateAvailability {
+  immediate
+  within_one_month
+  within_three_months
+  flexible
+  unavailable
+}
+
 model CandidateProfile {
-  id                      String                   @id @default(cuid())
-  userId                  String                   @unique
-  onboardingStep          CandidateOnboardingStep  @default(role)
+  id                      String                     @id @default(cuid())
+  userId                  String                     @unique
+  onboardingStep          CandidateOnboardingStep    @default(role)
   targetRole              DeveloperRole?
+  headline                String?                    @db.VarChar(120)
   bio                     String?
   location                String?
-  deploymentUrls          String[]                 @default([])
+  deploymentUrls          String[]                   @default([])
   experienceLevel         ExperienceLevel?
   portfolioUrl            String?
-  collectionStatus        CollectionStatus         @default(pending)
-  createdAt               DateTime                 @default(now())
-  updatedAt               DateTime                 @updatedAt
-  user                    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  linkedinUrl             String?                    @db.VarChar(2048)
+  availability            CandidateAvailability?
+  openToWork              Boolean                    @default(false)
+  publicProfileId         String?                    @unique @db.Uuid
+  publicProfileConsentAt  DateTime?
+  collectionStatus        CollectionStatus           @default(pending)
+  createdAt               DateTime                   @default(now())
+  updatedAt               DateTime                   @updatedAt
+  user                    User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   platformAccounts        PlatformAccount[]
   consents                CandidateConsent[]
   collectionRuns          CollectionRun[]
@@ -131,6 +156,66 @@ model CandidateProfile {
   pipelineEntries         PipelineEntry[]
   scorecardShare          ScorecardShare?
   resume                  CandidateResume?
+  professionalSkills      CandidateSkill[]
+  education               CandidateEducation[]
+  experience              CandidateExperience[]
+  featuredProjects        CandidateFeaturedProject[]
+}
+
+model CandidateSkill {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  name               String           @db.VarChar(80)
+  normalizedName     String           @db.VarChar(80)
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([candidateProfileId, normalizedName])
+}
+
+model CandidateEducation {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  institution        String           @db.VarChar(160)
+  degree             String           @db.VarChar(120)
+  fieldOfStudy       String           @db.VarChar(120)
+  startDate          DateTime         @db.Date
+  endDate            DateTime?        @db.Date
+  currentlyStudying  Boolean          @default(false)
+  description        String?          @db.VarChar(1000)
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId, startDate, id])
+}
+
+model CandidateExperience {
+  id                 String                  @id @default(cuid())
+  candidateProfileId String
+  company            String                  @db.VarChar(160)
+  position           String                  @db.VarChar(120)
+  employmentType     CandidateEmploymentType
+  startDate          DateTime                @db.Date
+  endDate            DateTime?               @db.Date
+  currentlyWorking   Boolean                 @default(false)
+  description        String?                 @db.VarChar(1000)
+  candidateProfile   CandidateProfile        @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId, startDate, id])
+}
+
+model CandidateFeaturedProject {
+  id                 String           @id @default(cuid())
+  candidateProfileId String
+  name               String           @db.VarChar(120)
+  description        String           @db.VarChar(500)
+  technologies       String[]         @default([]) @db.VarChar(80)
+  repositoryUrl      String?          @db.VarChar(2048)
+  demoUrl            String?          @db.VarChar(2048)
+  startDate          DateTime?        @db.Date
+  endDate            DateTime?        @db.Date
+  displayOrder       Int              @default(0)
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+
+  @@index([candidateProfileId, displayOrder, id])
 }
 
 model RecruiterProfile {

@@ -13,6 +13,7 @@ import {
 } from "./routes/assessmentReports";
 import { createRecruiterResumeRouter } from "./routes/candidateResumes";
 import { createRecruiterRouter } from "./routes/recruiter";
+import { publicProfessionalProfileRouter } from "./routes/professionalProfile";
 
 import { createSupportRouter } from "./routes/support";
 const app = express();
@@ -40,6 +41,7 @@ app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/candidate", candidateRouter);
 app.use("/api/v1/report", createAssessmentReportsRouter());
 app.use("/api/v1/public/scorecards", publicScorecardRouter);
+app.use("/api/v1/public/profiles", publicProfessionalProfileRouter);
 app.use("/api/v1/recruiter", createRecruiterResumeRouter());
 app.use("/api/v1/recruiter", createRecruiterRouter());
 app.use("/api/v1/recruiter-applications", createApplicantRouter());

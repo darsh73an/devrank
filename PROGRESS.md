@@ -4,6 +4,18 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## Production improvement roadmap · Day 2 · Professional candidate profile backend
+
+Candidates can update professional details, skills, education, employment and internships, and featured projects through owner-scoped APIs. The professional profile reuses existing biography, location, portfolio, Clerk identity, and linked GitHub data. Completeness reports seven equally weighted sections and lets education or a project satisfy the background section. Candidate-entered skills and projects carry self-reported provenance and stay outside evaluation and scoring.
+
+Profiles are private by default. Candidates can preview the allowlisted public representation, publish with explicit consent, and withdraw access. Republishing issues a new opaque link. Professional visibility has its own consent state and leaves recruiter discovery, contact sharing, and scorecard sharing independent. [Professional profile API](docs/ARCHITECTURE.md#professional-profile-api)
+
+The additive migration was deployed first to a disposable PostgreSQL database seeded at the previous schema version. The migration preserved the fixture data and defaulted the existing profile to private. It was then applied to the configured loopback PostgreSQL development service. Row counts and data fingerprints matched across seven existing tables, all seven existing candidate profiles defaulted to private, and Prisma reported the schema up to date with no differences.
+
+**Automated verification.** The full suite passed once with 661 tests (16 contracts, 88 web, 258 API, and 299 worker). The 33 new tests cover record management, validation, concurrent limits, authorization, completeness, publication, revocation, privacy, legacy compatibility, and migration safety. Typecheck, lint, formatting, the isolated production build, and `git diff --check` passed. The test runner reported a PostgreSQL client deprecation warning and Next.js reported its ESLint plugin detection warning. The disposable database, Redis instance, and build workspace were removed after verification. Existing development services continued running.
+
+The owner API exposes the Clerk avatar from the existing identity lookup. Anonymous responses include verified linked GitHub references and the display name. Day 3 owns the profile editor, publication controls, and public profile page.
+
 ## Production improvement roadmap · Day 1 · Global UX components and feedback
 
 Candidate, recruiter, admin and support actions now use session-only toast feedback. Identical notices coalesce, delayed loading feedback clears on completion, and transient notices pause while focused or hovered. Forms retain inline errors and manual clipboard fallback instructions.

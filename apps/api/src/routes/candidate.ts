@@ -27,6 +27,7 @@ import {
   privateResponse,
 } from "./assessmentReports";
 import { candidateResumeRouter } from "./candidateResumes";
+import { professionalProfileRouter } from "./professionalProfile";
 
 const deleteResponse = ApiSuccessResponseSchema(
   DeleteCandidateProfileResponseSchema,
@@ -187,6 +188,12 @@ export function createCandidateRouter(
   });
 
   router.use("/consents", ...guards, candidateConsentsRouter);
+  router.use(
+    "/professional-profile",
+    privateResponse,
+    ...guards,
+    professionalProfileRouter,
+  );
   router.get("/evidence", privateResponse, ...guards, candidateEvidence);
   router.use(
     "/scorecard",

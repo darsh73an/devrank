@@ -58,3 +58,19 @@ export const limitSupportWrites = limiter(
   6,
   "SUPPORT_RATE_LIMIT",
 );
+
+export const limitProfessionalProfileWrites = limiter(
+  (req) => `devrank:professional-profile-writes:${req.authUser!.id}`,
+  60,
+  "PROFESSIONAL_PROFILE_RATE_LIMIT",
+);
+
+export const limitPublicProfessionalProfiles = limiter(
+  (req) =>
+    "devrank:public-professional-profile:" +
+    createHash("sha256")
+      .update(req.ip ?? "guest")
+      .digest("hex"),
+  120,
+  "PROFESSIONAL_PROFILE_RATE_LIMIT",
+);

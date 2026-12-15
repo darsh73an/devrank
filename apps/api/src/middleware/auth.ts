@@ -8,6 +8,7 @@ export type ClerkIdentity = {
   userId: string;
   email: string | null;
   name: string | null;
+  imageUrl?: string;
   verifiedGithubHandle?: string;
 };
 export type AuthDependencies = {
@@ -48,6 +49,7 @@ async function resolveClerkToken(token: string): Promise<ClerkIdentity> {
     userId,
     email: primary,
     name: [user.firstName, user.lastName].filter(Boolean).join(" ") || null,
+    imageUrl: user.imageUrl,
     ...(username ? { verifiedGithubHandle: username } : {}),
   };
 }
@@ -83,6 +85,7 @@ async function syncIdentity(
     clerkUserId: user.clerkUserId,
     email: user.email,
     name: user.name,
+    ...(identity.imageUrl ? { imageUrl: identity.imageUrl } : {}),
     role: user.role,
     onboardingComplete:
       user.role === "candidate"
