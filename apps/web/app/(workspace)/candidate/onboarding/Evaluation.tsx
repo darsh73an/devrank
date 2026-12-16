@@ -3,7 +3,7 @@ import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import { Tooltip } from "../../../../components/ui/Tooltip";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   PLATFORM_METADATA,
   type CollectionStatusResponse,
@@ -40,6 +40,8 @@ export function Evaluation({
   accounts,
   onManual,
   onConsent,
+  onPlatforms,
+  resultAction,
   showEvents = false,
   showCheckpoints = false,
 }: {
@@ -50,6 +52,8 @@ export function Evaluation({
   accounts: PlatformAccount[];
   onManual: (account: PlatformAccount) => void;
   onConsent: () => void;
+  onPlatforms?: () => void;
+  resultAction?: ReactNode;
   showEvents?: boolean;
   showCheckpoints?: boolean;
 }) {
@@ -151,6 +155,7 @@ export function Evaluation({
     <Button
       type="button"
       loading={operation.busy}
+      variant={status === "done" ? "secondary" : "primary"}
       disabled={Boolean(disabledReason)}
       className={disabledReason ? "pointer-events-none" : undefined}
       onClick={() => void submit()}
@@ -164,7 +169,7 @@ export function Evaluation({
   );
   return (
     <div className="space-y-4">
-      {!consent && (
+      {!consent && !active && (
         <Alert variant="warning">
           <p>
             Grant data collection permission before submitting an evaluation.
@@ -180,14 +185,14 @@ export function Evaluation({
       )}
       {!latestRun && (
         <p className="text-sm text-foreground-muted">
-          No evaluation submitted yet. You can close this page after submitting
-          and return to check the result.
+          After submission, DevRank collects evidence and scores it in the
+          background.
         </p>
       )}
       {latestRun && (
         <div className="space-y-3 rounded-lg border border-line bg-canvas p-3">
           <div
-            className="flex items-center justify-between gap-2"
+            className="flex flex-wrap items-center justify-between gap-2"
             role="status"
           >
             <StatusBadge
@@ -202,13 +207,13 @@ export function Evaluation({
               }
               label={statusLabels[status]}
             />
-            {!showCheckpoints && (
+            {active && status !== "pending" && (
               <span className="text-sm tabular-nums">
                 {Math.round(progressPercentage)}%
               </span>
             )}
           </div>
-          {!showCheckpoints && (
+          {active && status !== "pending" && (
             <progress
               className="evaluation-progress block h-2 w-full"
               aria-label="Evaluation progress"
@@ -216,78 +221,33 @@ export function Evaluation({
               max={100}
             />
           )}
+          {status === "pending" && (
+            <p className="text-sm text-foreground-muted">
+              Waiting for a worker to start.
+            </p>
+          )}
           {status === "failed" && (
             <Alert variant="error">
               {failureDescriptions[latestRun.errorMessage ?? ""] ??
                 "The worker could not finish this evaluation. You can retry when the waiting period ends."}
+              {onPlatforms && latestRun.errorMessage === "upstream_retry" && (
+                <button
+                  type="button"
+                  className="ml-2 min-h-9 font-medium underline"
+                  onClick={onPlatforms}
+                >
+                  Review linked accounts
+                </button>
+              )}
             </Alert>
           )}
         </div>
       )}
-      {showCheckpoints && latestRun && (
-        <EvaluationCheckpoints evaluation={evaluation} />
-      )}
-      {showCheckpoints && active && (
+      {active && (
         <p className="text-sm text-foreground-muted">
           You can leave this page while the worker runs. Return to check the
           latest status.
         </p>
-      )}
-      {showEvents && evaluation.logs.length > 0 && (
-        <details className="rounded-md border border-line px-3 py-2 text-sm">
-          <summary className="cursor-pointer font-medium">
-            Collection activity
-          </summary>
-          <ol className="mt-2 space-y-1">
-            {evaluation.logs.slice(-12).map((entry, index) => (
-              <li
-                key={`${entry.timestamp}-${index}`}
-                className="text-foreground-muted"
-              >
-                <time
-                  dateTime={entry.timestamp}
-                  className="mr-2 text-xs tabular-nums"
-                >
-                  {entry.timestamp.slice(11, 16)} UTC
-                </time>
-                {entry.message}
-                {entry.platform &&
-                  ` ${PLATFORM_METADATA[entry.platform].displayName}`}
-              </li>
-            ))}
-          </ol>
-        </details>
-      )}
-      {evaluation.manualFallbackPlatforms.length > 0 && (
-        <Alert variant="warning" title="Some platform data was unavailable">
-          <p>
-            When available, add self-reported stats for a future evaluation.
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {evaluation.manualFallbackPlatforms.map((platform) => {
-              const account = accounts.find(
-                (item) => item.platform === platform,
-              );
-              const label = PLATFORM_METADATA[platform].displayName;
-              return (
-                <li key={platform}>
-                  {account && platform !== "github" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => onManual(account)}
-                    >
-                      {account.manualStats ? "Edit" : "Add"} {label} stats
-                    </Button>
-                  ) : (
-                    label
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </Alert>
       )}
       {pollError && (
         <Alert variant="error">
@@ -321,6 +281,7 @@ export function Evaluation({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
+        {status === "done" && resultAction}
         {!active &&
           (disabledReason ? (
             <Tooltip text={disabledReason}>
@@ -340,6 +301,72 @@ export function Evaluation({
           </Button>
         )}
       </div>
+      {evaluation.manualFallbackPlatforms.length > 0 && (
+        <Alert variant="warning" title="Some platform data was unavailable">
+          <p>
+            When available, add self-reported stats for a future evaluation.
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {evaluation.manualFallbackPlatforms.map((platform) => {
+              const account = accounts.find(
+                (item) => item.platform === platform,
+              );
+              const label = PLATFORM_METADATA[platform].displayName;
+              return (
+                <li key={platform}>
+                  {account && platform !== "github" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => onManual(account)}
+                    >
+                      {account.manualStats ? "Edit" : "Add"} {label} stats
+                    </Button>
+                  ) : (
+                    label
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Alert>
+      )}
+      {showCheckpoints && latestRun && (
+        <details className="rounded-lg border border-line px-3 py-2">
+          <summary className="cursor-pointer py-1 text-sm font-medium">
+            Worker checkpoints
+          </summary>
+          <div className="mt-2">
+            <EvaluationCheckpoints evaluation={evaluation} />
+          </div>
+        </details>
+      )}
+      {showEvents && evaluation.logs.length > 0 && (
+        <details className="rounded-md border border-line px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">
+            Collection activity
+          </summary>
+          <ol className="mt-2 space-y-1">
+            {evaluation.logs.slice(-12).map((entry, index) => (
+              <li
+                key={`${entry.timestamp}-${index}`}
+                className="text-foreground-muted"
+              >
+                <time
+                  dateTime={entry.timestamp}
+                  className="mr-2 text-xs tabular-nums"
+                >
+                  {entry.timestamp.slice(11, 16)} UTC
+                </time>
+                {entry.message}
+                {entry.platform &&
+                  ` ${PLATFORM_METADATA[entry.platform].displayName}`}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
     </div>
   );
 }

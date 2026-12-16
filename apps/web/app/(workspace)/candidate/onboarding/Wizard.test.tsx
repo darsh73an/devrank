@@ -389,6 +389,32 @@ describe("candidate evaluation setup", () => {
     expect(container.textContent).toContain("No resume uploaded.");
   });
 
+  it("shows required inputs and unverified evidence without blocking optional omissions", async () => {
+    props.profile = {
+      ...props.profile,
+      targetRole: "frontend",
+      onboardingStep: "evaluation",
+    };
+    props.accounts = [{ ...account, isVerified: false }];
+    props.consents.permissions.data_collection = true;
+    await render();
+    const review = container.querySelector(
+      '[aria-label="Review assessment inputs"]',
+    );
+    expect(review?.textContent).toContain("Target role · required");
+    expect(review?.textContent).toContain("Ownership unverified");
+    expect(review?.textContent).toContain("No resume uploaded");
+    expect(button("Submit evaluation").disabled).toBe(false);
+    await click("Previous");
+    expect(heading()).toBe("Data permissions");
+    const step = container.querySelector<HTMLSelectElement>("nav select")!;
+    await act(() => {
+      step.value = "evaluation";
+      step.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(heading()).toBe("Evaluation");
+  });
+
   it("keeps resume sharing independent, supports revocation, and blocks duplicate submissions locally", async () => {
     props.profile = {
       ...props.profile,

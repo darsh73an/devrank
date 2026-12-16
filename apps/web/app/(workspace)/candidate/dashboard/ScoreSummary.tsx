@@ -4,7 +4,12 @@ import {
   type PublicScorecardSchema,
 } from "@devrank/contracts";
 import type { ReactNode } from "react";
-import { Badge, Card, CardHeader } from "../../../../components/ui";
+import {
+  Badge,
+  Card,
+  CardContent,
+  CardHeader,
+} from "../../../../components/ui";
 import { Icon } from "../../../../components/ui/Icon";
 import { muted, percent, reportDate, scoreText } from "./score-format";
 
@@ -46,12 +51,12 @@ export function ScoreSummary({
   score,
   readinessDetail,
   trustDetail,
-  hideDate = false,
+  compact = false,
 }: {
   score: Score;
   readinessDetail?: ReactNode;
   trustDetail?: ReactNode;
-  hideDate?: boolean;
+  compact?: boolean;
 }) {
   const {
     overallScore,
@@ -61,6 +66,75 @@ export function ScoreSummary({
     dataTrustScore,
     confidenceLevel,
   } = score;
+  if (compact) {
+    return (
+      <Card>
+        <CardContent className="space-y-4 sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+            <p className="font-semibold">
+              {DEVELOPER_ROLE_METADATA[role].label}
+            </p>
+            <p className={muted}>
+              Assessed <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
+            </p>
+          </div>
+          <dl className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg bg-accent-subtle p-3">
+              <dt className="text-sm font-semibold">Developer Score</dt>
+              <dd className="my-1 text-3xl font-semibold tracking-tight text-accent tabular-nums">
+                {overallScore === null ? "Withheld" : scoreText(overallScore)}
+                {overallScore !== null && (
+                  <span className="ml-1 text-xs font-medium">/ 100</span>
+                )}
+              </dd>
+              <dd className={`text-xs ${muted}`}>
+                Role-weighted score from coding and project evidence.
+              </dd>
+            </div>
+            <div className="rounded-lg bg-surface-muted p-3">
+              <dt className="text-sm font-semibold">Interview readiness</dt>
+              <dd className="my-1.5 text-lg font-semibold">
+                {readiness ?? "Unavailable"}
+              </dd>
+              <dd className={`text-xs ${muted}`}>
+                Evidence-based guidance for this role. Hiring decisions depend
+                on the employer.
+              </dd>
+            </div>
+            <div className="rounded-lg bg-surface-muted p-3">
+              <dt className="text-sm font-semibold">Evidence confidence</dt>
+              <dd className="my-1.5 text-lg font-semibold">
+                {dataTrustScore === null
+                  ? "Unavailable"
+                  : `${percent(dataTrustScore)} · ${confidenceLevel.replaceAll("_", " ")}`}
+              </dd>
+              <dd className={`text-xs ${muted}`}>
+                Trust in the sources and coverage behind this assessment.
+              </dd>
+            </div>
+          </dl>
+          <div className="divide-y divide-line border-t border-line text-sm">
+            {readinessDetail && (
+              <details className="py-2">
+                <summary className="cursor-pointer font-medium">
+                  Readiness explanation
+                </summary>
+                <div className="pt-2">{readinessDetail}</div>
+              </details>
+            )}
+            {trustDetail && (
+              <details className="pt-2">
+                <summary className="cursor-pointer font-medium">
+                  Observation sources
+                </summary>
+                <div className="pt-2">{trustDetail}</div>
+              </details>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Card as="section" className="metric-card">
@@ -99,13 +173,8 @@ export function ScoreSummary({
             {overallScore !== null && <ScoreRing value={overallScore} />}
           </div>
           <p className={`text-xs ${muted}`}>
-            Role suitability · {DEVELOPER_ROLE_METADATA[role].label}
-            {!hideDate && (
-              <>
-                {" "}
-                · <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
-              </>
-            )}
+            Role suitability · {DEVELOPER_ROLE_METADATA[role].label} ·{" "}
+            <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
           </p>
         </div>
         {readinessDetail && (

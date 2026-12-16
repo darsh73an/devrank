@@ -204,6 +204,25 @@ describe("professional candidate editor", () => {
     });
   });
 
+  it("restores a draft when returning to a different profile section", async () => {
+    await render();
+    await click("Edit bio");
+    fill("bio", "Draft preserved across sections");
+    vi.mocked(window.confirm).mockReturnValue(true);
+    await click("Edit profile");
+    expect(container.querySelector('[name="bio"]')).toBeNull();
+    fill("headline", "A second draft");
+    await click("Edit bio");
+    expect(field("bio").value).toBe("Draft preserved across sections");
+    await click("Cancel");
+    await click("Edit profile");
+    expect(field("headline").value).toBe("A second draft");
+    await click("Save");
+    expect(actions.updateProfessionalDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ headline: "A second draft" }),
+    );
+  });
+
   it("validates and cancels a biography edit", async () => {
     await render();
     await click("Edit bio");

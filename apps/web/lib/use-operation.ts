@@ -11,7 +11,7 @@ function showPendingRequest() {
   };
 }
 
-export function useOperation() {
+export function useOperation({ inline = false }: { inline?: boolean } = {}) {
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string }>();
@@ -25,26 +25,28 @@ export function useOperation() {
     setBusy(true);
     setMessage(undefined);
     let dismiss: (() => void) | undefined;
-    const timer = window.setTimeout(() => {
-      dismiss = showPendingRequest();
-    }, 500);
+    const timer = inline
+      ? undefined
+      : window.setTimeout(() => {
+          dismiss = showPendingRequest();
+        }, 500);
     try {
       const result = await action();
       if ("error" in result) {
-        notify("error", result.error);
+        if (!inline) notify("error", result.error);
         setMessage({ error: true, text: result.error });
         return result;
       }
       const text = onSuccess(result.data);
       if (text) {
-        notify("success", text);
+        if (!inline) notify("success", text);
         setMessage({ error: false, text });
       }
       return result;
     } catch {
       const text =
         "A connection error interrupted this request. Refresh and try again.";
-      notify("error", text);
+      if (!inline) notify("error", text);
       setMessage({ error: true, text });
       return { error: text, status: 0 };
     } finally {

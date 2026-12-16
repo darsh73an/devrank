@@ -26,14 +26,10 @@ import {
   Recommendations,
 } from "./DashboardSections";
 import { AssessmentComparison, ScoreProgression } from "./EvaluationHistory";
-import {
-  recommendNextSteps,
-  evaluationSetup,
-  profileEditor,
-} from "./recommendations";
+import { recommendNextSteps, evaluationSetup } from "./recommendations";
 import { ReportView } from "./ReportView";
 import { ShareControls } from "./ShareControls";
-import { dashboardUrl, linkStyle, muted, reportDate } from "./score-format";
+import { dashboardUrl, linkStyle, muted } from "./score-format";
 
 export const metadata = { title: "Candidate dashboard" };
 
@@ -80,32 +76,41 @@ export default async function CandidateDashboard({
     accounts.status === "fulfilled" ? accounts.value : undefined;
   const evaluation = status.status === "fulfilled" ? status.value : undefined;
   const lastRun = evaluation?.latestRun;
-  const headerShowsScoreDate = Boolean(
-    score &&
-    (!lastRun ||
-      (lastRun.status === "done" && lastRun.id === score.collectionRunId)),
-  );
-  const lastEvaluationDate =
-    (headerShowsScoreDate ? score?.scoredAt : undefined) ??
-    lastRun?.completedAt ??
-    lastRun?.startedAt ??
-    lastRun?.createdAt ??
-    score?.scoredAt;
+  const setupStep = account.candidateProfile?.onboardingStep;
+  const setupReady =
+    Boolean(targetRole) &&
+    (setupStep === "evaluation" || (!setupStep && !!lastRun));
   const canEvaluate = Boolean(targetRole && permissions?.data_collection);
+  const showStatus = Boolean(
+    lastRun || (setupReady && permissions?.data_collection),
+  );
+  const primaryAction =
+    lastRun && lastRun.status !== "done" && lastRun.status !== "failed"
+      ? { href: "#evaluation", label: "View evaluation progress" }
+      : lastRun?.status === "failed"
+        ? { href: "#evaluation", label: "Review failed evaluation" }
+        : score
+          ? { href: "#assessment-details", label: "Review assessment" }
+          : setupReady && permissions?.data_collection
+            ? {
+                href: evaluationSetup + "?step=evaluation",
+                label: "Review and submit",
+              }
+            : {
+                href: evaluationSetup,
+                label: targetRole ? "Continue setup" : "Start evaluation setup",
+              };
   const recommendations = recommendNextSteps({
     context: data,
     evaluation,
     accounts: platforms,
     report: query.data?.scoreId ? null : report,
-    setupPending:
-      !targetRole ||
-      permissions?.data_collection === false ||
-      (!!platforms && !platforms.length && !lastRun),
+    setupPending: !setupReady || permissions?.data_collection === false,
   });
   const retryUrl = dashboardUrl(actualRole, query.data?.scoreId);
 
   return (
-    <section className="space-y-4">
+    <div className="space-y-5">
       <PageHeader
         title={
           account.name?.trim()
@@ -113,92 +118,116 @@ export default async function CandidateDashboard({
             : "Candidate dashboard"
         }
         description={
-          <div className="space-y-2">
+          <div className="space-y-1">
             {data?.profile.headline && (
-              <p className="break-words text-sm">{data.profile.headline}</p>
+              <p className="break-words">{data.profile.headline}</p>
             )}
-            <div className={`flex flex-wrap gap-x-4 gap-y-1 text-sm ${muted}`}>
-              {targetRole && (
-                <span>
-                  Target role · {DEVELOPER_ROLE_METADATA[targetRole].label}
-                </span>
-              )}
-              <span>
-                Last evaluation ·{" "}
-                {lastEvaluationDate ? (
-                  <time dateTime={lastEvaluationDate}>
-                    {reportDate(lastEvaluationDate)}
-                  </time>
-                ) : evaluation ? (
-                  "None yet"
-                ) : (
-                  "Unavailable"
-                )}
-              </span>
-            </div>
-            {data && (
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <label htmlFor="profile-completeness">
-                  Profile {data.profile.completeness.percentage}% complete
-                </label>
-                <meter
-                  id="profile-completeness"
-                  className="score-meter h-2 w-24"
-                  value={data.profile.completeness.percentage}
-                  max={100}
-                />
-              </div>
-            )}
+            <p>
+              {targetRole
+                ? `Target role · ${DEVELOPER_ROLE_METADATA[targetRole].label}`
+                : "Get a role-specific assessment of your coding and project evidence."}
+            </p>
           </div>
         }
         actions={
-          <>
-            <Link
-              href={canEvaluate ? "#evaluation" : evaluationSetup}
-              className="action action-primary"
-            >
-              <Icon name="pipeline" />{" "}
-              {canEvaluate ? "Evaluation" : "Evaluation setup"}
-            </Link>
-            <Link href={profileEditor} className="action action-secondary">
-              <Icon name="pencil" /> Edit profile
-            </Link>
-            <Link href="#scorecard-sharing" className="action action-secondary">
-              <Icon name="external" /> Share scorecard
-            </Link>
-          </>
+          <Link href={primaryAction.href} className="action action-primary">
+            <Icon name="pipeline" /> {primaryAction.label}
+          </Link>
         }
       />
 
-      <section
-        id="assessment-overview"
-        className="scroll-mt-20 space-y-3"
-        aria-labelledby="assessment-heading"
-      >
-        <SectionHeader id="assessment-heading">
-          Assessment overview
-        </SectionHeader>
-        {report ? (
-          <>
-            <ReportView
-              report={report}
-              section="overview"
-              hideOverviewDate={headerShowsScoreDate}
-              viewingHistory={Boolean(query.data?.scoreId)}
-            />
-            {score && <AssessmentComparison report={report} />}
-          </>
-        ) : (
-          <Alert variant="error">
-            {reportResult.status === "rejected" &&
-            reportResult.reason.status !== 404
-              ? "The assessment report is temporarily unavailable."
-              : "This assessment snapshot is unavailable."}{" "}
-            <a href={dashboardUrl(reportRole)} className={linkStyle}>
-              Open latest assessment
-            </a>
-          </Alert>
-        )}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+        <section
+          id="assessment-overview"
+          className="min-w-0 scroll-mt-20 space-y-3"
+          aria-labelledby="assessment-heading"
+        >
+          <SectionHeader id="assessment-heading">
+            Assessment overview
+          </SectionHeader>
+          {report ? (
+            score ? (
+              <ReportView
+                report={report}
+                section="overview"
+                viewingHistory={Boolean(query.data?.scoreId)}
+              />
+            ) : (
+              <Card>
+                <CardContent className="space-y-2 sm:p-6">
+                  <h3 className="text-lg font-semibold">
+                    Your first assessment
+                  </h3>
+                  <p className={`max-w-prose text-sm ${muted}`}>
+                    Your score, readiness and evidence confidence will appear
+                    here when DevRank finishes evaluating your evidence for the
+                    selected role.
+                  </p>
+                  {!lastRun && (
+                    <ol className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
+                      {[
+                        "Choose a target role",
+                        "Add evidence and review permissions",
+                        "Submit your evaluation",
+                      ].map((label, index) => (
+                        <li
+                          key={label}
+                          className="flex items-start gap-2 rounded-lg bg-surface-muted p-3"
+                        >
+                          <span
+                            className="font-semibold text-accent"
+                            aria-hidden="true"
+                          >
+                            {index + 1}
+                          </span>
+                          {label}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </CardContent>
+              </Card>
+            )
+          ) : (
+            <Alert variant="error">
+              {reportResult.status === "rejected" &&
+              reportResult.reason.status !== 404
+                ? "The assessment report is temporarily unavailable."
+                : "This assessment snapshot is unavailable."}{" "}
+              <a href={dashboardUrl(reportRole)} className={linkStyle}>
+                Open latest assessment
+              </a>
+            </Alert>
+          )}
+        </section>
+
+        <Recommendations
+          items={recommendations.filter(
+            ({ href }) => href !== primaryAction.href,
+          )}
+          partial={!data || !platforms || !evaluation || !report}
+          profilePercentage={data?.profile.completeness.percentage}
+        />
+      </div>
+
+      {score && (
+        <nav aria-label="Assessment shortcuts" className="flex flex-wrap gap-2">
+          <Link href="#score-progression" className="action action-secondary">
+            Score history &amp; comparison
+          </Link>
+          <a
+            className="action action-secondary"
+            href={`/candidate/dashboard/assessment.pdf?scoreId=${encodeURIComponent(score.id)}&role=${score.role}`}
+          >
+            <Icon name="file" /> Download assessment PDF
+          </a>
+          <Link href="#scorecard-sharing" className="action action-secondary">
+            Share scorecard
+          </Link>
+        </nav>
+      )}
+
+      {showStatus && (
         <div id="evaluation" className="scroll-mt-20">
           {evaluation && platforms && permissions ? (
             <DashboardEvaluation
@@ -210,6 +239,7 @@ export default async function CandidateDashboard({
                 verificationExpiresAt: null,
               }))}
               consent={canEvaluate}
+              collapseCompleted
             />
           ) : (
             <Alert variant="warning">
@@ -220,74 +250,89 @@ export default async function CandidateDashboard({
             </Alert>
           )}
         </div>
-      </section>
+      )}
+      {!evaluation && !showStatus && (
+        <Alert variant="warning">
+          Evaluation status is temporarily unavailable.{" "}
+          <a href={retryUrl} className={linkStyle}>
+            Reload dashboard
+          </a>
+        </Alert>
+      )}
 
-      <Recommendations
-        items={recommendations}
-        partial={!data || !platforms || !evaluation || !report}
-      />
-      <ScoreProgression report={report} role={actualRole} />
-      <ConnectedPlatforms
-        accounts={platforms}
-        observations={data?.observations}
-        unavailable={evaluation?.manualFallbackPlatforms}
-      />
-      <RecentActivity items={data?.activity} />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
+          <ScoreProgression report={report} role={actualRole} />
+          {score && report && <AssessmentComparison report={report} />}
+        </div>
+        <div className="min-w-0 space-y-4">
+          <ConnectedPlatforms
+            accounts={platforms}
+            observations={data?.observations}
+            unavailable={evaluation?.manualFallbackPlatforms}
+          />
+          <RecentActivity items={data?.activity} />
+        </div>
+      </div>
 
-      <section className="space-y-3" aria-labelledby="breakdown-heading">
-        <h2 id="breakdown-heading" className="font-semibold">
+      <section
+        id="assessment-details"
+        className="scroll-mt-20 space-y-3"
+        aria-labelledby="breakdown-heading"
+      >
+        <SectionHeader id="breakdown-heading">
           Detailed assessment breakdown
-        </h2>
+        </SectionHeader>
         {score && report ? (
-          <ReportView report={report} section="details" />
+          <ReportView report={report} section="details" pdfInToolbar />
         ) : (
           <p className={`text-sm ${muted}`}>
             Component details and exports appear here when a snapshot is
             available.
           </p>
         )}
-        <section
-          id="scorecard-sharing"
-          className="scroll-mt-20 space-y-2"
-          aria-label="Sharing and data permissions"
-        >
-          {permissions && share.status === "fulfilled" ? (
-            <ShareControls
-              scoreId={score?.id}
-              allowed={permissions.scorecard_sharing}
-              initialStatus={share.value}
-            />
-          ) : (
-            <Alert variant="warning">
-              Scorecard sharing controls are temporarily unavailable.
-            </Alert>
-          )}
-          <Card>
-            <CardContent className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold">Recruiter discovery</h3>
-                <Badge
-                  variant={
-                    permissions?.recruiter_discovery ? "success" : "default"
-                  }
-                >
-                  {permissions
-                    ? permissions.recruiter_discovery
-                      ? "Enabled"
-                      : "Off"
-                    : "Status unavailable"}
-                </Badge>
-              </div>
-              <Link
-                href="/candidate/onboarding?step=consent"
-                className={`text-sm ${linkStyle}`}
-              >
-                Manage data permissions
-              </Link>
-            </CardContent>
-          </Card>
-        </section>
       </section>
-    </section>
+      <section
+        id="scorecard-sharing"
+        className="scroll-mt-20 space-y-2"
+        aria-label="Sharing and data permissions"
+      >
+        {permissions && share.status === "fulfilled" ? (
+          <ShareControls
+            scoreId={score?.id}
+            allowed={permissions.scorecard_sharing}
+            initialStatus={share.value}
+          />
+        ) : (
+          <Alert variant="warning">
+            Scorecard sharing controls are temporarily unavailable.
+          </Alert>
+        )}
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold">Recruiter discovery</h3>
+              <Badge
+                variant={
+                  permissions?.recruiter_discovery ? "success" : "default"
+                }
+              >
+                {permissions
+                  ? permissions.recruiter_discovery
+                    ? "Enabled"
+                    : "Off"
+                  : "Status unavailable"}
+              </Badge>
+            </div>
+            <Link
+              href="/candidate/onboarding?step=consent"
+              className={`text-sm ${linkStyle}`}
+            >
+              Manage data permissions
+            </Link>
+          </CardContent>
+        </Card>
+      </section>
+    </div>
   );
 }

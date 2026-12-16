@@ -26,6 +26,8 @@ export type Field = {
   disabledBy?: string;
 };
 
+export type ProfileDraft = Record<string, string | boolean>;
+
 export type Validation =
   | { success: true; data: unknown }
   | {
@@ -44,6 +46,8 @@ export function ProfileForm({
   focusField,
   onSaving,
   footer,
+  draft,
+  onDraft,
 }: {
   fields: Field[];
   label: string;
@@ -53,6 +57,8 @@ export function ProfileForm({
   focusField?: string;
   onSaving: (busy: boolean) => void;
   footer?: ReactNode;
+  draft?: ProfileDraft;
+  onDraft?: (draft?: ProfileDraft) => void;
 }) {
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
@@ -69,7 +75,48 @@ export function ProfileForm({
   const locked = useRef(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [counts, setCounts] = useState<Record<string, number>>({});
-  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [checks, setChecks] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      Object.entries(draft ?? {}).filter(
+        (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+      ),
+    ),
+  );
+
+  const initialDraft = useRef(draft);
+  useEffect(() => {
+    for (const [name, value] of Object.entries(initialDraft.current ?? {})) {
+      const field = form.current?.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && typeof value === "boolean")
+        field.checked = value;
+      else if (
+        typeof value === "string" &&
+        (field instanceof HTMLInputElement ||
+          field instanceof HTMLTextAreaElement ||
+          field instanceof HTMLSelectElement)
+      )
+        field.value = value;
+    }
+  }, []);
+
+  function rememberDraft() {
+    if (!changes.isDirty()) {
+      onDraft?.();
+      return;
+    }
+    const values: ProfileDraft = {};
+    for (const field of form.current?.elements ?? []) {
+      if (field instanceof HTMLInputElement && field.type === "checkbox")
+        values[field.name] = field.checked;
+      else if (
+        field instanceof HTMLInputElement ||
+        field instanceof HTMLTextAreaElement ||
+        field instanceof HTMLSelectElement
+      )
+        values[field.name] = field.value;
+    }
+    onDraft?.(values);
+  }
 
   useEffect(() => {
     const target = focusField && form.current?.elements.namedItem(focusField);
@@ -124,6 +171,7 @@ export function ProfileForm({
       ref={setForm}
       noValidate
       aria-label={label}
+      onChange={rememberDraft}
       onSubmit={(event) => void submit(event)}
       className="space-y-3 rounded-lg border border-line bg-surface-muted/40 p-3"
     >
@@ -152,7 +200,7 @@ export function ProfileForm({
               : false;
             const counter =
               type === "textarea" && maxLength
-                ? `${counts[name] ?? initial.length}/${maxLength} characters`
+                ? `${counts[name] ?? String(initialDraft.current?.[name] ?? initial).length}/${maxLength} characters`
                 : undefined;
             const control = {
               id: fieldId,

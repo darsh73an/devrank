@@ -30,7 +30,7 @@ import {
   type OwnerProfile,
   type RecordSection,
 } from "../../../../lib/professional-profile";
-import { allowNavigation } from "../../../../lib/unsaved";
+import { useUnsavedChanges } from "../../../../lib/unsaved";
 import { useOperation } from "../../../../lib/use-operation";
 import {
   removeProfessionalRecord,
@@ -53,8 +53,13 @@ import {
   validateProject,
   validateSkill,
 } from "./fields";
-import { ProfileForm, type Field, type Validation } from "./ProfileForm";
-import { ProfilePreview, ShareProfile, Visibility } from "./Visibility";
+import {
+  ProfileForm,
+  type Field,
+  type ProfileDraft,
+  type Validation,
+} from "./ProfileForm";
+import { ProfilePreview, Visibility } from "./Visibility";
 
 type SectionId =
   | "profile-details"
@@ -66,6 +71,7 @@ type SectionId =
   | "projects"
   | "links";
 type Editor = { section: SectionId; id?: string; field?: string };
+const editorKey = ({ section, id }: Editor) => `${section}:${id ?? ""}`;
 type Edit = (editor: Editor, trigger?: HTMLElement) => void;
 type SectionKey = OwnerProfile["completeness"]["missingSections"][number];
 
@@ -116,14 +122,14 @@ function Completeness({
         aria-label="Profile completeness"
       />
       {value.missingSections.length ? (
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
           {value.missingSections.map((section) => {
             const { label, id, field } = recommendations[section];
             return (
               <li key={section} className="text-sm">
                 <a
                   href={`#${id}`}
-                  className="inline-flex min-h-7 items-center gap-1 font-semibold text-accent hover:underline"
+                  className="inline-flex min-h-9 items-center gap-1 font-semibold text-accent hover:underline"
                   onClick={(event) => {
                     if (
                       event.button ||
@@ -166,6 +172,10 @@ type FormControls = {
   close: () => void;
   saving: boolean;
   onSaving: (value: boolean) => void;
+  draftProps: (editor: Editor) => {
+    draft?: ProfileDraft;
+    onDraft: (draft?: ProfileDraft) => void;
+  };
 };
 
 function RecordActions({
@@ -176,6 +186,7 @@ function RecordActions({
   sectionId,
   saving,
   compact,
+  onRemoved,
 }: {
   section: RecordSection;
   id: string;
@@ -184,6 +195,7 @@ function RecordActions({
   sectionId: SectionId;
   saving: boolean;
   compact: boolean;
+  onRemoved: () => void;
 }) {
   const operation = useOperation();
   return (
@@ -213,6 +225,7 @@ function RecordActions({
           operation.execute(
             () => removeProfessionalRecord(section, id),
             () => {
+              onRemoved();
               requestAnimationFrame(() =>
                 document.getElementById(sectionId)?.focus(),
               );
@@ -260,11 +273,12 @@ function RecordList<T extends { id: string }>({
   layout?: "timeline" | "projects" | "skills";
   count?: number;
 }) {
-  const { editor, edit, close, saving, onSaving } = controls;
+  const { editor, edit, close, saving, onSaving, draftProps } = controls;
   const active = editor?.section === id ? editor : undefined;
   const recordForm = (record?: T) => (
     <ProfileForm
       key={record?.id ?? id}
+      {...draftProps({ section: id, id: record?.id })}
       label={record ? `Edit ${name(record)}` : `Add ${singular}`}
       fields={fields(record)}
       validate={(form) => validate(form, record)}
@@ -350,6 +364,9 @@ function RecordList<T extends { id: string }>({
                     name={name(record)}
                     sectionId={id}
                     compact={layout === "skills"}
+                    onRemoved={() =>
+                      draftProps({ section: id, id: record.id }).onDraft()
+                    }
                   />
                 </>
               )}
@@ -373,17 +390,37 @@ export function CandidateProfile({
   const [editor, setEditor] = useState<Editor>();
   const [saving, setSaving] = useState(false);
   const trigger = useRef<HTMLElement | undefined>(undefined);
+  const drafts = useRef(new Map<string, ProfileDraft>());
+  useUnsavedChanges(() => drafts.current.size > 0);
+  const draftProps: FormControls["draftProps"] = (item) => {
+    const key = editorKey(item);
+    return {
+      draft: drafts.current.get(key),
+      onDraft: (draft) => {
+        if (draft) drafts.current.set(key, draft);
+        else drafts.current.delete(key);
+      },
+    };
+  };
   const edit: Edit = (next, source) => {
     if (saving) return;
     if (editor?.section === next.section && editor.id === next.id) {
       if (next.field) setEditor(next);
       return;
     }
-    if (!allowNavigation()) return;
+    if (
+      editor &&
+      drafts.current.has(editorKey(editor)) &&
+      !window.confirm(
+        "Switch sections? Your draft will be kept until you save or cancel it.",
+      )
+    )
+      return;
     trigger.current = source;
     setEditor(next);
   };
   function close() {
+    if (editor) drafts.current.delete(editorKey(editor));
     setEditor(undefined);
     const source = trigger.current;
     const section = editor?.section;
@@ -407,6 +444,7 @@ export function CandidateProfile({
       editor?.section === section && (
         <ProfileForm
           key={section}
+          {...draftProps(editor)}
           fields={fields}
           label={label}
           validate={validate}
@@ -434,7 +472,14 @@ export function CandidateProfile({
     );
   }
 
-  const controls = { editor, edit, close, saving, onSaving: setSaving };
+  const controls = {
+    editor,
+    edit,
+    close,
+    saving,
+    onSaving: setSaving,
+    draftProps,
+  };
   const verified = [...new Set(verifiedPlatforms)].filter(
     (platform) => platform !== "github" || !profile.github?.isVerified,
   );
@@ -450,7 +495,7 @@ export function CandidateProfile({
     ) + 1,
   );
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="mx-auto max-w-6xl space-y-5 [overflow-wrap:anywhere]">
       <ProfileHeader
         profile={profile}
         imageUrl={profile.imageUrl}
@@ -477,9 +522,6 @@ export function CandidateProfile({
               <Icon name="sliders" /> Edit profile
             </Button>
             <ProfilePreview />
-            {profile.visibility.visibility === "public" && (
-              <ShareProfile publicId={profile.visibility.publicId} />
-            )}
           </>
         }
       />
@@ -503,11 +545,12 @@ export function CandidateProfile({
           )}
         </ProfileSection>
       )}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
-        <div className="min-w-0 xl:col-start-2 xl:row-start-1">
-          <Completeness value={profile.completeness} edit={edit} />
-        </div>
-        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <Completeness value={profile.completeness} edit={edit} />
+        <Visibility visibility={profile.visibility} />
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
           <ProfileSection
             id="about"
             title="About"
@@ -631,10 +674,7 @@ export function CandidateProfile({
             />
           ))}
         </div>
-        <aside
-          aria-label="Profile tools"
-          className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-2"
-        >
+        <aside aria-label="Profile tools" className="min-w-0 space-y-4">
           <ProfileSection
             id="links"
             title="Professional links"
@@ -663,7 +703,6 @@ export function CandidateProfile({
               Manage linked GitHub account
             </GuardedLink>
           </ProfileSection>
-          <Visibility visibility={profile.visibility} />
         </aside>
       </div>
     </div>

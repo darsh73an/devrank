@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   PLATFORM_METADATA,
-  PlatformSchema,
   type CandidateDashboardData,
   type PlatformAccount,
 } from "@devrank/contracts";
@@ -13,10 +12,30 @@ import { linkStyle, muted, reportDate, scoreText } from "./score-format";
 export function Recommendations({
   items,
   partial,
+  profilePercentage,
 }: {
   items: ReturnType<typeof recommendNextSteps>;
   partial: boolean;
+  profilePercentage?: number;
 }) {
+  function renderItem({ title, reason, href, action }: (typeof items)[number]) {
+    return (
+      <li
+        key={title}
+        className="min-w-0 space-y-1 py-2.5 text-sm first:pt-0 last:pb-0"
+      >
+        <h3 className="font-medium">{title}</h3>
+        <p className={muted}>{reason}</p>
+        <Link
+          href={href}
+          className={`inline-flex min-h-8 items-center ${linkStyle}`}
+        >
+          {action}
+          <span className="sr-only"> for {title}</span>
+        </Link>
+      </li>
+    );
+  }
   return (
     <Card as="section">
       <CardContent className="space-y-3">
@@ -25,27 +44,44 @@ export function Recommendations({
           Recommended next steps
         </h2>
         {items.length ? (
-          <ol className="grid gap-2 md:grid-cols-2">
-            {items.map(({ title, reason, href, action }) => (
-              <li
-                key={title}
-                className="flex min-w-0 flex-col items-start gap-1 rounded-lg border border-line bg-canvas p-3 text-sm"
-              >
-                <h3 className="font-medium">{title}</h3>
-                <p className={`mb-1 ${muted}`}>{reason}</p>
-                <Link href={href} className={`mt-auto ${linkStyle}`}>
-                  {action}
-                  <span className="sr-only"> for {title}</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
+          <>
+            <ol className="divide-y divide-line">
+              {items.slice(0, 2).map(renderItem)}
+            </ol>
+            {items.length > 2 && (
+              <details className="border-t border-line pt-2 text-sm">
+                <summary className="cursor-pointer font-medium">
+                  More next steps ({items.length - 2})
+                </summary>
+                <ol start={3} className="mt-2 divide-y divide-line">
+                  {items.slice(2).map(renderItem)}
+                </ol>
+              </details>
+            )}
+          </>
         ) : (
           <p className={`text-sm ${muted}`}>
             {partial
               ? "Recommendations are temporarily unavailable."
               : "You’re up to date on the available profile and assessment actions."}
           </p>
+        )}
+        {profilePercentage !== undefined && (
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-line pt-2 text-sm">
+            <Link
+              href="/candidate/profile#profile-completeness"
+              className={linkStyle}
+            >
+              Profile {profilePercentage}% complete
+            </Link>
+            <meter
+              id="profile-completeness"
+              aria-label="Profile completeness"
+              className="score-meter h-2 w-20"
+              value={profilePercentage}
+              max={100}
+            />
+          </div>
         )}
         {partial && items.length > 0 && (
           <p className={`text-xs ${muted}`}>
@@ -106,27 +142,22 @@ export function ConnectedPlatforms({
             Manage connections
           </Link>
         </div>
-        {accounts ? (
-          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {PlatformSchema.options.map((platform) => {
+        {accounts?.length ? (
+          <ul className="divide-y divide-line">
+            {accounts.map((account) => {
+              const { platform } = account;
               const meta = PLATFORM_METADATA[platform];
-              const account = accounts.find(
-                (item) => item.platform === platform,
+              const observation = observations?.find(
+                (item) =>
+                  item.platform === platform && item.handle === account.handle,
               );
-              const observation =
-                account &&
-                observations?.find(
-                  (item) =>
-                    item.platform === platform &&
-                    item.handle === account.handle,
-                );
               const fetched = platformStats(observation?.metrics);
               const manual = platformStats(account?.manualStats ?? undefined);
               const sync = account?.lastSyncedAt ?? observation?.fetchedAt;
               return (
                 <li
                   key={platform}
-                  className="min-w-0 space-y-1.5 rounded-lg border border-line bg-canvas p-3 text-sm"
+                  className="min-w-0 space-y-1.5 py-3 text-sm first:pt-0 last:pb-0"
                 >
                   <h3 className="flex items-center gap-2 font-medium">
                     <Icon
@@ -135,51 +166,52 @@ export function ConnectedPlatforms({
                     />
                     {meta.displayName}
                   </h3>
-                  {account ? (
-                    <>
-                      <p className={`break-all ${muted}`}>{account.handle}</p>
-                      <div className="flex flex-wrap gap-1">
-                        <Badge
-                          variant={
-                            unavailable?.includes(platform)
-                              ? "warning"
-                              : "default"
-                          }
-                        >
-                          {unavailable?.includes(platform)
-                            ? "Linked · collection issue"
-                            : "Linked"}
-                        </Badge>
-                        <Badge
-                          variant={account.isVerified ? "success" : "default"}
-                        >
-                          {account.isVerified
-                            ? "Ownership verified"
-                            : meta.supportsOwnershipVerification
-                              ? "Ownership unverified"
-                              : "Verification unavailable"}
-                        </Badge>
-                      </div>
-                      {fetched && <p>Platform-fetched · {fetched}</p>}
-                      {manual && <p>Self-reported · {manual}</p>}
-                      <p className={`text-xs ${muted}`}>
-                        {sync ? (
-                          <>
-                            Last successful sync ·{" "}
-                            <time dateTime={sync}>{reportDate(sync)}</time>
-                          </>
-                        ) : (
-                          "No successful sync recorded"
-                        )}
-                      </p>
-                    </>
-                  ) : (
-                    <p className={muted}>Unlinked</p>
-                  )}
+                  <p className={`break-all ${muted}`}>{account.handle}</p>
+                  <div className="flex flex-wrap gap-1">
+                    <Badge
+                      variant={
+                        unavailable?.includes(platform) ? "warning" : "default"
+                      }
+                    >
+                      {unavailable?.includes(platform)
+                        ? "Linked · collection issue"
+                        : "Linked"}
+                    </Badge>
+                    <Badge variant={account.isVerified ? "success" : "default"}>
+                      {account.isVerified
+                        ? "Ownership verified"
+                        : meta.supportsOwnershipVerification
+                          ? "Ownership unverified"
+                          : "Verification unavailable"}
+                    </Badge>
+                  </div>
+                  {fetched && <p>Platform-fetched · {fetched}</p>}
+                  {manual && <p>Self-reported · {manual}</p>}
+                  <p className={`text-xs ${muted}`}>
+                    {sync ? (
+                      <>
+                        Last successful sync ·{" "}
+                        <time dateTime={sync}>{reportDate(sync)}</time>
+                      </>
+                    ) : (
+                      "No successful sync recorded"
+                    )}
+                  </p>
+                  {!account.isVerified &&
+                    meta.supportsOwnershipVerification && (
+                      <Link href={platformSettings} className={linkStyle}>
+                        Verify {meta.displayName} ownership
+                      </Link>
+                    )}
                 </li>
               );
             })}
           </ul>
+        ) : accounts ? (
+          <p className={`text-sm ${muted}`}>
+            No accounts linked. Connect a developer platform to provide evidence
+            for your evaluation.
+          </p>
         ) : (
           <Alert variant="warning">
             Platform connections are temporarily unavailable.

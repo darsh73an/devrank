@@ -38,13 +38,13 @@ export function PublicProfileContent({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 [overflow-wrap:anywhere]">
       <ProfileHeader profile={profile} heading={preview ? "h3" : "h1"} />
       {hasMain || hasSidebar ? (
         <div
           className={
             hasMain && hasSidebar
-              ? "grid items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+              ? "grid items-start gap-4 md:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]"
               : "grid gap-4"
           }
         >

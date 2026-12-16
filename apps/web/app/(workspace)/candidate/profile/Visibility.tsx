@@ -169,18 +169,28 @@ export function Visibility({
     >
       <div className="space-y-3 text-sm text-foreground-muted">
         <p>
-          Anyone with the public link can see your display name, headline,
-          location, availability, open-to-work status, bio, skills, education,
-          work and internship records, featured projects and their links,
-          portfolio, LinkedIn and verified GitHub profile. Changes to these
-          fields appear on the shared page. Query strings and fragments are
-          removed from shared links.
+          {published
+            ? "Anyone with the link can view this profile."
+            : "Your profile is private until you publish it."}
         </p>
-        <p>
-          Your Clerk photo, target role, account email, resume, and private
-          evaluations stay private. Recruiter discovery and scorecard sharing
-          have separate controls.
-        </p>
+        <details className="rounded-lg border border-line p-3">
+          <summary className="cursor-pointer font-medium text-foreground">
+            What becomes public?
+          </summary>
+          <p className="mt-2">
+            Anyone with the public link can see your display name, headline,
+            location, availability, open-to-work status, bio, skills, education,
+            work and internship records, featured projects and their links,
+            portfolio, LinkedIn and verified GitHub profile. Changes to these
+            fields appear on the shared page. Query strings and fragments are
+            removed from shared links.
+          </p>
+          <p className="mt-2">
+            Your Clerk photo, target role, account email, resume, and private
+            evaluations stay private. Recruiter discovery and scorecard sharing
+            have separate controls.
+          </p>
+        </details>
         {visibility.visibility === "public" ? (
           <div className="space-y-2">
             <label
@@ -196,6 +206,7 @@ export function Visibility({
               readOnly
             />
             <div className="flex flex-wrap gap-2">
+              <ShareProfile publicId={visibility.publicId} />
               <Button
                 variant="secondary"
                 size="sm"
@@ -261,8 +272,8 @@ export function Visibility({
                 }}
                 disabled={operation.busy}
               />
-              I agree to share the information listed above with anyone who has
-              my public profile link.
+              I agree to share my professional details with anyone who has my
+              public profile link.
             </label>
             {operation.message?.error && (
               <Alert variant="error">{operation.message.text}</Alert>

@@ -4,6 +4,22 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## UI/UX redesign · Day 2 · Candidate experience
+
+The dashboard leads with the action for the current evaluation state and a compact role, score, readiness and evidence-confidence summary. New candidates see the path to an assessment. Score history has a role selector, labeled chart and linked snapshot list. Comparisons use the existing compatibility data. Recommendations, platform ownership and sync information, activity, report evidence, sharing and owner exports remain available from the dashboard.
+
+The professional profile gives identity, backend completeness and publication controls priority. Focused editors keep drafts during section switches and failed saves. Preview and the allowlisted public profile share the same identity and section components. Profile publication, recruiter discovery and scorecard sharing use their existing permissions.
+
+Evaluation setup keeps the saved eight-step sequence. Narrow screens use a step selector, desktop shows saved steps, and each step has contextual guidance and predictable navigation. Review distinguishes required inputs from optional evidence. Evaluation status shows the actual queue status, worker checkpoints, retry and the results link. Browser testing caught a toast covering a mobile wizard button, so the wizard now reports mutations inline.
+
+The starting commit was `a95757d`. Day 1's recorded full run passed 725 tests across contracts, web, API and worker. Day 2's manual browser workflow used a loopback fixture for identity and API responses. It exercised role selection and saved-step restoration, an ownership conflict and a successful verification, optional skips, consent and revocation guidance, submission, polling, failure, retry and completion. It also exercised skill CRUD, public preview and keyboard focus, publication and revocation, anonymous no-store headers, score-history filtering and comparison, and the PDF attachment route with fixture bytes.
+
+Chromium retained 36 baseline screenshots at 375 and 1440 px and 160 redesign screenshots across 20 views at 320, 375, 768 and 1440 px in light and dark. The screenshots and review sheets are outside the repository at `/home/darshan/DevRank-UI-Review/day-2/`. The redesign viewport matrix passed document overflow checks and was visually inspected. The review led to shorter narrow-screen role cards, a more compact status area and earlier placement of the retry and result actions.
+
+The focused candidate run passed 43 tests. The final full run passed 728 tests on disposable PostgreSQL and Redis, with 18 contracts, 134 web, 277 API and 299 worker tests. Repository typecheck, lint, format check and `git diff --check` passed. Browser testing used synthetic provider responses and fixture PDF bytes. The API tests exercised actual PDF generation and owner access, profile publication rules, resume access and compatible score changes. Live Clerk, external verification providers and live scoring jobs were outside browser verification.
+
+The isolated production build passed. Next.js reported its existing ESLint plugin detection warning. The fixture web and API processes and dedicated Redis were stopped. The disposable database and build workspace were removed, and the screenshot archive was retained.
+
 ## UI/UX redesign · Day 1 · Global design system and navigation
 
 Candidate, recruiter and admin workspaces share a desktop sidebar with a saved compact preference, a contextual header and a modal mobile drawer. Role links use the existing routes. Recruiter links retain the selected job and applicable blind-review setting, and nested admin applications indicate the parent section. Candidate assessment history links to the existing dashboard section. Settings and notifications use the shared shell. The public header keeps Home, Methodology, Contact, recruiter access and sign-in or account actions in a responsive layout.

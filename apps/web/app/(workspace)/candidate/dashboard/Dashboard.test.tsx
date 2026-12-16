@@ -985,6 +985,24 @@ it("renders the dashboard in priority order using the signed-in candidate's data
   ).toBeTruthy();
 });
 
+it("lets candidates open a running evaluation without hunting through their last result", async () => {
+  vi.mocked(requestApi).mockImplementation(async (path) => {
+    if (path.startsWith("/api/v1/report")) return assessmentFixture;
+    if (path.endsWith("/status")) return evaluationFixture;
+    if (path.endsWith("/platforms")) return [github];
+    if (path.endsWith("/consents"))
+      return { permissions: { data_collection: true } };
+    if (path.endsWith("/dashboard")) return contextFixture;
+    return { activeLink: null };
+  });
+  const view = await CandidateDashboard({ searchParams: Promise.resolve({}) });
+  await act(() => root.render(view));
+  const primary = container.querySelector(".page-toolbar a");
+  expect(primary?.textContent).toContain("View evaluation progress");
+  expect(primary?.getAttribute("href")).toBe("#evaluation");
+  expect(container.querySelector("progress")?.value).toBe(30);
+});
+
 it("prioritizes real blockers and links actions to their existing workflows", () => {
   const items = recommendNextSteps({
     context: contextFixture,

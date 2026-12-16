@@ -384,12 +384,12 @@ export function ReportView({
   report,
   viewingHistory = false,
   section = "all",
-  hideOverviewDate = false,
+  pdfInToolbar = false,
 }: {
   report: Report;
   viewingHistory?: boolean;
   section?: "all" | "overview" | "details";
-  hideOverviewDate?: boolean;
+  pdfInToolbar?: boolean;
 }) {
   const score = report.latestScore;
   const diff = report.difference;
@@ -428,7 +428,7 @@ export function ReportView({
         score={score}
         readinessDetail={<ReadinessExplanation {...readiness} />}
         trustDetail={<TrustExplanation score={score} />}
-        hideDate={hideOverviewDate}
+        compact={section === "overview"}
       />
     </div>
   );
@@ -454,7 +454,7 @@ export function ReportView({
     <div className="space-y-3">
       {section === "all" && overview}
       <div className="flex flex-wrap items-start gap-2">
-        {section === "details" && (
+        {section === "details" && !pdfInToolbar && (
           <a
             className="action action-primary"
             href={`/candidate/dashboard/assessment.pdf?scoreId=${encodeURIComponent(score.id)}&role=${score.role}`}

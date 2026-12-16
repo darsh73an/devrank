@@ -28,21 +28,19 @@ export function ScoreTrend({
     <figure className="space-y-2 rounded-lg border border-line bg-canvas px-3 py-3">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
         <span className="font-semibold">Compatible score trend</span>
-        <span className={muted}>
-          Oldest to newest · select a bar to open its assessment
-        </span>
+        <span className={muted}>Select a bar to open its assessment</span>
       </figcaption>
       <div className="flex items-stretch gap-2">
         <div
           aria-hidden="true"
-          className={`flex flex-col justify-between text-[10px] tabular-nums ${muted}`}
+          className={`flex flex-col justify-between pt-6 text-[10px] tabular-nums ${muted}`}
         >
           <span>100</span>
           <span className="self-end">0</span>
         </div>
         <ol
           aria-label="Developer Scores from oldest to newest"
-          className="score-chart grid h-32 min-w-0 flex-1 grid-flow-col auto-cols-fr items-end gap-0.5 border-y border-line sm:h-40 sm:gap-1"
+          className="score-chart grid h-32 min-w-0 flex-1 grid-flow-col auto-cols-fr items-end gap-0.5 border-b border-line bg-clip-content bg-origin-content pt-6 sm:h-40 sm:gap-1"
         >
           {points.map(({ id, overallScore, scoredAt, role }) => (
             <li
@@ -51,9 +49,15 @@ export function ScoreTrend({
             >
               <span
                 aria-hidden="true"
-                className={`mx-auto block min-h-px w-full max-w-12 rounded-t-sm bg-accent ${id === selectedId ? "" : "opacity-60"}`}
+                className={`relative mx-auto block min-h-px w-full max-w-12 rounded-t-sm ${id === selectedId ? "bg-accent" : "bg-accent/60"}`}
                 style={{ height: `${overallScore}%` }}
-              />
+              >
+                {points.length <= 5 && (
+                  <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 text-[10px] font-semibold text-foreground tabular-nums">
+                    {scoreText(overallScore)}
+                  </span>
+                )}
+              </span>
               <Tooltip
                 focusable={false}
                 text={`${reportDate(scoredAt)} · ${scoreText(overallScore)} / 100${id === selectedId ? " · Selected" : ""}`}

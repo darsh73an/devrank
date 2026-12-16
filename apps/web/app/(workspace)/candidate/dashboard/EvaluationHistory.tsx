@@ -46,12 +46,14 @@ export function EvaluationHistory({
   return (
     <Card as="section">
       <CardContent className="space-y-2 px-4 py-3">
-        <h2 className="font-semibold">
-          {controls
-            ? "Score progression"
-            : `Evaluation history · ${DEVELOPER_ROLE_METADATA[score.role].shortLabel}`}
-        </h2>
-        {controls}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">
+            {controls
+              ? "Score progression"
+              : `Evaluation history · ${DEVELOPER_ROLE_METADATA[score.role].shortLabel}`}
+          </h2>
+          {controls}
+        </div>
         {controls && (
           <p className={`text-xs ${muted}`}>
             Chart shows the selected scoring configuration. History lists up to
@@ -59,6 +61,15 @@ export function EvaluationHistory({
           </p>
         )}
         <ScoreTrend history={history} selectedId={score.id} />
+        {history.length > 1 &&
+          !history.some(
+            ({ comparison }) => comparison?.status === "comparable",
+          ) && (
+            <p className={`text-sm ${muted}`}>
+              A trend appears once two scored assessments use matching rules and
+              versions.
+            </p>
+          )}
         {history.length <= 1 && (
           <p className={`text-sm ${muted}`}>
             No earlier evaluations for this role.
@@ -169,19 +180,35 @@ export function ScoreProgression({
   role?: DeveloperRole;
 }) {
   const controls = (
-    <nav aria-label="Score history roles" className="role-switcher">
-      {DeveloperRoleSchema.options.map((value) => (
-        <Link
-          key={value}
-          href={dashboardUrl(value) + "#score-progression"}
-          prefetch={false}
-          className="rail-link"
-          aria-current={role === value ? "page" : undefined}
+    <form
+      action="/candidate/dashboard#score-progression"
+      method="get"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+        Role
+        <select
+          key={role}
+          name="role"
+          defaultValue={role ?? ""}
+          className="form-control min-h-10 w-auto max-w-full"
         >
-          {DEVELOPER_ROLE_METADATA[value].shortLabel}
-        </Link>
-      ))}
-    </nav>
+          {!role && (
+            <option value="" disabled>
+              Choose a role
+            </option>
+          )}
+          {DeveloperRoleSchema.options.map((value) => (
+            <option key={value} value={value}>
+              {DEVELOPER_ROLE_METADATA[value].shortLabel}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="action action-secondary min-h-10">
+        Apply
+      </button>
+    </form>
   );
   return (
     <div id="score-progression" className="scroll-mt-20">
@@ -217,7 +244,7 @@ export function AssessmentComparison({ report }: { report: Report }) {
   return (
     <Card as="section">
       <CardContent className="space-y-2">
-        <h3 className="text-sm font-semibold">Assessment comparison</h3>
+        <h2 className="font-semibold">Assessment comparison</h2>
         {difference &&
         baseline &&
         baseline.id === difference.priorScoreId &&

@@ -95,9 +95,9 @@ export function ProfileHeader({
     .join("")
     .toUpperCase();
   return (
-    <header className="ui-card border-t-2 border-t-accent p-4 sm:p-6">
+    <header className="ui-card bg-accent-subtle p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-center gap-4">
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-3 sm:gap-4">
           <div
             aria-hidden="true"
             className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-surface-muted text-xl font-semibold text-accent sm:size-20"
@@ -115,7 +115,7 @@ export function ProfileHeader({
               />
             )}
           </div>
-          <div className="min-w-0 flex-1 basis-36">
+          <div className="min-w-0 flex-1 basis-auto">
             <Heading className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">
               {name}
             </Heading>
@@ -129,7 +129,7 @@ export function ProfileHeader({
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </div>
       {(targetRole || profile.location || profile.availability) && (
-        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-foreground-muted">
+        <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-3 text-sm text-foreground-muted">
           {targetRole && (
             <li className="inline-flex items-center gap-1.5">
               <Icon name="briefcase" className="shrink-0" />{" "}

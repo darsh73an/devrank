@@ -28,7 +28,7 @@ export function ConsentControls({
         const granted = consents.permissions[purpose];
         const consequences = {
           data_collection:
-            "Revoking this permission stops new evaluations. Existing assessment snapshots are retained.",
+            "Revoking this permission stops new evaluations and can interrupt an evaluation already in progress. Existing assessment snapshots are retained.",
           recruiter_discovery:
             "Your profile will leave recruiter discovery and eligible recruiters will lose resume access.",
           recruiter_outreach:

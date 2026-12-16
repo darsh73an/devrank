@@ -306,9 +306,11 @@ export function PlatformSteps({
       )}
       {verification ? (
         <p className="text-sm text-foreground-muted">
-          When you request a check, DevRank reads your public profile for a
-          token or checks links from your verified GitHub profile or profile
-          README. You can continue with unverified accounts.
+          For accounts that support a verification token, copy the token to the
+          specified public profile field and run the check. For other linked
+          accounts, add a profile link to your verified GitHub profile or
+          profile README and run the GitHub link check. You can continue while
+          ownership is unverified.
         </p>
       ) : (
         !settings && linkForm
@@ -471,6 +473,11 @@ export function PlatformSteps({
                           Your verification token expired. Renew the challenge,
                           replace the old token on your public profile, and
                           check again.
+                        </p>
+                      )}
+                      {!currentToken && !expired && (
+                        <p className="text-sm text-foreground-muted">
+                          {instructions}
                         </p>
                       )}
                       {currentToken && (
