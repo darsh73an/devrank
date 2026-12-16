@@ -80,9 +80,11 @@ export function ActionMessage({
 export function Table({
   label,
   children,
+  className,
 }: {
   label: string;
   children: ReactNode;
+  className?: string;
 }) {
   return (
     <div
@@ -91,7 +93,9 @@ export function Table({
       tabIndex={0}
       className="workspace-table"
     >
-      <table className="w-full border-collapse">{children}</table>
+      <table className={`w-full border-collapse ${className ?? ""}`}>
+        {children}
+      </table>
     </div>
   );
 }

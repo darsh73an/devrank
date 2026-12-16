@@ -53,8 +53,12 @@ export function ReviewForm({
     );
   return (
     <section className="ui-card p-5 space-y-3">
-      <h2>Application decision</h2>
-      <label className="block">
+      <h2 className="section-heading">Application decision</h2>
+      <p className="text-sm text-foreground-muted">
+        Approval issues a single-use invitation to the applicant’s account
+        email.
+      </p>
+      <label className="block text-sm font-medium">
         Internal rejection reason (optional)
         <textarea
           className="form-control"
@@ -68,7 +72,7 @@ export function ReviewForm({
           title="Approve application?"
           confirmLabel="Approve"
           confirmVariant="primary"
-          consequence="Approval issues an invitation for this applicant to accept recruiter access."
+          consequence="Approval issues an email-bound invitation. The applicant must accept it before they can use the recruiter workspace."
           disabled={operation.busy}
           run={() => decide("Approved")}
         >

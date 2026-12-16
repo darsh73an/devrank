@@ -1,4 +1,4 @@
-import { EmptyState } from "../../../../components/ui";
+import { Alert, EmptyState } from "../../../../components/ui";
 import { PageHeader, Toolbar } from "../../../../components/ui/PageLayout";
 import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import Link from "next/link";
@@ -9,7 +9,7 @@ import {
   PaginationQuerySchema,
 } from "@devrank/contracts";
 import { getSessionToken } from "../../../../lib/session";
-import { requestApi } from "../../../../lib/api";
+import { ApiClientError, requestApi } from "../../../../lib/api";
 export default async function ApplicationsPage({
   searchParams,
 }: {
@@ -23,14 +23,22 @@ export default async function ApplicationsPage({
       ...(status && { status }),
       page: String(n),
     }).toString();
-  const { items, hasMore } = await requestApi(
+  const data = await requestApi(
     "/api/v1/admin/recruiter-applications?" + queryFor(page),
     await getSessionToken(),
     ApiSuccessResponseSchema(ApplicationListSchema),
-  );
+  ).catch((error) => {
+    if (!(error instanceof ApiClientError)) throw error;
+    return null;
+  });
+  const items = data?.items ?? [];
+  const hasMore = data?.hasMore;
   return (
     <>
-      <PageHeader title="Recruiter applications" />
+      <PageHeader
+        title="Recruiter applications"
+        description="Review requests for recruiter access and manage invitations from approved applications."
+      />
       <Toolbar role="navigation" aria-label="Application status">
         {["All", ...ApplicationStatusSchema.options].map((s) => (
           <Link
@@ -39,13 +47,21 @@ export default async function ApplicationsPage({
               "action " +
               ((status ?? "All") === s ? "action-primary" : "action-secondary")
             }
+            aria-current={(status ?? "All") === s ? "page" : undefined}
             href={s === "All" ? "/workspace/applications" : "?status=" + s}
           >
             {s}
           </Link>
         ))}
       </Toolbar>
-      {items.length === 0 ? (
+      {!data ? (
+        <Alert variant="error">
+          Applications could not be loaded.{" "}
+          <a className="underline" href={`?${queryFor(page)}`}>
+            Retry
+          </a>
+        </Alert>
+      ) : items.length === 0 ? (
         <EmptyState title="No applications in this view." />
       ) : (
         <div
@@ -55,9 +71,9 @@ export default async function ApplicationsPage({
           tabIndex={0}
         >
           <table className="w-full text-left text-sm">
-            <thead>
+            <thead className="bg-surface-muted text-xs text-foreground-muted">
               <tr>
-                {["Applicant", "Company", "Status", "Submitted"].map((k) => (
+                {["Applicant and company", "Status", "Submitted"].map((k) => (
                   <th scope="col" className="p-3" key={k}>
                     {k}
                   </th>
@@ -67,20 +83,27 @@ export default async function ApplicationsPage({
             <tbody>
               {items.map((item) => (
                 <tr key={item.id} className="border-t border-line">
-                  <td className="p-3">
+                  <th
+                    scope="row"
+                    className="w-1/2 min-w-32 max-w-64 break-words p-3 font-semibold"
+                  >
                     <Link
                       className="underline"
                       href={"/workspace/applications/" + item.id}
                     >
                       {item.fullName}
                     </Link>
-                  </td>
-                  <td className="p-3">{item.companyName}</td>
+                    <p className="mt-1 text-xs font-normal text-foreground-muted">
+                      {item.companyName}
+                    </p>
+                  </th>
                   <td className="p-3">
                     <StatusBadge status={item.status} />
                   </td>
                   <td className="p-3">
-                    {new Date(item.createdAt).toLocaleDateString()}
+                    <time dateTime={item.createdAt}>
+                      {new Date(item.createdAt).toLocaleDateString()}
+                    </time>
                   </td>
                 </tr>
               ))}
@@ -88,10 +111,30 @@ export default async function ApplicationsPage({
           </table>
         </div>
       )}
-      <div className="flex gap-4">
-        {page > 1 && <Link href={"?" + queryFor(page - 1)}>Previous page</Link>}
-        {hasMore && <Link href={"?" + queryFor(page + 1)}>Next page</Link>}
-      </div>
+      {(page > 1 || hasMore) && (
+        <nav
+          className="flex flex-wrap items-center gap-3 text-sm"
+          aria-label="Application pagination"
+        >
+          {page > 1 && (
+            <Link
+              className="action action-secondary"
+              href={"?" + queryFor(page - 1)}
+            >
+              Previous page
+            </Link>
+          )}
+          <span className="text-foreground-muted">Page {page}</span>
+          {hasMore && (
+            <Link
+              className="action action-secondary"
+              href={"?" + queryFor(page + 1)}
+            >
+              Next page
+            </Link>
+          )}
+        </nav>
+      )}
     </>
   );
 }

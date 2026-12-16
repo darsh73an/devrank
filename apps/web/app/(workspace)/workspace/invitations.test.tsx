@@ -5,8 +5,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getAccount, getSessionToken } from "../../../lib/session";
 import { InvitationToken } from "./InvitationToken";
+import { Operations } from "./Operations";
 import WorkspacePage from "./page";
 
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("../../../components/nav/PublicNav", () => ({ PublicNav: () => null }));
 vi.mock("../../../lib/session", async (original) => ({
   ...(await original<typeof import("../../../lib/session")>()),
@@ -48,7 +53,7 @@ afterEach(async () => {
 });
 
 async function renderWorkspace() {
-  const page = await WorkspacePage();
+  const page = await WorkspacePage({ searchParams: Promise.resolve({}) });
   await act(() => root.render(page));
 }
 
@@ -95,4 +100,33 @@ it("masks the approved token and allows explicit copy and reveal", async () => {
   expect(container.textContent).toContain("Token copied.");
   await click("Reveal token");
   expect(container.querySelector("input")?.value).toBe(token);
+});
+
+it("keeps dead-letter actions available after a metrics error and omits candidate identity", async () => {
+  request.mockImplementation(async (input) => {
+    const path = new URL(input as URL).pathname;
+    if (path.endsWith("/metrics")) return new Response(null, { status: 503 });
+    return Response.json({
+      success: true,
+      requestId: "fixture",
+      meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      data: [
+        {
+          jobId: "fixture-failed-job",
+          collectionRunId: "fixture-run",
+          candidateProfileId: "private-candidate-reference",
+          status: "failed",
+          createdAt: "2026-12-16T00:00:00Z",
+          completedAt: null,
+          failure: { code: "worker_error" },
+        },
+      ],
+    });
+  });
+  const page = await Operations({ token: "fixture-session" });
+  await act(() => root.render(page));
+  expect(container.textContent).toContain("Collection metrics are unavailable");
+  expect(container.textContent).toContain("fixture-run");
+  expect(container.textContent).toContain("Retry job");
+  expect(container.innerHTML).not.toContain("private-candidate-reference");
 });

@@ -14,8 +14,8 @@ export function InvitationToken({
   return (
     <div className="space-y-4">
       <p className="text-sm break-words">
-        Share this token privately with <strong>{invitation.email}</strong>. It
-        expires on{" "}
+        This single-use invitation is bound to{" "}
+        <strong>{invitation.email}</strong>. Share it privately. It expires on{" "}
         <time dateTime={invitation.expiresAt}>
           {new Date(invitation.expiresAt).toLocaleString()}
         </time>

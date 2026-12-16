@@ -13,7 +13,8 @@ import {
 import { CalibrationView } from "./Calibration";
 import { DiscoveryView, Dossier } from "./Discovery";
 import { EntryEditor } from "./EntryEditor";
-import { JobEditor } from "./Jobs";
+import { JobEditor, JobsView } from "./Jobs";
+import { PipelineView } from "./Pipeline";
 import { discoveryParams, getWorkspaceQuery, searchString } from "./queries";
 import {
   candidates,
@@ -236,7 +237,7 @@ it("renders match strengths, evidence gaps, and trust alongside the existing det
     ),
   );
   const rows = container.querySelectorAll(
-    '[aria-label="Matching candidates"] tbody tr',
+    '[aria-label="Matching candidates"] > li',
   );
   for (const text of [
     "API projects (+18.2 pts)",
@@ -407,4 +408,122 @@ it("shows calibration minimums and leaves suppressed metrics absent", async () =
     "No cohorts meet the reporting threshold",
   );
   expect(container.querySelector("table")).toBeNull();
+});
+
+it("keeps filters and pagination when opening a listing or the focused creation form", async () => {
+  await act(() =>
+    root.render(
+      <JobsView
+        items={[job]}
+        meta={{ ...meta, page: 2, totalPages: 3 }}
+        query={{ tab: "jobs", status: "open", search: "Backend" }}
+      />,
+    ),
+  );
+  expect(container.querySelector("form [name=title]")).toBeNull();
+  const links = [...container.querySelectorAll("a")];
+  for (const [label, parameter, value] of [
+    ["New job", "new", "1"],
+    [job.title, "job", job.id],
+  ]) {
+    const link = links.find((element) => element.textContent?.trim() === label);
+    const query = new URL(link!.href, "http://localhost").searchParams;
+    expect(query.get(parameter)).toBe(value);
+    expect(query.get("status")).toBe("open");
+    expect(query.get("search")).toBe("Backend");
+    expect(query.get("page")).toBe("2");
+  }
+});
+
+it("focuses inline validation and keeps the job draft after a failed save", async () => {
+  vi.mocked(saveJob).mockResolvedValue({
+    status: 503,
+    error: "Save unavailable",
+  });
+  await act(() => root.render(<JobEditor />));
+  field<HTMLInputElement>("title").value = "   ";
+  field<HTMLTextAreaElement>("description").value = "Build reliable APIs.";
+  field<HTMLSelectElement>("targetRole").value = "backend";
+  await click("Create job");
+  expect(document.activeElement).toBe(field("title"));
+  expect(field("title").getAttribute("aria-invalid")).toBe("true");
+  expect(saveJob).not.toHaveBeenCalled();
+
+  field<HTMLInputElement>("title").value = "Platform engineer";
+  await click("Create job");
+  expect(field<HTMLInputElement>("title").value).toBe("Platform engineer");
+  expect(container.querySelector("[role=alert]")?.textContent).toContain(
+    "Save unavailable",
+  );
+});
+
+it("keeps identity out of blind comparison selectors, comparison output and pipeline actions", async () => {
+  const sentinel = "Hidden Identity";
+  const privateRows = candidates.map((candidate) => ({
+    ...candidate,
+    name: sentinel,
+    email: "hidden@example.test",
+  }));
+  vi.mocked(compare).mockResolvedValue({
+    data: {
+      ...comparison,
+      candidates: comparison.candidates.map((candidate) => ({
+        ...candidate,
+        name: sentinel,
+      })),
+    },
+  });
+  await act(() =>
+    root.render(
+      <DiscoveryView
+        job={job}
+        blind
+        filters={{ search: "Docker", readiness: "Ready" }}
+        items={privateRows}
+        meta={meta}
+      />,
+    ),
+  );
+  const selected = [
+    ...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+  ];
+  await act(() => {
+    selected[0].click();
+  });
+  await act(() => {
+    selected[1].click();
+  });
+  await click("Compare selected");
+  expect(container.querySelector("h2[tabindex='-1']")).toBe(
+    document.activeElement,
+  );
+  expect(
+    container.querySelector('[aria-label="Active filters"]')?.textContent,
+  ).toContain("Readiness: Ready");
+  expect(container.innerHTML).not.toContain(sentinel);
+  expect(container.innerHTML).not.toContain("hidden@example.test");
+  const blindEntry = {
+    ...pipelineEntry,
+    candidateProfileId: candidates[0].candidateProfileId,
+    name: sentinel,
+    blindReview: true,
+    availableStages: [],
+  };
+  await act(() =>
+    root.render(
+      <PipelineView
+        job={job}
+        items={[blindEntry]}
+        meta={{ ...meta, total: 1 }}
+        blind
+        candidate={blindEntry.candidateProfileId}
+      />,
+    ),
+  );
+  expect(
+    container.querySelector('a[aria-label="Open review for Candidate 001934"]'),
+  ).toBeTruthy();
+  expect(container.querySelector("a[href*='resume']")).toBeNull();
+  expect(container.innerHTML).not.toContain(sentinel);
+  expect(container.innerHTML).not.toContain(pipelineEntry.notes);
 });

@@ -1,7 +1,7 @@
 import { PageMain, PageHeader } from "../../components/ui/PageLayout";
 import { TicketForm } from "./TicketForm";
 import { StatusBadge } from "../../components/ui/StatusBadge";
-import { EmptyState } from "../../components/ui";
+import { Badge, EmptyState } from "../../components/ui";
 import Form from "next/form";
 import { ticketReference } from "@devrank/contracts";
 import Link from "../../components/nav/GuardedLink";
@@ -10,7 +10,7 @@ import {
   supportPriority,
   supportStatus,
 } from "@devrank/contracts";
-import { apiFetch } from "../../lib/api";
+import { ApiClientError, apiFetch } from "../../lib/api";
 import { getSessionToken } from "../../lib/session";
 import { updateTicket } from "./actions";
 type Ticket = {
@@ -56,15 +56,18 @@ export async function Tickets({
       "support" +
       (ref ? "/" + encodeURIComponent(ref) : "?" + query),
     token,
-  );
-  const body = res.ok ? (await res.json()).data : null;
+  ).catch((error) => {
+    if (!admin || !(error instanceof ApiClientError)) throw error;
+    return null;
+  });
+  const body = res?.ok ? (await res.json()).data : null;
   const ticket: Ticket = body;
   const selects = [
     ["category", supportCategory.options],
     ["status", supportStatus.options],
     ["priority", supportPriority.options],
   ] as const;
-  const title = admin ? "Support Tickets" : "My Support Tickets";
+  const title = admin ? "Support tickets" : "My Support Tickets";
   const page = Number(query.get("page") || 1);
   function pageHref(n: number) {
     const q = new URLSearchParams(query);
@@ -75,11 +78,32 @@ export async function Tickets({
     <>
       <PageMain className="space-y-4">
         <PageHeader
-          title={title}
+          title={admin && ref && body ? ticket.subject : title}
+          description={
+            admin
+              ? ref && body
+                ? `${ticket.category} · ${ref}`
+                : "Triage requests, reply to submitters and update ticket status."
+              : undefined
+          }
+          breadcrumbs={
+            admin && ref ? (
+              <nav aria-label="Breadcrumb">
+                <Link
+                  className="text-sm underline"
+                  href={path + (query.size ? "?" + query : "")}
+                >
+                  Support tickets
+                </Link>
+              </nav>
+            ) : undefined
+          }
           actions={
-            <Link href="/contact" className="action action-secondary">
-              New support request
-            </Link>
+            !admin && (
+              <Link href="/contact" className="action action-secondary">
+                New support request
+              </Link>
+            )
           }
         />
         {!body ? (
@@ -98,28 +122,68 @@ export async function Tickets({
           </p>
         ) : ref ? (
           <section className="ui-card p-5 space-y-4 break-words">
-            <Link href={path}>Back to tickets</Link>
-            <h2>{ticket.subject}</h2>
-            <p>
-              {ref} · {ticket.category} ·{" "}
+            {!admin && (
+              <>
+                <Link href={path}>Back to tickets</Link>
+                <h2>{ticket.subject}</h2>
+              </>
+            )}
+            <p
+              className={
+                admin ? "flex flex-wrap items-center gap-2" : undefined
+              }
+            >
+              {!admin && (
+                <>
+                  {ref} · {ticket.category} ·{" "}
+                </>
+              )}
+              {admin && ticket.priority && <Priority value={ticket.priority} />}
               <StatusBadge
                 status={ticket.status}
                 label={displayStatus(ticket.status)}
               />
             </p>
-            <p className="whitespace-pre-wrap">{ticket.message}</p>
+            {!admin && <p className="whitespace-pre-wrap">{ticket.message}</p>}
             {admin && (
-              <p>
-                {ticket.name} · {ticket.email} ·{" "}
-                {ticket.ownerId
-                  ? "Authenticated account"
-                  : "Guest submission. Responses are stored internally without email delivery."}
-              </p>
+              <div className="space-y-1 text-sm">
+                <p>
+                  <strong>{ticket.name}</strong> · {ticket.email}
+                </p>
+                <p className="text-foreground-muted">
+                  {ticket.ownerId
+                    ? "Authenticated account"
+                    : "Guest submission. Responses are stored internally without email delivery."}
+                </p>
+              </div>
             )}
-            <h3>Conversation</h3>
+            <h3 className={admin ? "section-heading" : undefined}>
+              Conversation
+            </h3>
+            {admin && (
+              <article className="space-y-2 rounded-lg bg-surface-muted p-4 text-sm">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <strong>Original request</strong>
+                  <time
+                    className="text-foreground-muted"
+                    dateTime={ticket.createdAt}
+                  >
+                    {new Date(ticket.createdAt).toLocaleString()}
+                  </time>
+                </div>
+                <p className="whitespace-pre-wrap">{ticket.message}</p>
+              </article>
+            )}
             {!ticket.replies.length && <p>No replies yet.</p>}
             {ticket.replies.map((r, i) => (
-              <article key={i} className="border-t border-line py-2">
+              <article
+                key={i}
+                className={
+                  admin
+                    ? "space-y-2 rounded-lg border border-line p-4 text-sm"
+                    : "border-t border-line py-2"
+                }
+              >
                 <strong>
                   {r.administrator ? "DevRank support" : "Submitter"}
                 </strong>{" "}
@@ -143,35 +207,40 @@ export async function Tickets({
               </TicketForm>
             )}
             {admin && (
-              <TicketForm
-                settings
-                label="Update ticket"
-                action={updateTicket.bind(null, true, ref)}
-              >
-                {selects.slice(1).map(([k, opts]) => (
-                  <label key={k}>
-                    {k}
-                    <select name={k} defaultValue={ticket[k]}>
-                      {opts.map((v) => (
-                        <option key={v} value={v}>
-                          {displayStatus(v)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-              </TicketForm>
+              <section className="space-y-3 border-t border-line pt-4">
+                <h3 className="section-heading">Ticket settings</h3>
+                <TicketForm
+                  settings
+                  label="Update ticket"
+                  action={updateTicket.bind(null, true, ref)}
+                >
+                  {selects.slice(1).map(([k, opts]) => (
+                    <label key={k}>
+                      {k[0].toUpperCase() + k.slice(1)}
+                      <select name={k} defaultValue={ticket[k]}>
+                        {opts.map((v) => (
+                          <option key={v} value={v}>
+                            {displayStatus(v)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </TicketForm>
+              </section>
             )}
           </section>
         ) : (
           <>
             {admin && (
               <>
-                <div className="flex flex-wrap gap-4">
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {["Total", "Open", "InProgress", "Resolved"].map((s) => (
-                    <p key={s}>
-                      {displayStatus(s)}{" "}
-                      <strong>
+                    <div key={s} className="ui-card space-y-1 p-3">
+                      <dt className="text-sm text-foreground-muted">
+                        {displayStatus(s)}
+                      </dt>
+                      <dd className="text-xl font-semibold tabular-nums">
                         {body.metrics
                           .filter(
                             (x: { status: string }) =>
@@ -181,22 +250,26 @@ export async function Tickets({
                             (n: number, x: { _count: number }) => n + x._count,
                             0,
                           )}
-                      </strong>
-                    </p>
+                      </dd>
+                    </div>
                   ))}
-                </div>
+                </dl>
                 <Form
                   action={path}
                   prefetch={false}
-                  className="ui-card p-4 support-form flex flex-wrap gap-3"
+                  className="ui-card p-4 support-form grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
                 >
                   <label>
                     Search
-                    <input name="q" defaultValue={query.get("q") || ""} />
+                    <input
+                      name="q"
+                      maxLength={160}
+                      defaultValue={query.get("q") || ""}
+                    />
                   </label>
                   {selects.map(([k, opts]) => (
                     <label key={k}>
-                      {k}
+                      {k[0].toUpperCase() + k.slice(1)}
                       <select name={k} defaultValue={query.get(k) || ""}>
                         <option value="">All</option>
                         {opts.map((v) => (
@@ -207,11 +280,81 @@ export async function Tickets({
                       </select>
                     </label>
                   ))}
-                  <button className="action action-secondary">Filter</button>
+                  <button className="action action-primary">
+                    Filter tickets
+                  </button>
                 </Form>
               </>
             )}
-            {body.tickets.length ? (
+            {admin && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="section-heading">
+                  {body.total}{" "}
+                  {body.total === 1 ? "matching ticket" : "matching tickets"}
+                </h2>
+                {selects.some(([key]) => query.has(key)) || query.has("q") ? (
+                  <Link href={path} className="text-sm underline">
+                    Clear filters
+                  </Link>
+                ) : null}
+              </div>
+            )}
+            {admin && body.tickets.length ? (
+              <div
+                className="workspace-table bg-surface"
+                tabIndex={0}
+                role="region"
+                aria-label="Support queue"
+              >
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-muted text-xs text-foreground-muted">
+                    <tr>
+                      {["Ticket", "Status", "Priority", "Created"].map(
+                        (label) => (
+                          <th key={label} scope="col" className="px-3 py-2">
+                            {label}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {body.tickets.map((row: Ticket) => (
+                      <tr key={row.reference} className="align-top">
+                        <th
+                          scope="row"
+                          className="w-1/2 min-w-32 max-w-80 px-3 py-3 break-words"
+                        >
+                          <Link
+                            className="underline"
+                            href={`${path}?${new URLSearchParams([...query, ["ticket", row.reference]])}`}
+                          >
+                            {row.subject}
+                          </Link>
+                          <p className="mt-1 text-xs font-normal text-foreground-muted">
+                            {row.category} · {row.email}
+                          </p>
+                        </th>
+                        <td className="px-3 py-3">
+                          <StatusBadge
+                            status={row.status}
+                            label={displayStatus(row.status)}
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          {row.priority && <Priority value={row.priority} />}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <time dateTime={row.createdAt}>
+                            {new Date(row.createdAt).toLocaleDateString()}
+                          </time>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : body.tickets.length ? (
               <div className="ui-card overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
@@ -220,7 +363,6 @@ export async function Tickets({
                         "Reference",
                         "Subject",
                         "Category",
-                        ...(admin ? ["Submitter", "Priority"] : []),
                         "Status",
                         "Created",
                         "",
@@ -238,7 +380,6 @@ export async function Tickets({
                           t.reference,
                           t.subject,
                           t.category,
-                          ...(admin ? [t.email, t.priority] : []),
                           <StatusBadge
                             key="status"
                             status={t.status}
@@ -263,12 +404,22 @@ export async function Tickets({
             ) : (
               <EmptyState
                 title="No tickets found"
-                description="Create a support request or change the selected filters."
+                description={
+                  admin
+                    ? "Change the selected filters to see more tickets."
+                    : "Create a support request or change the selected filters."
+                }
               />
             )}
-            <nav className="flex gap-4">
+            <nav
+              className="flex flex-wrap items-center gap-4 text-sm"
+              aria-label="Ticket pagination"
+            >
               {page > 1 && <Link href={pageHref(page - 1)}>Previous</Link>}
-              {page * 20 < body.total && (
+              {admin && (page > 1 || page * 20 < body.total) && (
+                <span className="text-foreground-muted">Page {page}</span>
+              )}
+              {page < 100000 && page * 20 < body.total && (
                 <Link href={pageHref(page + 1)}>Next</Link>
               )}
             </nav>
@@ -276,5 +427,17 @@ export async function Tickets({
         )}
       </PageMain>
     </>
+  );
+}
+
+function Priority({ value }: { value: string }) {
+  return (
+    <Badge
+      variant={
+        value === "Urgent" ? "danger" : value === "High" ? "warning" : "default"
+      }
+    >
+      {value}
+    </Badge>
   );
 }

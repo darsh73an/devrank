@@ -14,7 +14,7 @@ export function CalibrationView({ data }: { data: Calibration }) {
   return (
     <Panel>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg">Outcome calibration</h2>
+        <h2 className="section-heading">Reporting eligibility</h2>
         <Badge variant={data.status === "available" ? "success" : "default"}>
           {data.status === "available"
             ? "Reportable cohorts"
@@ -31,7 +31,8 @@ export function CalibrationView({ data }: { data: Calibration }) {
         <>
           <p className={`text-xs ${muted}`}>
             Correlation ranges from −1 to +1 and describes the observed outcomes
-            in each cohort.
+            in each cohort. Use the sample size and scoring policy when
+            interpreting results.
           </p>
           {data.cohorts.map((cohort) => (
             <section

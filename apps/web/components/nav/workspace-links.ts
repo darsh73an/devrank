@@ -91,7 +91,12 @@ export function workspaceLinks(
 
   return [
     {
-      label: role === "recruiter" ? "Hiring" : "Workspace",
+      label:
+        role === "recruiter"
+          ? "Hiring"
+          : role === "admin"
+            ? "Operations"
+            : "Workspace",
       links: primary[role],
     },
     {

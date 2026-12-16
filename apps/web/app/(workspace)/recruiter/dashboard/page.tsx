@@ -85,6 +85,7 @@ async function Contents({ raw, token }: { raw: SearchParams; token: string }) {
             status: q.jobs.data.status,
           }}
           job={job}
+          creating={raw.new === "1"}
         />
       );
     }
@@ -206,13 +207,22 @@ export default async function RecruiterDashboard({
   const raw = await searchParams;
   const { view } = getWorkspaceQuery(raw);
   const profile = account.recruiterProfile;
+  const descriptions = {
+    jobs: "Manage listings and open the hiring workflow for each role.",
+    discovery: "Review assessment evidence shared for recruiter discovery.",
+    pipeline: "Track candidates and interview decisions for a listing.",
+    calibration:
+      "Review reported associations between assessments and hiring outcomes.",
+  };
   return (
     <div className="space-y-5">
       <PageHeader
         title={view === "jobs" ? "Job listings" : tabTitles[view]}
-        description={[profile?.companyName, profile?.title]
-          .filter(Boolean)
-          .join(" · ")}
+        description={
+          view === "jobs" && profile?.companyName
+            ? `${profile.companyName} · ${descriptions.jobs}`
+            : descriptions[view]
+        }
       />
       <Contents raw={raw} token={await getSessionToken()} />
     </div>

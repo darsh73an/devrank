@@ -4,7 +4,7 @@ import Form from "next/form";
 import { EmptyState } from "../../../../components/ui";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CandidateReadinessSchema,
   CompareCandidatesSchema,
@@ -68,7 +68,7 @@ function ReviewScore({ value }: { value: number | null }) {
       <strong>{scoreLabel(value)}</strong>
       {value !== null && (
         <meter
-          className="score-meter block h-1.5 w-16"
+          className="score-meter block h-1.5 w-16 max-w-full"
           aria-label="Developer Score"
           min={0}
           max={100}
@@ -181,78 +181,81 @@ function DiscoveryFilters({
   blind: boolean;
 }) {
   const value = (key: string) => String(filters[key] ?? "");
+  const active = [
+    value("search") && `Search: ${value("search")}`,
+    value("targetRole") &&
+      !job &&
+      `Role: ${DEVELOPER_ROLE_METADATA[value("targetRole") as keyof typeof DEVELOPER_ROLE_METADATA]?.shortLabel ?? value("targetRole")}`,
+    value("experienceLevel") && `Experience: ${value("experienceLevel")}`,
+    value("readiness") && `Readiness: ${value("readiness")}`,
+    value("minScore") && `Score ≥ ${value("minScore")}`,
+    value("minDataTrust") && `Data Trust ≥ ${value("minDataTrust")}`,
+    value("skills") && `Skills: ${value("skills")}`,
+    value("verifiedPlatform") && `Platform: ${value("verifiedPlatform")}`,
+    value("evidenceAvailable") &&
+      (value("evidenceAvailable") === "true"
+        ? "Observed evidence"
+        : "No observed evidence"),
+    value("sort") === "trust" && "Sort: Data Trust",
+    value("sort") === "recent" && "Sort: Latest assessment",
+  ].filter((entry): entry is string => Boolean(entry));
   return (
-    <Form prefetch={false} action={workspacePath} className="space-y-2">
+    <Form prefetch={false} action={workspacePath} className="space-y-3">
       <input type="hidden" name="tab" value="discovery" />
       {job && <input type="hidden" name="job" value={job.id} />}
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Field
-          name={
-            blind
-              ? "Search roles or skills"
-              : "Search candidates, roles or skills"
-          }
-        >
-          <input
-            className={input}
-            name="search"
-            defaultValue={value("search")}
-            maxLength={120}
-          />
-        </Field>
-        <Field name="Sort by">
-          <select
-            className={input}
-            name="sort"
-            defaultValue={value("sort") || "score"}
-          >
-            <option value="score">Developer Score</option>
-            <option value="trust">Data Trust</option>
-            <option value="recent">Most recent assessment</option>
-          </select>
-        </Field>
-        <Field name="Review mode">
-          <select
-            className={input}
-            name="blindReview"
-            defaultValue={String(blind)}
-            disabled={job?.blindReview}
-          >
-            <option value="true">Blind review</option>
-            <option value="false">Named review</option>
-          </select>
-        </Field>
-        <Field name="Readiness">
-          <select
-            className={input}
-            name="readiness"
-            defaultValue={value("readiness")}
-          >
-            <option value="">Any readiness</option>
-            {CandidateReadinessSchema.options.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      <details
-        className="rounded-lg border border-line bg-canvas px-3 py-2"
-        open={
-          [
-            "targetRole",
-            "experienceLevel",
-            "minScore",
-            "minDataTrust",
-            "skills",
-            "verifiedPlatform",
-            "evidenceAvailable",
-          ].some((key) => Boolean(value(key))) || undefined
+      <Field
+        name={
+          blind
+            ? "Search roles or skills"
+            : "Search candidates, roles or skills"
         }
       >
-        <summary className="cursor-pointer text-sm font-medium">
-          More filters
+        <input
+          className={input}
+          name="search"
+          defaultValue={value("search")}
+          maxLength={120}
+        />
+      </Field>
+      <details className="rounded-lg border border-line bg-surface-muted px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
+          Filters and sorting
         </summary>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 pb-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Field name="Sort by">
+            <select
+              className={input}
+              name="sort"
+              defaultValue={value("sort") || "score"}
+            >
+              <option value="score">Developer Score</option>
+              <option value="trust">Data Trust</option>
+              <option value="recent">Most recent assessment</option>
+            </select>
+          </Field>
+          <Field name="Review mode">
+            <select
+              className={input}
+              name="blindReview"
+              defaultValue={String(blind)}
+              disabled={job?.blindReview}
+            >
+              <option value="true">Blind review</option>
+              <option value="false">Named review</option>
+            </select>
+          </Field>
+          <Field name="Readiness">
+            <select
+              className={input}
+              name="readiness"
+              defaultValue={value("readiness")}
+            >
+              <option value="">Any readiness</option>
+              {CandidateReadinessSchema.options.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </Field>
           {!job && (
             <Field name="Role">
               <select
@@ -341,9 +344,7 @@ function DiscoveryFilters({
         </div>
       </details>
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="sm" type="submit" variant="secondary">
-          Apply filters
-        </Button>
+        <Button type="submit">Apply filters</Button>
         <Link
           prefetch={false}
           className={`text-sm ${linkStyle}`}
@@ -353,9 +354,14 @@ function DiscoveryFilters({
             blindReview: blind,
           })}
         >
-          Reset filters
+          Clear filters
         </Link>
       </div>
+      {active.length > 0 && (
+        <div aria-label="Active filters">
+          <TextTags values={active} />
+        </div>
+      )}
     </Form>
   );
 }
@@ -438,7 +444,17 @@ export function Dossier({
           </strong>
         </div>
       </div>
-      <EvidenceTrustBadges trust={candidate.evidenceTrust} />
+      <div className="space-y-2 rounded-lg bg-surface-muted p-3 text-sm">
+        <h3 className="font-semibold">Evidence coverage</h3>
+        <p className={muted}>
+          Confidence: {candidate.confidenceLevel ?? "Unavailable"}.
+          {candidate.isInsufficientData &&
+            " This assessment has insufficient data."}
+          {!candidate.evidenceAvailable &&
+            " No observed evidence is available."}
+        </p>
+        <EvidenceTrustBadges trust={candidate.evidenceTrust} />
+      </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
           <h3 className="mb-1 text-xs font-semibold">
@@ -476,40 +492,6 @@ export function Dossier({
           </>
         ) : null}
       </div>
-      <h3 className="text-sm font-semibold">Component scores</h3>
-      {candidate.components.length ? (
-        <Table label="Candidate component scores">
-          <thead className="bg-surface-muted">
-            <tr>
-              <th scope="col" className={tableHeader}>
-                Component
-              </th>
-              <th scope="col" className={tableHeader}>
-                Score and evidence
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {candidate.components.map((entry) => (
-              <tr key={entry.key}>
-                <th scope="row" className={`${cell} text-left`}>
-                  {componentLabel(entry.key)}
-                  {entry.isRequired && (
-                    <div className={`text-xs font-normal ${muted}`}>
-                      Required
-                    </div>
-                  )}
-                </th>
-                <td className={cell}>
-                  <ComponentValue entry={entry} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      ) : (
-        <p className={`text-sm ${muted}`}>No component scores recorded.</p>
-      )}
       {job?.status === "open" && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -548,6 +530,44 @@ export function Dossier({
           </Link>
         </div>
       )}
+      <details className="space-y-3 rounded-lg border border-line bg-surface-muted px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
+          Component scores
+        </summary>
+        {candidate.components.length ? (
+          <Table label="Candidate component scores">
+            <thead className="bg-surface-muted">
+              <tr>
+                <th scope="col" className={tableHeader}>
+                  Component
+                </th>
+                <th scope="col" className={tableHeader}>
+                  Score and evidence
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {candidate.components.map((entry) => (
+                <tr key={entry.key}>
+                  <th scope="row" className={`${cell} text-left`}>
+                    {componentLabel(entry.key)}
+                    {entry.isRequired && (
+                      <div className={`text-xs font-normal ${muted}`}>
+                        Required
+                      </div>
+                    )}
+                  </th>
+                  <td className={cell}>
+                    <ComponentValue entry={entry} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <p className={`text-sm ${muted}`}>No component scores recorded.</p>
+        )}
+      </details>
       <ActionMessage message={operation.message} />
     </Panel>
   );
@@ -555,22 +575,43 @@ export function Dossier({
 
 export function ComparisonView({ result }: { result: Comparison }) {
   const { candidates, comparableScores, summary, role } = result;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   const keys = [
     ...new Set(
       candidates.flatMap(({ components }) => components.map(({ key }) => key)),
     ),
   ];
   return (
-    <Panel>
+    <section className="min-w-0 space-y-3 border-y border-line py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg">Comparison · {roleLabel(role)}</h2>
+        <h2 className="text-lg" tabIndex={-1} ref={heading}>
+          Comparison · {roleLabel(role)}
+        </h2>
         <Badge variant={comparableScores ? "success" : "warning"}>
           {comparableScores
             ? "Compatible scores"
             : "Too few usable overall scores"}
         </Badge>
       </div>
-      <Table label="Side-by-side candidate comparison">
+      <p className={`text-sm ${muted}`}>
+        {comparableScores
+          ? "Overall scores shown use a compatible scoring policy."
+          : "Read available evidence for each candidate. There are too few usable overall scores for an overall comparison."}
+      </p>
+      {candidates.length > 2 && (
+        <p className={`text-xs ${muted}`}>
+          Scroll the table to reach additional candidates on narrow screens.
+        </p>
+      )}
+      <Table
+        label="Side-by-side candidate comparison"
+        className={
+          candidates.length === 2
+            ? "table-fixed [&_th]:whitespace-normal [&_td]:px-1.5 [&_th]:px-1.5 sm:[&_td]:px-3 sm:[&_th]:px-3"
+            : undefined
+        }
+      >
         <thead className="bg-surface-muted">
           <tr>
             <th className={tableHeader} scope="col">
@@ -578,7 +619,7 @@ export function ComparisonView({ result }: { result: Comparison }) {
             </th>
             {candidates.map((candidate, i) => (
               <th
-                className={`${tableHeader} min-w-36`}
+                className={`${tableHeader} ${candidates.length > 2 ? "min-w-28" : "break-words"}`}
                 key={candidate.candidateProfileId}
                 scope="col"
               >
@@ -594,11 +635,14 @@ export function ComparisonView({ result }: { result: Comparison }) {
         </thead>
         <tbody className="divide-y divide-line">
           <tr>
-            <th scope="row" className={`${cell} text-left`}>
+            <th scope="row" className={`${cell} break-words text-left`}>
               Developer Score
             </th>
             {candidates.map((item) => (
-              <td className={cell} key={item.candidateProfileId}>
+              <td
+                className={`${cell} break-words`}
+                key={item.candidateProfileId}
+              >
                 <ReviewScore value={item.overallScore} />
                 <div className={`text-xs ${muted}`}>
                   {item.readiness ?? "Readiness unavailable"}
@@ -607,11 +651,14 @@ export function ComparisonView({ result }: { result: Comparison }) {
             ))}
           </tr>
           <tr>
-            <th scope="row" className={`${cell} text-left`}>
+            <th scope="row" className={`${cell} break-words text-left`}>
               Data Trust
             </th>
             {candidates.map((item) => (
-              <td className={cell} key={item.candidateProfileId}>
+              <td
+                className={`${cell} break-words`}
+                key={item.candidateProfileId}
+              >
                 {item.dataTrustScore === null
                   ? "—"
                   : percent(item.dataTrustScore)}
@@ -619,11 +666,14 @@ export function ComparisonView({ result }: { result: Comparison }) {
             ))}
           </tr>
           <tr>
-            <th scope="row" className={`${cell} text-left`}>
+            <th scope="row" className={`${cell} break-words text-left`}>
               Scoring revision
             </th>
             {candidates.map((item) => (
-              <td className={cell} key={item.candidateProfileId}>
+              <td
+                className={`${cell} break-words`}
+                key={item.candidateProfileId}
+              >
                 {item.scoringRevision
                   ? `Formula ${item.scoringRevision.scoringVersion} · Rule ${item.scoringRevision.scoringRuleVersion}`
                   : "Unavailable"}
@@ -631,11 +681,14 @@ export function ComparisonView({ result }: { result: Comparison }) {
             ))}
           </tr>
           <tr>
-            <th scope="row" className={`${cell} text-left`}>
+            <th scope="row" className={`${cell} break-words text-left`}>
               Skill evidence
             </th>
             {candidates.map((item) => (
-              <td className={cell} key={item.candidateProfileId}>
+              <td
+                className={`${cell} break-words`}
+                key={item.candidateProfileId}
+              >
                 <TextTags values={item.topSkills} />
                 {item.skillOverlap.matched.length > 0 && (
                   <p className={`mt-1 text-xs ${muted}`}>
@@ -651,32 +704,41 @@ export function ComparisonView({ result }: { result: Comparison }) {
             ))}
           </tr>
           <tr>
-            <th scope="row" className={`${cell} text-left`}>
+            <th scope="row" className={`${cell} break-words text-left`}>
               Verified ownership
             </th>
             {candidates.map((item) => (
-              <td className={cell} key={item.candidateProfileId}>
+              <td
+                className={`${cell} break-words`}
+                key={item.candidateProfileId}
+              >
                 <TextTags values={verifiedLabels(item.verifiedPlatforms)} />
               </td>
             ))}
           </tr>
           <tr>
-            <th scope="row" className={`${cell} text-left`}>
+            <th scope="row" className={`${cell} break-words text-left`}>
               Verified deployments
             </th>
             {candidates.map((item) => (
-              <td className={cell} key={item.candidateProfileId}>
+              <td
+                className={`${cell} break-words`}
+                key={item.candidateProfileId}
+              >
                 {item.deploymentsVerified ?? "—"}
               </td>
             ))}
           </tr>
           {keys.map((key) => (
             <tr key={key}>
-              <th scope="row" className={`${cell} text-left`}>
+              <th scope="row" className={`${cell} break-words text-left`}>
                 {componentLabel(key)}
               </th>
               {candidates.map((item) => (
-                <td className={cell} key={item.candidateProfileId}>
+                <td
+                  className={`${cell} break-words`}
+                  key={item.candidateProfileId}
+                >
                   <ComponentValue
                     entry={item.components.find((entry) => entry.key === key)}
                   />
@@ -705,7 +767,7 @@ export function ComparisonView({ result }: { result: Comparison }) {
           </ul>
         </section>
       )}
-    </Panel>
+    </section>
   );
 }
 
@@ -740,16 +802,22 @@ export function DiscoveryView({
   const returnUrl = workspaceUrl({ ...query, page: meta.page });
   return (
     <div className="space-y-4">
+      {detail && (
+        <Dossier
+          key={detail.candidateProfileId}
+          candidate={detail}
+          job={job}
+          returnUrl={returnUrl}
+        />
+      )}
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg">
-              {job ? `Discovery · ${job.title}` : "Candidate discovery"}
-            </h2>
+            {job && <h2 className="break-words text-lg">{job.title}</h2>}
             <p className={`text-xs ${muted}`}>
               {job
-                ? `${roleLabel(job.targetRole)} · Owned job context`
-                : "Candidates who granted recruiter discovery"}
+                ? `${roleLabel(job.targetRole)} · Listing criteria`
+                : "Candidate search"}
             </p>
           </div>
           <Badge variant={blind ? "info" : "default"}>
@@ -780,14 +848,6 @@ export function DiscoveryView({
                 Return to results
               </Link>
             </Alert>
-          )}
-          {detail && (
-            <Dossier
-              key={detail.candidateProfileId}
-              candidate={detail}
-              job={job}
-              returnUrl={returnUrl}
-            />
           )}
           <Panel>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -843,45 +903,56 @@ export function DiscoveryView({
               </div>
             )}
             <ActionMessage message={operation.message} />
+            {result && <ComparisonView result={result} />}
             {items.length ? (
-              <Table label="Matching candidates">
-                <thead className="bg-surface-muted">
-                  <tr>
-                    {job && (
-                      <th className={tableHeader} scope="col">
-                        Compare
-                      </th>
-                    )}
-                    {[
-                      "Candidate",
-                      "Developer Score",
-                      "Readiness",
-                      "Data Trust Score",
-                      "Why this candidate",
-                      "Evidence",
-                    ].map((label) => (
-                      <th className={tableHeader} key={label} scope="col">
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {items.map((item) => {
-                    const id = item.candidateProfileId;
-                    const name = candidateName(item);
-                    return (
-                      <tr key={id}>
+              <ul
+                className="divide-y divide-line"
+                aria-label="Matching candidates"
+              >
+                {items.map((item) => {
+                  const id = item.candidateProfileId;
+                  const name = candidateName(item);
+                  const checked = selected.includes(id);
+                  return (
+                    <li key={id} className="space-y-3 py-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="break-words font-semibold">
+                            <Link
+                              prefetch={false}
+                              className={linkStyle}
+                              href={workspaceUrl({
+                                ...query,
+                                page: meta.page,
+                                candidate: id,
+                              })}
+                            >
+                              {name}
+                            </Link>
+                          </h3>
+                          <p className={`text-sm ${muted}`}>
+                            {roleLabel(item.targetRole)}
+                            {item.scoredAt && (
+                              <>
+                                {" "}
+                                · Assessed{" "}
+                                <time dateTime={item.scoredAt}>
+                                  {reportDate(item.scoredAt)}
+                                </time>
+                              </>
+                            )}
+                          </p>
+                        </div>
                         {job && (
-                          <td className={cell}>
+                          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line px-3 text-sm">
                             <input
                               type="checkbox"
                               className="size-4 accent-accent"
                               aria-label={`Select ${name} for comparison`}
-                              checked={selected.includes(id)}
+                              checked={checked}
                               disabled={
                                 operation.busy ||
-                                (selected.length >= 5 && !selected.includes(id))
+                                (selected.length >= 5 && !checked)
                               }
                               onChange={(event) => {
                                 setSelected(
@@ -893,57 +964,59 @@ export function DiscoveryView({
                                 operation.setMessage(undefined);
                               }}
                             />
-                          </td>
+                            Compare
+                          </label>
                         )}
-                        <th
-                          className={`${cell} min-w-36 text-left`}
-                          scope="row"
-                        >
-                          <Link
-                            prefetch={false}
-                            className={linkStyle}
-                            href={workspaceUrl({
-                              ...query,
-                              page: meta.page,
-                              candidate: id,
-                            })}
-                          >
-                            {name}
-                          </Link>
-                          <div className={`text-xs font-normal ${muted}`}>
-                            {roleLabel(item.targetRole)}
-                          </div>
-                        </th>
-                        <td className={`${cell} tabular-nums`}>
-                          <ReviewScore value={item.overallScore} />
-                        </td>
-                        <td className={cell}>{item.readiness ?? "—"}</td>
-                        <td className={cell}>
-                          {item.dataTrustScore === null
-                            ? "—"
-                            : percent(item.dataTrustScore)}
-                        </td>
-                        <td className={`${cell} min-w-64`}>
+                      </div>
+                      <dl className="grid grid-cols-2 gap-2 rounded-lg bg-surface-muted p-3 text-sm sm:grid-cols-4">
+                        <div>
+                          <dt className={muted}>Developer Score</dt>
+                          <dd>
+                            <ReviewScore value={item.overallScore} />
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className={muted}>Readiness</dt>
+                          <dd>{item.readiness ?? "Unavailable"}</dd>
+                        </div>
+                        <div>
+                          <dt className={muted}>Data Trust</dt>
+                          <dd>
+                            {item.dataTrustScore === null
+                              ? "—"
+                              : percent(item.dataTrustScore)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className={muted}>Confidence</dt>
+                          <dd className="capitalize">
+                            {item.confidenceLevel ?? "Unavailable"}
+                          </dd>
+                        </div>
+                      </dl>
+                      <EvidenceTrustBadges trust={item.evidenceTrust} />
+                      <details className="rounded-lg border border-line px-3">
+                        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+                          Evidence and match details
+                        </summary>
+                        <div className="space-y-2 pb-3">
                           <CandidateMatchSummary candidate={item} />
-                        </td>
-                        <td className={`${cell} min-w-40 space-y-1`}>
-                          <EvidenceTrustBadges trust={item.evidenceTrust} />
                           {item.verifiedPlatforms.length > 0 && (
-                            <div className="space-y-0.5">
+                            <div className="space-y-1">
                               <p className={`text-xs ${muted}`}>
-                                Account ownership
+                                Verified account ownership
                               </p>
                               <VerifiedOwnership
                                 platforms={item.verifiedPlatforms}
                               />
                             </div>
                           )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </Table>
+                        </div>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : (
               <EmptyState
                 title="No matching candidates"
@@ -956,7 +1029,6 @@ export function DiscoveryView({
             )}
             <Pagination meta={meta} query={query} />
           </Panel>
-          {result && <ComparisonView result={result} />}
         </>
       )}
     </div>
