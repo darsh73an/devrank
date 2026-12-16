@@ -55,8 +55,9 @@ export function NotificationSettings({
   return (
     <SettingsCard title="Event preferences">
       <p className="text-sm text-foreground-muted">
-        Choose which optional updates appear in your notification inbox.
-        Essential account and security messages are managed separately.
+        Choose which optional updates appear in your notification inbox. These
+        preferences are off by default. Your saved choices apply to future
+        updates.
       </p>
       <form
         className="space-y-3"
@@ -111,12 +112,29 @@ export function NotificationSettings({
             </label>
           ))}
         </fieldset>
-        {operation.message?.error && (
-          <Alert variant="error">{operation.message.text}</Alert>
+        {operation.message && (
+          <Alert variant={operation.message.error ? "error" : "success"}>
+            {operation.message.text}
+          </Alert>
         )}
-        <Button loading={operation.busy} disabled={!changed.length}>
-          Save preferences
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button loading={operation.busy} disabled={!changed.length}>
+            Save preferences
+          </Button>
+          {!!changed.length && (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={operation.busy}
+              onClick={() => {
+                setDraft(saved);
+                operation.setMessage(undefined);
+              }}
+            >
+              Reset unsaved changes
+            </Button>
+          )}
+        </div>
       </form>
     </SettingsCard>
   );

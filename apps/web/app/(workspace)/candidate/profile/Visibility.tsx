@@ -22,6 +22,8 @@ import {
 
 export function ProfilePreview() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<PublicProfile>();
   const operation = useOperation();
@@ -30,6 +32,13 @@ export function ProfilePreview() {
     if (open) dialog.current?.showModal();
   }, [open]);
 
+  useEffect(() => {
+    if (!open && !operation.busy && restoreFocus.current) {
+      restoreFocus.current = false;
+      trigger.current?.focus();
+    }
+  }, [open, operation.busy]);
+
   function load() {
     void operation.execute(loadProfessionalPreview, setProfile);
   }
@@ -37,6 +46,7 @@ export function ProfilePreview() {
   return (
     <>
       <Button
+        ref={trigger}
         variant="secondary"
         aria-haspopup="dialog"
         loading={operation.busy && !open}
@@ -52,7 +62,10 @@ export function ProfilePreview() {
         <dialog
           ref={dialog}
           aria-labelledby="professional-preview-title"
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            restoreFocus.current = true;
+            setOpen(false);
+          }}
           className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-auto rounded-xl border border-line bg-surface p-3 text-foreground [overflow-wrap:anywhere] shadow-lg backdrop:bg-scrim/60 sm:p-5"
         >
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

@@ -17,7 +17,14 @@ export function AccountMenu() {
       userProfileMode="navigation"
       userProfileUrl={settingsPath}
       appearance={{
-        elements: { userButtonPopoverActionButton__manageAccount: "hidden" },
+        elements: {
+          userButtonTrigger: "min-h-10 min-w-10 justify-center",
+          userButtonPopoverCard: "max-w-[calc(100vw-1.5rem)]",
+          userButtonPopoverActionButton: "min-h-11",
+          userButtonPopoverActionButton__manageAccount: "hidden",
+          userPreviewMainIdentifier: "[overflow-wrap:anywhere]",
+          userPreviewSecondaryIdentifier: "[overflow-wrap:anywhere]",
+        },
       }}
     >
       <UserButton.MenuItems>

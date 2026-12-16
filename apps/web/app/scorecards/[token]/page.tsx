@@ -8,6 +8,8 @@ import {
   reportDate,
 } from "../../(workspace)/candidate/dashboard/score-format";
 import { Alert } from "../../../components/ui";
+import Link from "../../../components/nav/GuardedLink";
+import { PageHeader } from "../../../components/ui/PageLayout";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -39,12 +41,12 @@ export default async function PublicScorecardPage({
         tabIndex={-1}
         className="mx-auto min-h-[55vh] max-w-3xl space-y-5 px-4 py-8 sm:px-6"
       >
-        <header className="page-heading">
-          <h1>Shared developer scorecard</h1>
-        </header>
+        <PageHeader title="Shared developer scorecard" />
         <Alert variant="error">
-          The scorecard is temporarily unavailable. Reload this page to try
-          again.
+          The scorecard is temporarily unavailable.{" "}
+          <a className="underline" href="">
+            Try again
+          </a>
         </Alert>
       </main>
     );
@@ -55,14 +57,22 @@ export default async function PublicScorecardPage({
       className="mx-auto min-h-[55vh] max-w-3xl space-y-5 px-4 py-8 sm:px-6"
       tabIndex={-1}
     >
-      <header className="page-heading">
-        <h1>Shared developer scorecard</h1>
-      </header>
-      <ScoreSummary score={score} />
-      <p className={`ui-card px-4 py-3 text-xs ${muted}`}>
-        Link expires{" "}
-        <time dateTime={score.expiresAt}>{reportDate(score.expiresAt)}</time>.
-      </p>
+      <PageHeader
+        title="Shared developer scorecard"
+        description="A snapshot of one role assessment shared by the developer."
+      />
+      <ScoreSummary score={score} compact />
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-4 py-3 text-sm ${muted}`}
+      >
+        <p>
+          Link expires{" "}
+          <time dateTime={score.expiresAt}>{reportDate(score.expiresAt)}</time>.
+        </p>
+        <Link className="font-medium text-accent underline" href="/methodology">
+          How to interpret this score
+        </Link>
+      </div>
     </main>
   );
 }

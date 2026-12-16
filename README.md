@@ -4,10 +4,12 @@ DevRank helps developers and recruiters assess engineering evidence that is scat
 
 ## Workflows
 
+- **Public entry points** start at Home. **Start your evaluation** takes new developers to sign-up. **Become a recruiter** opens the application after sign-in. Methodology explains role weights, readiness, evidence sources and limits. Contact links to private requests and ticket tracking.
+
 - **Candidates** sign in through Clerk, choose a target engineering role, create a profile, and link coding accounts. The wizard supports ownership checks where available, manual stats, an optional PDF resume, optional project URLs, and independent consent controls. Evaluations have progress, history, role-specific scorecards, evidence citations, advisory feedback, and revocable public links. The candidate profile editor supports professional details, skills, education, employment, internships and featured projects. Candidates can preview and publish a professional profile independently of their evaluation and recruiter discovery settings. [Professional profile](docs/ARCHITECTURE.md#professional-profile-web-routes)
 - **Candidate dashboard** at `/candidate/dashboard` brings together profile completeness, worker checkpoints, prioritized next steps, score progression by role, connected platforms, and recent account activity. Candidates can inspect the latest compatible score comparison and download a private DevRank assessment PDF. [Dashboard data and download permissions](docs/ARCHITECTURE.md#candidate-dashboard)
 - **Recruiters** apply at `/become-a-recruiter` using a verified account email. Admins review applications in **Workspace → Recruiter Applications** and share approved invitations privately. Accepting a matching invitation activates the recruiter workspace. They can manage jobs, discover opted-in candidates, compare compatible assessments, run blind review, shortlist candidates, record interview stages and private feedback, and make hiring decisions. Owned job contexts govern pipeline access, resume downloads, and CSV exports. Calibration reports aggregate score-to-outcome correlations only for eligible cohorts.
-- **Account settings** are available from the account menu for candidates, recruiters and admins. Open `/settings` to manage account information with Clerk, edit eligible privacy and developer platform settings, manage in-app notification preferences, choose a theme, download personal data or request deletion through support. [Account settings and API](docs/ARCHITECTURE.md#account-settings)
+- **Account settings** are available from the account menu for candidates, recruiters and admins. Open `/settings` to manage account information with Clerk, edit eligible privacy and developer platform settings, manage in-app notification preferences, choose a theme, download personal data or request deletion through support. On narrow screens, open the section selector under Account settings to switch sections. [Account settings and API](docs/ARCHITECTURE.md#account-settings)
 - **Notifications** appear in the authenticated header and at `/notifications`. The inbox supports category filters, unread counts, mark-as-read actions and deletion. Optional updates use the existing opt-in preferences. The existing worker delivers committed events from PostgreSQL, and inbox items expire after 90 days. [Notification events, endpoints, and delivery](docs/ARCHITECTURE.md#notification-centre)
 
 ## Stack and architecture
@@ -117,5 +119,7 @@ Day 30 local measurements found **81.82% fewer outbound requests (55 cold, 10 wa
 ### Support requests
 
 Use `/contact` for private support. Signed-in users can track conversations at
-`/contact/tickets`. Administrators manage the queue at `/workspace/support`.
-Guest requests are recorded without online tracking or email delivery.
+`/contact/tickets`. Filter by category, status or search by subject or reference.
+Open a ticket to see its conversation and reply while it is open or in progress.
+Administrators manage the queue at `/workspace/support`. Guest submissions
+receive a reference on screen and have no online tracking or email delivery.

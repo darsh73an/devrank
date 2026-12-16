@@ -1,5 +1,7 @@
 import { StatusBadge } from "../../../components/ui/StatusBadge";
-import Link from "next/link";
+import Link from "../../../components/nav/GuardedLink";
+import { PublicFooter } from "../../../components/nav/PublicFooter";
+import { PageHeader } from "../../../components/ui/PageLayout";
 import { redirect } from "next/navigation";
 import {
   ApiSuccessResponseSchema,
@@ -34,16 +36,18 @@ export default async function ApplicationPage() {
   return (
     <>
       <PublicNav signedIn />
-      <main id="main-content" className="mx-auto max-w-3xl px-4 py-8 space-y-6">
-        <header className="page-heading">
-          <h1>Become a Recruiter</h1>
-          <p>
-            Apply for access to DevRank’s recruiting workspace. An administrator
-            reviews each application.
-          </p>
-        </header>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="site-container max-w-3xl space-y-5 py-7 sm:py-10"
+      >
+        <PageHeader
+          title="Recruiter access"
+          description="Recruiting tools let you create jobs, review candidates who opt in and track interviews. An administrator reviews each application."
+        />
         {content}
       </main>
+      <PublicFooter />
     </>
   );
 }
@@ -63,17 +67,20 @@ async function applicationContent() {
   return (
     <>
       {application && (
-        <section className="ui-card p-5 space-y-2" role="status">
-          <span className="text-sm">
-            <StatusBadge status={application.status} /> ·{" "}
-            {application.companyName}
+        <section
+          className="ui-card space-y-2 p-4 [overflow-wrap:anywhere] sm:p-5"
+          role="status"
+        >
+          <span className="flex flex-wrap items-center gap-2 text-sm">
+            <StatusBadge status={application.status} />
+            <span className="min-w-0">{application.companyName}</span>
           </span>
           <h2 className="text-xl">
             {application.status === "Pending"
               ? "Application received"
               : `Application ${application.status.toLowerCase()}`}
           </h2>
-          <p>
+          <p className="text-sm text-foreground-muted">
             {user.role === "recruiter"
               ? "Your recruiter workspace is active."
               : application.status === "Approved"
@@ -82,8 +89,11 @@ async function applicationContent() {
                   ? "Your application is awaiting review. You can return here to check its status."
                   : "You may submit a new application with updated information."}
           </p>
-          <p className="text-sm">
-            Submitted {new Date(application.createdAt).toLocaleDateString()}
+          <p className="text-sm text-foreground-muted">
+            Submitted{" "}
+            <time dateTime={application.createdAt}>
+              {new Date(application.createdAt).toLocaleDateString()}
+            </time>
           </p>
         </section>
       )}
@@ -94,10 +104,14 @@ async function applicationContent() {
       ) : !user.email ? (
         <Alert variant="warning">
           Verify your primary account email before applying or accepting an
-          invitation.
+          invitation.{" "}
+          <Link className="underline" href="/settings/security">
+            Manage account email
+          </Link>
         </Alert>
       ) : (
         <>
+          <AcceptForm approved={application?.status === "Approved"} />
           {(!application || application.status === "Rejected") && (
             <ApplicationForm
               key={user.id}
@@ -106,7 +120,6 @@ async function applicationContent() {
               name={user.name}
             />
           )}
-          <AcceptForm approved={application?.status === "Approved"} />
         </>
       )}
     </>

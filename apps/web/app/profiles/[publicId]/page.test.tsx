@@ -87,7 +87,8 @@ describe("anonymous professional profile", () => {
     const markup = renderToStaticMarkup(
       await PublicProfessionalProfile(params()),
     );
-    expect(markup).toContain("Reload the page to try again");
+    expect(markup).toContain("DevRank could not load this profile.");
+    expect(markup).toContain('href="">Try again</a>');
     expect(markup).not.toContain("private upstream details");
   });
 });

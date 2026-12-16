@@ -30,9 +30,12 @@ export async function submitSupport(data: FormData, key: string) {
       body: JSON.stringify({ ...Object.fromEntries(data), submissionKey: key }),
     });
     const body = await response.json();
-    return response.ok
-      ? { reference: String(body.data.reference) }
-      : { error: body.error?.message ?? "Submission failed. Try again." };
+    if (!response.ok)
+      return { error: body?.error?.message ?? "Submission failed. Try again." };
+    const reference = ticketReference.safeParse(body?.data?.reference);
+    return reference.success
+      ? { reference: reference.data }
+      : { error: "The ticket could not be confirmed. Try again." };
   } catch {
     return { error: "Support is temporarily unavailable. Please try again." };
   }

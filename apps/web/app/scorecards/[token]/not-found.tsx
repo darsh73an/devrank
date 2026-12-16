@@ -1,15 +1,21 @@
+import Link from "../../../components/nav/GuardedLink";
+import { PageHeader } from "../../../components/ui/PageLayout";
+
 export default function ScorecardNotFound() {
   return (
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto min-h-[55vh] max-w-xl px-4 py-8 sm:px-6"
+      className="site-container min-h-[55vh] max-w-xl py-8 sm:py-10"
     >
-      <div className="ui-card page-heading p-5">
-        <h1>Scorecard unavailable</h1>
-        <p className="text-sm text-foreground-muted">
-          This link may have expired or been revoked.
-        </p>
+      <div className="ui-card space-y-4 p-4 sm:p-5">
+        <PageHeader
+          title="Scorecard unavailable"
+          description="The link may be invalid, expired or revoked. Ask the developer whether they can share a current link."
+        />
+        <Link className="action action-secondary" href="/">
+          Back to home
+        </Link>
       </div>
     </main>
   );

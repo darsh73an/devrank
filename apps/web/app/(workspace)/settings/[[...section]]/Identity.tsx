@@ -22,7 +22,7 @@ export function GeneralSettings({ account }: { account: AuthMeResponse }) {
   return (
     <>
       <SettingsCard title="Account details">
-        <div className="flex flex-wrap items-start gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           {user?.imageUrl ? (
             /* Clerk provides and hosts the current identity image. */
             <img
@@ -103,7 +103,7 @@ export function GeneralSettings({ account }: { account: AuthMeResponse }) {
       )}
       {account.role === "recruiter" && account.recruiterProfile && (
         <SettingsCard title="Recruiter profile">
-          <p className="text-sm text-foreground-muted">
+          <p className="text-sm text-foreground-muted [overflow-wrap:anywhere]">
             {[
               account.recruiterProfile.title,
               account.recruiterProfile.companyName,
@@ -137,7 +137,7 @@ export function ClerkSettings() {
           elements: {
             rootBox: "w-full",
             cardBox: "w-full max-w-full min-w-0",
-            pageScrollBox: "min-w-0",
+            pageScrollBox: "min-w-0 [overflow-wrap:anywhere]",
             profileSection__danger: "hidden",
           },
         }}

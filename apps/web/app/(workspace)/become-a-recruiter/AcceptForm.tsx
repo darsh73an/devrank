@@ -7,12 +7,12 @@ export function AcceptForm({ approved = false }: { approved?: boolean }) {
   const router = useRouter(),
     operation = useOperation();
   return (
-    <details open={approved || undefined} className="ui-card p-5">
-      <summary className="cursor-pointer font-semibold">
+    <details open={approved || undefined} className="ui-card px-4 sm:px-5">
+      <summary className="cursor-pointer py-3 font-semibold">
         Accept a recruiter invitation
       </summary>
       <form
-        className="mt-4 space-y-3"
+        className="space-y-3 border-t border-line py-4"
         onSubmit={(e) => {
           e.preventDefault();
           const fields = new FormData(e.currentTarget);
@@ -29,14 +29,14 @@ export function AcceptForm({ approved = false }: { approved?: boolean }) {
           );
         }}
       >
-        <p className="text-sm">
-          Enter the token shared privately by your administrator to activate
-          your recruiter workspace.
+        <p className="text-sm text-foreground-muted">
+          Sign in with the verified email the invitation was issued to. Enter
+          the token your administrator shared privately.
         </p>
         <label className="block">
           Professional title
           <input
-            className="form-control"
+            className="form-control mt-1"
             name="title"
             maxLength={120}
             required
@@ -46,7 +46,7 @@ export function AcceptForm({ approved = false }: { approved?: boolean }) {
           Invitation token
           <input
             name="token"
-            className="form-control"
+            className="form-control mt-1"
             type="password"
             autoComplete="off"
             maxLength={256}

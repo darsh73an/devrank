@@ -1,7 +1,7 @@
 import { PageMain, PageHeader } from "../../components/ui/PageLayout";
 import { TicketForm } from "./TicketForm";
 import { StatusBadge } from "../../components/ui/StatusBadge";
-import { Badge, EmptyState } from "../../components/ui";
+import { Alert, Badge, EmptyState } from "../../components/ui";
 import Form from "next/form";
 import { ticketReference } from "@devrank/contracts";
 import Link from "../../components/nav/GuardedLink";
@@ -38,7 +38,7 @@ export async function Tickets({
   admin?: boolean;
   searchParams: TicketParams;
 }) {
-  const token = await getSessionToken(),
+  const token = await getSessionToken(admin ? undefined : "/contact/tickets"),
     params = await searchParams;
   const query = new URLSearchParams(
     Object.entries(params).filter(
@@ -48,18 +48,20 @@ export async function Tickets({
   const ref = query.get("ticket"),
     path = admin ? "/workspace/support" : "/contact/tickets";
   query.delete("ticket");
-  if (ref && !ticketReference.safeParse(ref).success)
-    return <p role="alert">Invalid ticket reference.</p>;
-  const res = await apiFetch(
-    "/api/v1/" +
-      (admin ? "admin/" : "") +
-      "support" +
-      (ref ? "/" + encodeURIComponent(ref) : "?" + query),
-    token,
-  ).catch((error) => {
-    if (!admin || !(error instanceof ApiClientError)) throw error;
-    return null;
-  });
+  const invalidReference =
+    ref !== null && !ticketReference.safeParse(ref).success;
+  const res = invalidReference
+    ? null
+    : await apiFetch(
+        "/api/v1/" +
+          (admin ? "admin/" : "") +
+          "support" +
+          (ref ? "/" + encodeURIComponent(ref) : "?" + query),
+        token,
+      ).catch((error) => {
+        if (!(error instanceof ApiClientError)) throw error;
+        return null;
+      });
   const body = res?.ok ? (await res.json()).data : null;
   const ticket: Ticket = body;
   const selects = [
@@ -76,75 +78,76 @@ export async function Tickets({
   }
   return (
     <>
-      <PageMain className="space-y-4">
+      <PageMain className="space-y-4 [&_h1]:[overflow-wrap:anywhere]">
         <PageHeader
-          title={admin && ref && body ? ticket.subject : title}
+          title={ref && body ? ticket.subject : title}
           description={
-            admin
-              ? ref && body
-                ? `${ticket.category} · ${ref}`
-                : "Triage requests, reply to submitters and update ticket status."
-              : undefined
+            ref && body ? (
+              <span className="[overflow-wrap:anywhere]">
+                {ticket.category} · {ref}
+              </span>
+            ) : admin ? (
+              "Triage requests, reply to submitters and update ticket status."
+            ) : (
+              "Track the support requests you submitted while signed in."
+            )
           }
           breadcrumbs={
-            admin && ref ? (
+            ref !== null && (
               <nav aria-label="Breadcrumb">
                 <Link
-                  className="text-sm underline"
+                  className="inline-flex min-h-9 items-center text-sm text-accent underline"
                   href={path + (query.size ? "?" + query : "")}
                 >
-                  Support tickets
+                  {title}
                 </Link>
               </nav>
-            ) : undefined
+            )
           }
           actions={
-            !admin && (
-              <Link href="/contact" className="action action-secondary">
+            !admin &&
+            ref === null && (
+              <Link
+                href="/contact#support-request"
+                className="action action-primary"
+              >
                 New support request
               </Link>
             )
           }
         />
         {!body ? (
-          <p role="alert">
-            Unable to load tickets. Check your access and try again.{" "}
-            <a
-              className="underline"
-              href={
-                path +
-                "?" +
-                (ref ? new URLSearchParams({ ticket: ref }) : query)
-              }
-            >
-              Retry loading tickets
-            </a>
-          </p>
+          invalidReference || res?.status === 404 ? (
+            <EmptyState
+              title="Ticket unavailable"
+              description="Check the reference or return to your ticket list."
+            />
+          ) : (
+            <Alert variant="error">
+              Unable to load tickets.{" "}
+              <a
+                className="underline"
+                href={
+                  path +
+                  "?" +
+                  (ref
+                    ? new URLSearchParams([...query, ["ticket", ref]])
+                    : query)
+                }
+              >
+                Try again
+              </a>
+            </Alert>
+          )
         ) : ref ? (
-          <section className="ui-card p-5 space-y-4 break-words">
-            {!admin && (
-              <>
-                <Link href={path}>Back to tickets</Link>
-                <h2>{ticket.subject}</h2>
-              </>
-            )}
-            <p
-              className={
-                admin ? "flex flex-wrap items-center gap-2" : undefined
-              }
-            >
-              {!admin && (
-                <>
-                  {ref} · {ticket.category} ·{" "}
-                </>
-              )}
-              {admin && ticket.priority && <Priority value={ticket.priority} />}
+          <section className="ui-card space-y-4 p-4 [overflow-wrap:anywhere] sm:p-5">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusBadge
                 status={ticket.status}
                 label={displayStatus(ticket.status)}
               />
-            </p>
-            {!admin && <p className="whitespace-pre-wrap">{ticket.message}</p>}
+              {admin && ticket.priority && <Priority value={ticket.priority} />}
+            </div>
             {admin && (
               <div className="space-y-1 text-sm">
                 <p>
@@ -157,41 +160,44 @@ export async function Tickets({
                 </p>
               </div>
             )}
-            <h3 className={admin ? "section-heading" : undefined}>
-              Conversation
-            </h3>
-            {admin && (
-              <article className="space-y-2 rounded-lg bg-surface-muted p-4 text-sm">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <strong>Original request</strong>
-                  <time
-                    className="text-foreground-muted"
-                    dateTime={ticket.createdAt}
-                  >
-                    {new Date(ticket.createdAt).toLocaleString()}
-                  </time>
-                </div>
-                <p className="whitespace-pre-wrap">{ticket.message}</p>
-              </article>
-            )}
+            <h2 className="section-heading">Conversation</h2>
+            <article className="space-y-2 rounded-lg bg-surface-muted p-4 text-sm">
+              <div className="flex flex-wrap justify-between gap-2">
+                <strong>Original request</strong>
+                <time
+                  className="text-foreground-muted"
+                  dateTime={ticket.createdAt}
+                >
+                  {new Date(ticket.createdAt).toLocaleString()}
+                </time>
+              </div>
+              <p className="whitespace-pre-wrap">{ticket.message}</p>
+            </article>
             {!ticket.replies.length && <p>No replies yet.</p>}
             {ticket.replies.map((r, i) => (
               <article
                 key={i}
-                className={
-                  admin
-                    ? "space-y-2 rounded-lg border border-line p-4 text-sm"
-                    : "border-t border-line py-2"
-                }
+                className="space-y-2 rounded-lg border border-line p-4 text-sm"
               >
-                <strong>
-                  {r.administrator ? "DevRank support" : "Submitter"}
-                </strong>{" "}
-                · {new Date(r.createdAt).toLocaleString()}
+                <div className="flex flex-wrap justify-between gap-2">
+                  <strong>
+                    {r.administrator
+                      ? "DevRank support"
+                      : admin
+                        ? "Submitter"
+                        : "You"}
+                  </strong>
+                  <time
+                    className="text-foreground-muted"
+                    dateTime={r.createdAt}
+                  >
+                    {new Date(r.createdAt).toLocaleString()}
+                  </time>
+                </div>
                 <p className="whitespace-pre-wrap">{r.message}</p>
               </article>
             ))}
-            {["Open", "InProgress"].includes(ticket.status) && (
+            {["Open", "InProgress"].includes(ticket.status) ? (
               <TicketForm
                 label={
                   admin && !ticket.ownerId
@@ -205,6 +211,10 @@ export async function Tickets({
                   <textarea name="message" required maxLength={6000} />
                 </label>
               </TicketForm>
+            ) : (
+              <p className="rounded-md border border-line bg-surface-muted p-3 text-sm text-foreground-muted">
+                Replies are available on open and in-progress tickets.
+              </p>
             )}
             {admin && (
               <section className="space-y-3 border-t border-line pt-4">
@@ -233,72 +243,71 @@ export async function Tickets({
         ) : (
           <>
             {admin && (
-              <>
-                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {["Total", "Open", "InProgress", "Resolved"].map((s) => (
-                    <div key={s} className="ui-card space-y-1 p-3">
-                      <dt className="text-sm text-foreground-muted">
-                        {displayStatus(s)}
-                      </dt>
-                      <dd className="text-xl font-semibold tabular-nums">
-                        {body.metrics
-                          .filter(
-                            (x: { status: string }) =>
-                              s === "Total" || s === x.status,
-                          )
-                          .reduce(
-                            (n: number, x: { _count: number }) => n + x._count,
-                            0,
-                          )}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <Form
-                  action={path}
-                  prefetch={false}
-                  className="ui-card p-4 support-form grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-                >
-                  <label>
-                    Search
-                    <input
-                      name="q"
-                      maxLength={160}
-                      defaultValue={query.get("q") || ""}
-                    />
-                  </label>
-                  {selects.map(([k, opts]) => (
-                    <label key={k}>
-                      {k[0].toUpperCase() + k.slice(1)}
-                      <select name={k} defaultValue={query.get(k) || ""}>
-                        <option value="">All</option>
-                        {opts.map((v) => (
-                          <option key={v} value={v}>
-                            {displayStatus(v)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ))}
-                  <button className="action action-primary">
-                    Filter tickets
-                  </button>
-                </Form>
-              </>
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {["Total", "Open", "InProgress", "Resolved"].map((s) => (
+                  <div key={s} className="ui-card space-y-1 p-3">
+                    <dt className="text-sm text-foreground-muted">
+                      {displayStatus(s)}
+                    </dt>
+                    <dd className="text-xl font-semibold tabular-nums">
+                      {body.metrics
+                        .filter(
+                          (x: { status: string }) =>
+                            s === "Total" || s === x.status,
+                        )
+                        .reduce(
+                          (n: number, x: { _count: number }) => n + x._count,
+                          0,
+                        )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             )}
-            {admin && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="section-heading">
-                  {body.total}{" "}
-                  {body.total === 1 ? "matching ticket" : "matching tickets"}
-                </h2>
-                {selects.some(([key]) => query.has(key)) || query.has("q") ? (
-                  <Link href={path} className="text-sm underline">
-                    Clear filters
-                  </Link>
-                ) : null}
-              </div>
-            )}
+            <Form
+              action={path}
+              prefetch={false}
+              className={
+                "ui-card p-4 support-form grid items-end gap-3 sm:grid-cols-2 " +
+                (admin
+                  ? "xl:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+                  : "lg:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]")
+              }
+            >
+              <label>
+                Search
+                <input
+                  name="q"
+                  maxLength={160}
+                  defaultValue={query.get("q") || ""}
+                />
+              </label>
+              {(admin ? selects : selects.slice(0, 2)).map(([k, opts]) => (
+                <label key={k}>
+                  {k[0].toUpperCase() + k.slice(1)}
+                  <select name={k} defaultValue={query.get(k) || ""}>
+                    <option value="">All</option>
+                    {opts.map((v) => (
+                      <option key={v} value={v}>
+                        {displayStatus(v)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <button className="action action-primary">Filter tickets</button>
+            </Form>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="section-heading">
+                {body.total}{" "}
+                {body.total === 1 ? "matching ticket" : "matching tickets"}
+              </h2>
+              {selects.some(([key]) => query.has(key)) || query.has("q") ? (
+                <Link href={path} className="text-sm underline">
+                  Clear filters
+                </Link>
+              ) : null}
+            </div>
             {admin && body.tickets.length ? (
               <div
                 className="workspace-table bg-surface"
@@ -355,74 +364,67 @@ export async function Tickets({
                 </table>
               </div>
             ) : body.tickets.length ? (
-              <div className="ui-card overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr>
-                      {[
-                        "Reference",
-                        "Subject",
-                        "Category",
-                        "Status",
-                        "Created",
-                        "",
-                      ].map((v) => (
-                        <th className="p-2" key={v}>
-                          {v}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {body.tickets.map((t: Ticket) => (
-                      <tr key={t.reference} className="border-t border-line">
-                        {[
-                          t.reference,
-                          t.subject,
-                          t.category,
-                          <StatusBadge
-                            key="status"
-                            status={t.status}
-                            label={displayStatus(t.status)}
-                          />,
-                          new Date(t.createdAt).toLocaleDateString(),
-                        ].map((v, i) => (
-                          <td key={i} className="p-2">
-                            {v}
-                          </td>
-                        ))}
-                        <td>
-                          <Link href={path + "?ticket=" + t.reference}>
-                            View
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ul
+                aria-label="Support requests"
+                className="ui-card divide-y divide-line"
+              >
+                {body.tickets.map((t: Ticket) => (
+                  <li key={t.reference}>
+                    <Link
+                      className="grid min-w-0 gap-2 rounded-lg p-4 hover:bg-surface-muted focus-visible:-outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+                      href={`${path}?${new URLSearchParams([...query, ["ticket", t.reference]])}`}
+                    >
+                      <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                        <h3 className="text-sm font-semibold text-accent underline">
+                          {t.subject}
+                        </h3>
+                        <p className="text-sm text-foreground-muted">
+                          {t.category} ·{" "}
+                          <time dateTime={t.createdAt}>
+                            {new Date(t.createdAt).toLocaleDateString()}
+                          </time>
+                        </p>
+                        <p className="text-xs text-foreground-muted">
+                          {t.reference}
+                        </p>
+                      </div>
+                      <span>
+                        <StatusBadge
+                          status={t.status}
+                          label={displayStatus(t.status)}
+                        />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             ) : (
               <EmptyState
                 title="No tickets found"
                 description={
-                  admin
+                  admin ||
+                  query.has("q") ||
+                  query.has("status") ||
+                  query.has("category")
                     ? "Change the selected filters to see more tickets."
-                    : "Create a support request or change the selected filters."
+                    : "Support requests you submit from this account will appear here."
                 }
               />
             )}
-            <nav
-              className="flex flex-wrap items-center gap-4 text-sm"
-              aria-label="Ticket pagination"
-            >
-              {page > 1 && <Link href={pageHref(page - 1)}>Previous</Link>}
-              {admin && (page > 1 || page * 20 < body.total) && (
-                <span className="text-foreground-muted">Page {page}</span>
-              )}
-              {page < 100000 && page * 20 < body.total && (
-                <Link href={pageHref(page + 1)}>Next</Link>
-              )}
-            </nav>
+            {(page > 1 || page * 20 < body.total) && (
+              <nav
+                className="flex flex-wrap items-center gap-4 text-sm [&_a]:text-accent [&_a]:underline"
+                aria-label="Ticket pagination"
+              >
+                {page > 1 && <Link href={pageHref(page - 1)}>Previous</Link>}
+                {(page > 1 || page * 20 < body.total) && (
+                  <span className="text-foreground-muted">Page {page}</span>
+                )}
+                {page < 100000 && page * 20 < body.total && (
+                  <Link href={pageHref(page + 1)}>Next</Link>
+                )}
+              </nav>
+            )}
           </>
         )}
       </PageMain>

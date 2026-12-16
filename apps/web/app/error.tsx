@@ -1,27 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { Alert, Button } from "../components/ui";
+import { Button } from "../components/ui";
+import { PageHeader, PageMain } from "../components/ui/PageLayout";
 
 export default function ErrorPage() {
   return (
-    <main
-      id="main-content"
-      tabIndex={-1}
-      className="mx-auto max-w-xl px-4 py-8"
-    >
-      <section className="ui-card page-heading space-y-4 p-5">
-        <h1>Page unavailable</h1>
-        <Alert variant="error">
-          DevRank could not load this page. Try again in a moment.
-        </Alert>
-        <div className="flex items-center gap-4">
+    <PageMain className="max-w-xl">
+      <section className="ui-card space-y-4 p-4 sm:p-5" role="alert">
+        <PageHeader
+          title="Page unavailable"
+          description="DevRank could not load this page. Try again in a moment."
+        />
+        <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => window.location.reload()}>Try again</Button>
-          <Link href="/" className="text-sm font-medium text-accent">
+          <Link href="/" className="action action-secondary">
             Back to home
           </Link>
         </div>
       </section>
-    </main>
+    </PageMain>
   );
 }

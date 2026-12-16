@@ -1,30 +1,30 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import {
   DEVELOPER_ROLE_METADATA,
   DeveloperRoleSchema,
   type DeveloperRole,
 } from "@devrank/contracts";
-import { Icon } from "./ui/Icon";
+
+export function roleWeights(role: DeveloperRole) {
+  return Array.from(
+    DEVELOPER_ROLE_METADATA[role].primaryEvaluationFocus.matchAll(
+      /([^,]+?)\s*\((\d+)%\)/g,
+    ),
+    ([, label, weight]) => ({ label: label.trim(), weight: Number(weight) }),
+  );
+}
 
 export function RoleWeights() {
   const [role, setRole] = useState<DeveloperRole>("sde");
-  const { primaryEvaluationFocus } = DEVELOPER_ROLE_METADATA[role];
-  const components = Array.from(
-    primaryEvaluationFocus.matchAll(/([^,]+?)\s*\((\d+)%\)/g),
-  );
+  const { label, description } = DEVELOPER_ROLE_METADATA[role];
   return (
-    <section className="weights-panel" aria-labelledby="weights-heading">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="weights-heading" className="flex items-center gap-2 text-sm">
-          <Icon name="sliders" />
-          Role weights
-        </h2>
+    <div className="space-y-4">
+      <label className="block font-medium text-foreground">
+        Evaluation role
         <select
-          className="weights-select"
-          aria-label="Preview role weights"
+          className="form-control mt-1 sm:w-auto"
           value={role}
           onChange={(event) =>
             setRole(DeveloperRoleSchema.parse(event.target.value))
@@ -36,35 +36,30 @@ export function RoleWeights() {
             </option>
           ))}
         </select>
-      </header>
-      <div className="weights-body">
-        <p className="weights-caption">Default assessment model</p>
-        <h3 className="mb-4 mt-1 text-xl">
-          {DEVELOPER_ROLE_METADATA[role].label}
-        </h3>
-        {components.length ? (
-          <ul className="weight-rows">
-            {components.map(([, label, weight]) => (
-              <li key={label}>
-                <span>{label.trim()}</span>
-                <span aria-hidden="true" className="weight-track">
-                  <i style={{ width: weight + "%" }} />
-                </span>
-                <b>{weight}%</b>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>{primaryEvaluationFocus}</p>
-        )}
+      </label>
+      <div aria-live="polite">
+        <h3 className="text-base text-foreground">{label}</h3>
+        <p className="mb-3 mt-1">{description}</p>
+        <ul aria-label="Default scoring weights" className="weight-rows">
+          {roleWeights(role).map(({ label, weight }) => (
+            <li key={label}>
+              <span>{label}</span>
+              <span
+                aria-hidden="true"
+                className="h-1.5 overflow-hidden rounded-full bg-surface-muted"
+              >
+                <span
+                  className="block h-full bg-accent"
+                  style={{ width: weight + "%" }}
+                />
+              </span>
+              <strong className="text-right tabular-nums text-foreground">
+                {weight}%
+              </strong>
+            </li>
+          ))}
+        </ul>
       </div>
-      <Link
-        prefetch={false}
-        href="/methodology#role-weights"
-        className="weights-footer"
-      >
-        How scores are calculated <Icon name="arrow" />
-      </Link>
-    </section>
+    </div>
   );
 }

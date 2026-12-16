@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { ContactForm } from "./Form";
 import { submitSupport } from "./actions";
 vi.mock("./actions", () => ({ submitSupport: vi.fn() }));
-it("prefills the account, selects the support category, and renders errors and confirmation as text", async () => {
+it("prefills the account, selects the support category, and preserves a failed draft and opens the confirmed ticket", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"),
     root = createRoot(host);
@@ -18,7 +18,18 @@ it("prefills the account, selects the support category, and renders errors and c
     expect(host.querySelector<HTMLInputElement>("input[readonly]")?.value).toBe(
       "fixture@example.test",
     );
-    await act(() => host.querySelectorAll("button")[2].click());
+    expect(
+      [...host.querySelectorAll("optgroup")].map((group) => group.label),
+    ).toEqual([
+      "Developer support",
+      "Recruiter support",
+      "Report an issue",
+      "General enquiries",
+    ]);
+    const category = host.querySelector("select")!;
+    category.value = "Technical issues";
+    const message = host.querySelector("textarea")!;
+    message.value = "Preserve the draft.";
     expect(host.querySelector("select")?.value).toBe("Technical issues");
     const send = () =>
       act(async () => {
@@ -33,14 +44,19 @@ it("prefills the account, selects the support category, and renders errors and c
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
       "Please retry",
     );
-    vi.mocked(submitSupport).mockResolvedValueOnce({
-      reference: "<script>sample</script>",
-    });
+    expect(host.querySelector("textarea")?.value).toBe("Preserve the draft.");
+    const reference = "d8311453-890d-4ae0-a3bb-a731ef3a2450";
+    vi.mocked(submitSupport).mockResolvedValueOnce({ reference });
     await send();
     expect(host.querySelector('[role="status"]')?.textContent).toContain(
-      "<script>sample</script>",
+      reference,
     );
-    expect(host.querySelector("script")).toBeNull();
+    expect(host.querySelector('[role="status"] a')?.getAttribute("href")).toBe(
+      "/contact/tickets?ticket=" + reference,
+    );
+    expect(vi.mocked(submitSupport).mock.calls.at(-2)?.[1]).toBe(
+      vi.mocked(submitSupport).mock.calls.at(-1)?.[1],
+    );
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

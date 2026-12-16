@@ -42,11 +42,12 @@ it.each([
           "x-forwarded-for": "203.0.113.99",
         }),
       );
+      const reference = crypto.randomUUID();
       vi.mocked(apiFetch).mockResolvedValue(
-        Response.json({ data: { reference: "fixture" } }),
+        Response.json({ data: { reference } }),
       );
       await expect(submitSupport(new FormData(), "fixture")).resolves.toEqual({
-        reference: "fixture",
+        reference,
       });
       const forwarded = new Headers(
         vi.mocked(apiFetch).mock.lastCall?.[2]?.headers,
@@ -57,3 +58,12 @@ it.each([
     }
   },
 );
+
+it("reports an unconfirmed submission when the response has no valid ticket reference", async () => {
+  vi.mocked(apiFetch).mockResolvedValue(Response.json({ data: {} }));
+  await expect(
+    submitSupport(new FormData(), crypto.randomUUID()),
+  ).resolves.toEqual({
+    error: "The ticket could not be confirmed. Try again.",
+  });
+});

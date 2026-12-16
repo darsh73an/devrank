@@ -9,6 +9,7 @@ import {
 } from "@devrank/contracts";
 import {
   notificationsPath,
+  notificationPreferencesPath,
   useNotificationChanges,
   useNotificationResource,
 } from "../../lib/notifications";
@@ -110,12 +111,18 @@ function Bell() {
         className="notification-popover"
       >
         <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line px-3 py-2">
-          <h2 id={id + "-title"} className="text-sm font-semibold">
-            Notifications
-          </h2>
+          <div className="min-w-0">
+            <h2 id={id + "-title"} className="text-sm font-semibold">
+              Notifications
+            </h2>
+            {unread !== undefined && (
+              <p className="text-xs text-foreground-muted">{unread} unread</p>
+            )}
+          </div>
           <Button
             type="button"
             size="sm"
+            className="min-h-10 px-2"
             variant="ghost"
             disabled={
               busy ||
@@ -132,36 +139,47 @@ function Bell() {
             Mark all as read
           </Button>
         </div>
-        <NotificationFeedback
-          {...recent}
-          empty={
-            recent.data?.items.length === 0
-              ? {
-                  title: "You’re all caught up",
-                  description: "New updates will appear here.",
-                }
-              : undefined
-          }
-        />
-        {!!recent.data?.items.length && (
-          <ul className="divide-y divide-line">
-            {recent.data.items.map((item) => (
-              <NotificationRow
-                key={item.id}
-                item={item}
-                onOpen={navigate}
-                compact
-              />
-            ))}
-          </ul>
-        )}
-        <Link
-          href={notificationsPath}
-          className="block border-t border-line p-3 text-center text-sm font-semibold text-accent hover:bg-surface-muted focus-visible:-outline-offset-2"
-          onNavigate={() => navigate()}
-        >
-          View all notifications
-        </Link>
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
+          <NotificationFeedback
+            {...recent}
+            empty={
+              recent.data?.items.length === 0
+                ? {
+                    title: "You’re all caught up",
+                    description: "New updates will appear here.",
+                  }
+                : undefined
+            }
+          />
+          {!!recent.data?.items.length && (
+            <ul className="divide-y divide-line">
+              {recent.data.items.map((item) => (
+                <NotificationRow
+                  key={item.id}
+                  item={item}
+                  onOpen={navigate}
+                  compact
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+        <footer className="flex flex-wrap items-center justify-between gap-x-2 border-t border-line px-2 py-1">
+          <Link
+            href={notificationsPath}
+            className="inline-flex min-h-10 items-center rounded px-2 text-sm font-semibold text-accent hover:underline"
+            onNavigate={() => navigate()}
+          >
+            View all notifications
+          </Link>
+          <Link
+            href={notificationPreferencesPath}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded px-2 text-sm font-medium text-foreground-muted hover:underline"
+            onNavigate={() => navigate()}
+          >
+            <Icon name="sliders" /> Preferences
+          </Link>
+        </footer>
       </section>
     </div>
   );

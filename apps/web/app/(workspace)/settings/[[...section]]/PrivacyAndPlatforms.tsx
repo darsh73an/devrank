@@ -34,9 +34,10 @@ export function PrivacySettings({
     <>
       <SettingsCard title="Data permissions">
         <p className="text-sm text-foreground-muted">
-          These permissions are independent. Where configured, DevRank uses
-          selected, sanitized assessment signals to generate feedback with
-          OpenAI.
+          Each permission controls a separate use of your evidence or contact
+          details. Profile publication and public scorecard links have their own
+          controls below. Where configured, DevRank sends selected, sanitized
+          assessment signals to OpenAI for advisory feedback.
         </p>
         {operation.message?.error && (
           <Alert variant="error">{operation.message.text}</Alert>
@@ -71,8 +72,9 @@ export function ConnectedSettings({ initial }: { initial: PlatformAccount[] }) {
   return (
     <SettingsCard title="Developer platforms">
       <p className="text-sm text-foreground-muted">
-        Verify ownership using your public profile or links from your verified
-        GitHub profile. Sign-in providers are managed under{" "}
+        Self-reported statistics keep their source label. Verify account
+        ownership using your public profile or links from your verified GitHub
+        profile. Sign-in providers are managed under{" "}
         <Link href="/settings/security" className="text-accent underline">
           account information
         </Link>

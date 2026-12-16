@@ -1,23 +1,22 @@
 import Link from "next/link";
 import { PublicNav } from "../components/nav/PublicNav";
+import { PageHeader, PageMain } from "../components/ui/PageLayout";
 
 export default function NotFound() {
   return (
     <>
       <PublicNav minimal />
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto max-w-xl px-4 py-10 sm:px-6"
-      >
-        <section className="ui-card page-heading space-y-4 p-5">
-          <h1>Page not found</h1>
-          <p>Check the address or return to the DevRank homepage.</p>
-          <Link href="/" className="action action-secondary">
+      <PageMain className="max-w-xl">
+        <section className="ui-card space-y-4 p-4 sm:p-5">
+          <PageHeader
+            title="Page not found"
+            description="Check the page address or return to the DevRank homepage."
+          />
+          <Link href="/" className="action action-primary">
             Back to home
           </Link>
         </section>
-      </main>
+      </PageMain>
     </>
   );
 }

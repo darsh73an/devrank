@@ -70,6 +70,7 @@ export function Inbox() {
     <PageMain className="space-y-4">
       <PageHeader
         title="Notifications"
+        description="Review updates from your DevRank account and workspace."
         headingRef={heading}
         actions={
           <Link
@@ -83,7 +84,7 @@ export function Inbox() {
       <section aria-label="Notification inbox" className="ui-card">
         <Toolbar className="justify-between border-b border-line p-3">
           <div
-            className="flex shrink-0 gap-1"
+            className="flex shrink-0 gap-1 rounded-lg bg-surface-muted p-0.5"
             role="group"
             aria-label="Read status"
           >
@@ -108,7 +109,7 @@ export function Inbox() {
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <select
               aria-label="Filter by category"
-              className="min-h-8 max-w-full rounded-md border border-control bg-surface px-2 text-sm"
+              className="min-h-10 max-w-full rounded-md border border-control bg-surface px-2 text-sm"
               value={category ?? ""}
               onChange={(event) => {
                 setCategory(
@@ -180,7 +181,7 @@ export function Inbox() {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="min-h-9 min-w-9 px-2"
+                        className="min-h-10 min-w-10 px-2"
                         aria-label={"Mark as read: " + item.title}
                         disabled={busy}
                         onClick={() => markRead(item)}
@@ -192,7 +193,7 @@ export function Inbox() {
                   <ConfirmAction
                     variant="ghost"
                     size="sm"
-                    className="min-h-9 min-w-9 px-2 text-foreground-muted"
+                    className="min-h-10 min-w-10 px-2 text-foreground-muted"
                     aria-label={"Delete: " + item.title}
                     disabled={busy}
                     title="Delete notification?"

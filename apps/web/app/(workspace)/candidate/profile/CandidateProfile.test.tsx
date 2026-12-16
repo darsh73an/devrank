@@ -380,6 +380,7 @@ describe("profile publication controls", () => {
     expect(dialog.querySelectorAll("button")).toHaveLength(1);
     expect(actions.publishProfessionalProfile).not.toHaveBeenCalled();
     await click("Close preview", dialog);
+    expect(document.activeElement).toBe(button("Public preview"));
     await click("Public preview");
     expect(actions.loadProfessionalPreview).toHaveBeenCalledTimes(2);
   });

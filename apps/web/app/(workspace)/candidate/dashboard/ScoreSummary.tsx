@@ -82,13 +82,17 @@ export function ScoreSummary({
             <div className="rounded-lg bg-accent-subtle p-3">
               <dt className="text-sm font-semibold">Developer Score</dt>
               <dd className="my-1 text-3xl font-semibold tracking-tight text-accent tabular-nums">
-                {overallScore === null ? "Withheld" : scoreText(overallScore)}
+                {overallScore === null
+                  ? "Unavailable"
+                  : scoreText(overallScore)}
                 {overallScore !== null && (
                   <span className="ml-1 text-xs font-medium">/ 100</span>
                 )}
               </dd>
               <dd className={`text-xs ${muted}`}>
-                Role-weighted score from coding and project evidence.
+                {overallScore === null
+                  ? "There is no reportable score for this assessment."
+                  : "Role-weighted score from coding and project evidence."}
               </dd>
             </div>
             <div className="rounded-lg bg-surface-muted p-3">
@@ -102,35 +106,39 @@ export function ScoreSummary({
               </dd>
             </div>
             <div className="rounded-lg bg-surface-muted p-3">
-              <dt className="text-sm font-semibold">Evidence confidence</dt>
+              <dt className="text-sm font-semibold">Data Trust</dt>
               <dd className="my-1.5 text-lg font-semibold">
                 {dataTrustScore === null
                   ? "Unavailable"
-                  : `${percent(dataTrustScore)} · ${confidenceLevel.replaceAll("_", " ")}`}
+                  : percent(dataTrustScore)}
               </dd>
               <dd className={`text-xs ${muted}`}>
-                Trust in the sources and coverage behind this assessment.
+                {dataTrustScore === null
+                  ? "No trust ratio is available."
+                  : `${confidenceLevel.replaceAll("_", " ")} confidence · Share of observations from fetched or verified sources.`}
               </dd>
             </div>
           </dl>
-          <div className="divide-y divide-line border-t border-line text-sm">
-            {readinessDetail && (
-              <details className="py-2">
-                <summary className="cursor-pointer font-medium">
-                  Readiness explanation
-                </summary>
-                <div className="pt-2">{readinessDetail}</div>
-              </details>
-            )}
-            {trustDetail && (
-              <details className="pt-2">
-                <summary className="cursor-pointer font-medium">
-                  Observation sources
-                </summary>
-                <div className="pt-2">{trustDetail}</div>
-              </details>
-            )}
-          </div>
+          {(readinessDetail || trustDetail) && (
+            <div className="divide-y divide-line border-t border-line text-sm">
+              {readinessDetail && (
+                <details className="py-2">
+                  <summary className="cursor-pointer font-medium">
+                    Readiness explanation
+                  </summary>
+                  <div className="pt-2">{readinessDetail}</div>
+                </details>
+              )}
+              {trustDetail && (
+                <details className="pt-2">
+                  <summary className="cursor-pointer font-medium">
+                    Observation sources
+                  </summary>
+                  <div className="pt-2">{trustDetail}</div>
+                </details>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     );

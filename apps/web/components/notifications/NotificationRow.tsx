@@ -3,7 +3,6 @@
 import { clsx } from "clsx";
 import type { Notification, NotificationCategory } from "@devrank/contracts";
 import Link from "../nav/GuardedLink";
-import { Badge } from "../ui";
 import { Icon, type IconName } from "../ui/Icon";
 
 export const categories = {
@@ -46,7 +45,8 @@ export function NotificationRow({
   return (
     <li
       className={clsx(
-        "flex items-center gap-1",
+        "flex items-center gap-1 border-s-2 border-s-transparent",
+        !item.readAt && "border-s-accent",
         !item.readAt && "bg-surface-muted",
       )}
       data-unread={!item.readAt}
@@ -61,7 +61,10 @@ export function NotificationRow({
         onAuxClick={(event) => {
           if (event.button === 1) onOpen(item);
         }}
-        className="flex min-w-0 flex-1 items-start gap-2.5 rounded-md p-3 text-start hover:bg-surface-muted focus-visible:-outline-offset-2 sm:gap-3"
+        className={clsx(
+          "flex min-w-0 flex-1 items-start gap-2 rounded-md text-start hover:bg-surface-muted focus-visible:-outline-offset-2 sm:gap-3",
+          compact ? "p-2.5" : "p-3",
+        )}
       >
         <span className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface text-foreground-muted">
           <Icon name={category.icon} />
@@ -74,7 +77,8 @@ export function NotificationRow({
             {item.message}
           </span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-xs text-foreground-muted">
-            {!compact && <Badge>{category.label}</Badge>}
+            <span className="font-medium">{category.label}</span>
+            <span aria-hidden="true">·</span>
             <time
               dateTime={item.createdAt}
               title={timestamp.format(new Date(item.createdAt))}

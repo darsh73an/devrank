@@ -3,6 +3,11 @@ import { currentUser } from "@clerk/nextjs/server";
 import { clerkConfigured } from "../../lib/auth-config";
 import { PublicFooter } from "../../components/nav/PublicFooter";
 import { ContactForm } from "./Form";
+import { PageHeader, SectionHeader } from "../../components/ui/PageLayout";
+import { Icon } from "../../components/ui/Icon";
+
+export const metadata = { title: "Contact and support" };
+
 const faq = [
   [
     "What is DevRank?",
@@ -63,6 +68,12 @@ const faq = [
     </>,
   ],
 ];
+const faqGroups = [
+  { title: "Evaluations and platforms", indexes: [0, 1, 2, 3, 7] },
+  { title: "Recruiting", indexes: [4, 5] },
+  { title: "Privacy and ticket tracking", indexes: [6, 8, 9] },
+] as const;
+
 export default async function ContactPage({
   searchParams,
 }: {
@@ -78,52 +89,101 @@ export default async function ContactPage({
     <>
       <main
         id="main-content"
-        className="site-container py-8 space-y-5 page-heading"
+        tabIndex={-1}
+        className="site-container space-y-5 py-7 sm:py-10"
       >
-        <header>
-          <h1>How can we help you?</h1>
-          <p>
-            Contact the DevRank team about your account, evaluations or
-            recruiting tools.
-          </p>
-          <Link className="nav-link" href="/contact/tickets">
-            My Support Tickets
-          </Link>
-        </header>
-        <ContactForm
-          signedIn={!!user}
-          privacyRequest={privacyRequest}
-          subject={
-            topic === "account-deletion" && user
-              ? "Account deletion request"
-              : undefined
-          }
-          name={[user?.firstName, user?.lastName].filter(Boolean).join(" ")}
-          email={
-            user?.primaryEmailAddress?.verification?.status === "verified"
-              ? user.primaryEmailAddress.emailAddress
-              : ""
+        <PageHeader
+          title="Contact and support"
+          description="Get help with your account, an evaluation or recruiting."
+          actions={
+            <Link className="action action-secondary" href="/contact/tickets">
+              <Icon name="inbox" /> My Support Tickets
+            </Link>
           }
         />
-        <section className="ui-card p-5">
-          <h2>Frequently asked questions</h2>
-          {faq.map(([q, a]) => (
-            <details key={String(q)} className="border-b border-line py-3">
-              <summary className="cursor-pointer font-medium">{q}</summary>
-              <p className="pt-2">{a}</p>
-            </details>
-          ))}
-        </section>
-        <p>
-          For public technical feedback, visit the{" "}
-          <a
-            className="underline"
-            href="https://github.com/darsh73an/devrank/issues"
-          >
-            GitHub issue tracker
-          </a>
-          . Keep personal details in your private support request.
-        </p>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-3">
+            <aside className="rounded-lg border border-line bg-surface-muted p-4 text-sm">
+              {user ? (
+                <p>
+                  Track responses and reply from{" "}
+                  <Link
+                    className="font-semibold text-accent underline"
+                    href="/contact/tickets"
+                  >
+                    My Support Tickets
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <p>
+                  Guest requests are private and have no online tracking.{" "}
+                  <Link
+                    className="font-semibold text-accent underline"
+                    href="/sign-in?redirect_url=%2Fcontact"
+                  >
+                    Sign in
+                  </Link>{" "}
+                  before submitting to follow the conversation.
+                </p>
+              )}
+            </aside>
+            <ContactForm
+              key={topic ?? ""}
+              signedIn={!!user}
+              privacyRequest={privacyRequest}
+              subject={
+                topic === "account-deletion" && user
+                  ? "Account deletion request"
+                  : undefined
+              }
+              name={[user?.firstName, user?.lastName].filter(Boolean).join(" ")}
+              email={
+                user?.primaryEmailAddress?.verification?.status === "verified"
+                  ? user.primaryEmailAddress.emailAddress
+                  : ""
+              }
+            />
+          </div>
+          <aside className="min-w-0 space-y-4" aria-labelledby="contact-faq">
+            <section className="ui-card space-y-4 p-4 sm:p-5">
+              <SectionHeader id="contact-faq">
+                Frequently asked questions
+              </SectionHeader>
+              {faqGroups.map(({ title, indexes }) => (
+                <section key={title}>
+                  <h3 className="mb-1 text-sm">{title}</h3>
+                  {indexes.map((index) => {
+                    const [question, answer] = faq[index];
+                    return (
+                      <details
+                        key={String(question)}
+                        className="border-t border-line text-sm"
+                      >
+                        <summary className="cursor-pointer py-2.5 font-medium text-foreground">
+                          {question}
+                        </summary>
+                        <p className="pb-3 text-foreground-muted [&_a]:text-accent [&_a]:underline">
+                          {answer}
+                        </p>
+                      </details>
+                    );
+                  })}
+                </section>
+              ))}
+            </section>
+            <p className="px-1 text-sm text-foreground-muted">
+              For public technical feedback, use the{" "}
+              <a
+                className="text-accent underline"
+                href="https://github.com/darsh73an/devrank/issues"
+              >
+                GitHub issue tracker
+              </a>
+              . Keep personal details in a private support request.
+            </p>
+          </aside>
+        </div>
       </main>
       <PublicFooter />
     </>

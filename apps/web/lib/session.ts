@@ -14,7 +14,7 @@ export function signInPath(returnTo?: string) {
 }
 
 export const getSessionToken = cache(
-  async (returnTo?: "/become-a-recruiter") => {
+  async (returnTo?: "/become-a-recruiter" | "/contact/tickets") => {
     if (!clerkConfigured) redirect(signInPath(returnTo));
     const session = await auth();
     const token = session.userId && (await session.getToken());

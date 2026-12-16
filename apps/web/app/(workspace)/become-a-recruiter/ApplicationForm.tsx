@@ -31,6 +31,12 @@ export function ApplicationForm({
   const submitted = useRef(false);
   const saved = useRef(draftContent({ fullName: name ?? "" }));
   const form = useRef<HTMLFormElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(0);
+  useEffect(() => {
+    if (previousStep.current !== step) heading.current?.focus();
+    previousStep.current = step;
+  }, [step]);
   useUnsavedChanges(
     () =>
       !submitted.current &&
@@ -108,6 +114,7 @@ export function ApplicationForm({
         }
       }}
     >
+      <h2 className="section-heading">Recruiter application</h2>
       <ol
         aria-label="Application progress"
         className="grid grid-cols-2 gap-2 sm:grid-cols-4"
@@ -134,8 +141,13 @@ export function ApplicationForm({
         className="min-w-0 space-y-4"
       >
         {group ? (
-          <section className="ui-card p-5 space-y-4">
-            <h2 className="text-xl">{group.name}</h2>
+          <section className="ui-card space-y-3 p-4 sm:p-5">
+            <h3 ref={heading} tabIndex={-1} className="section-heading">
+              {group.name}
+            </h3>
+            <p className="text-sm text-foreground-muted">
+              All fields are required unless marked optional.
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {step === 0 && (
                 <label className="text-sm">
@@ -182,7 +194,7 @@ export function ApplicationForm({
                       <span
                         id={field + "-error"}
                         role="alert"
-                        className="block mt-1"
+                        className="mt-1 block text-negative"
                       >
                         {errors[field]}
                       </span>
@@ -194,7 +206,9 @@ export function ApplicationForm({
           </section>
         ) : (
           <>
-            <h2 className="text-xl">Review your application</h2>
+            <h3 ref={heading} tabIndex={-1} className="section-heading">
+              Review your application
+            </h3>
             <p className="break-words">Verified account email · {email}</p>
             <Information values={values} />
             <section className="ui-card p-5 space-y-3">
@@ -220,7 +234,7 @@ export function ApplicationForm({
             {operation.message.text}
           </Alert>
         )}
-        <div className="flex justify-between gap-2">
+        <div className="flex flex-wrap justify-between gap-2">
           {step > 0 && (
             <Button
               type="button"

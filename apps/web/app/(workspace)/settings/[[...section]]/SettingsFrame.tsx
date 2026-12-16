@@ -72,27 +72,45 @@ export function SettingsFrame({
   accountManagement?: boolean;
   children: ReactNode;
 }) {
+  const links = (
+    <nav aria-label="Settings sections" className="grid gap-1">
+      {Object.entries(sections).map(([id, item]) => (
+        <Link
+          key={id}
+          href={item.href}
+          aria-current={section === id ? "page" : undefined}
+          className="flex min-h-11 items-center gap-2 rounded-md border border-transparent px-3 text-sm font-medium text-foreground-muted hover:bg-surface-muted aria-[current=page]:border-line aria-[current=page]:bg-surface-muted aria-[current=page]:text-foreground [&_svg]:shrink-0 [&[aria-current=page]_svg]:text-accent"
+        >
+          <Icon name={item.icon} />
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
   return (
     <WorkspaceShell role={role}>
-      <PageMain className="space-y-6">
-        <PageHeader title="Account settings" />
-        <div className="grid items-start gap-5 md:grid-cols-[12rem_minmax(0,1fr)] lg:gap-9">
-          <nav
-            aria-label="Settings sections"
-            className="grid grid-cols-2 gap-1 md:sticky md:top-[calc(var(--site-header-height,60px)+1rem)] md:grid-cols-1"
-          >
-            {Object.entries(sections).map(([id, item]) => (
-              <Link
-                key={id}
-                href={item.href}
-                aria-current={section === id ? "page" : undefined}
-                className="flex min-h-10 items-center gap-2 rounded-md border border-transparent px-2 text-sm font-medium text-foreground-muted hover:bg-surface-muted aria-[current=page]:border-line aria-[current=page]:bg-surface aria-[current=page]:text-foreground [&_svg]:shrink-0 [&[aria-current=page]_svg]:text-accent"
-              >
-                <Icon name={item.icon} />
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+      <PageMain className="space-y-5">
+        <PageHeader
+          title="Account settings"
+          description="Manage your identity, privacy and preferences."
+        />
+        <div className="grid items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-7">
+          <aside className="ui-card hidden p-2 lg:sticky lg:top-[calc(var(--site-header-height,60px)+1rem)] lg:block">
+            {links}
+          </aside>
+          <details key={section} className="ui-card group lg:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex flex-wrap gap-x-2">
+                <span className="text-foreground-muted">Section</span>
+                {sections[section].label}
+              </span>
+              <Icon
+                name="chevron"
+                className="shrink-0 rotate-90 group-open:-rotate-90"
+              />
+            </summary>
+            <div className="border-t border-line p-2">{links}</div>
+          </details>
           <section
             className="min-w-0 space-y-4"
             aria-labelledby="settings-section-title"

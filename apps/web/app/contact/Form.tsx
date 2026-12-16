@@ -1,17 +1,33 @@
 "use client";
-import { notify } from "../../components/ui/Toast";
+
 import { Button, Alert } from "../../components/ui";
 import { useFormChanges } from "../../lib/unsaved";
 import { useRef, useState } from "react";
 import Link from "../../components/nav/GuardedLink";
 import { supportCategory } from "@devrank/contracts";
 import { submitSupport } from "./actions";
-const cards = [
-  ["Developer Support", 1, "Code profiles and evaluations", "⌘"],
-  ["Recruiter Support", 3, "Applications and hiring tools", "◎"],
-  ["Report an Issue", 5, "Platform errors and unexpected results", "⚑"],
-  ["General Enquiries", 8, "Questions, feedback and suggestions", "✉"],
-] as const;
+
+const topicGroups = {
+  "Developer support": [
+    "Developer evaluation and scoring",
+    "Platform linking and verification",
+  ],
+  "Recruiter support": [
+    "Recruiter application and approval",
+    "Recruiter dashboard and hiring",
+  ],
+  "Report an issue": ["Technical issues"],
+  "General enquiries": [
+    "General enquiries",
+    "Account and authentication",
+    "Privacy and data requests",
+    "Feedback and suggestions",
+  ],
+} as const satisfies Record<
+  string,
+  readonly (typeof supportCategory.options)[number][]
+>;
+
 export function ContactForm({
   name,
   email,
@@ -27,84 +43,125 @@ export function ContactForm({
 }) {
   const changes = useFormChanges();
   const [length, setLength] = useState(0);
-  const [category, select] = useState<string>(
-    privacyRequest ? "Privacy and data requests" : "General enquiries",
-  );
-  const [busy, setBusy] = useState(false),
-    [reference, confirm] = useState(""),
-    [error, setError] = useState("");
-  const lock = useRef(false),
-    key = useRef("");
+  const [busy, setBusy] = useState(false);
+  const [reference, setReference] = useState("");
+  const [error, setError] = useState("");
+  const lock = useRef(false);
+  const key = useRef("");
+
   if (reference)
     return (
-      <section className="ui-card p-6 space-y-3" role="status">
-        <h2>Support request received</h2>
+      <section
+        id="support-request"
+        className="ui-card space-y-3 p-4 sm:p-5"
+        role="status"
+      >
+        <h2
+          className="section-heading"
+          tabIndex={-1}
+          ref={(heading) => heading?.focus()}
+        >
+          Support request received
+        </h2>
         <p>
           Your ticket reference is{" "}
           <strong className="break-all">{reference}</strong>.
         </p>
         {signedIn ? (
-          <Link href="/contact/tickets">View My Support Tickets</Link>
+          <Link
+            className="action action-primary"
+            href={`/contact/tickets?ticket=${encodeURIComponent(reference)}`}
+          >
+            Open your ticket
+          </Link>
         ) : (
-          <p>
+          <p className="text-sm text-foreground-muted">
             Save this reference. Guest requests have no online ticket tracking.
           </p>
         )}
       </section>
     );
+
   return (
-    <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map(([title, i, description, icon]) => (
-          <button
-            key={title}
-            type="button"
-            aria-pressed={category === supportCategory.options[i]}
-            className="ui-card p-4 text-left aria-pressed:border-brand"
-            onClick={() => select(supportCategory.options[i])}
-          >
-            <span aria-hidden="true" className="text-brand">
-              {icon}
-            </span>
-            <strong className="block">{title}</strong>
-            <small>{description}</small>
-          </button>
-        ))}
-      </div>
-      <form
-        id="support-request"
-        ref={changes.ref}
-        className="ui-card p-5 grid gap-4 sm:grid-cols-2 support-form"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (lock.current) return;
-          lock.current = true;
-          setBusy(true);
-          setError("");
-          try {
-            key.current ||= crypto.randomUUID();
-            const result = await submitSupport(
-              new FormData(event.currentTarget),
-              key.current,
-            );
-            if (result.reference) {
-              confirm(result.reference);
-              notify("success", "Support request received.");
-            } else {
-              const message = result.error || "Submission failed. Try again.";
-              setError(message);
-              notify("error", message);
+    <form
+      id="support-request"
+      ref={changes.ref}
+      aria-busy={busy}
+      className="ui-card support-form space-y-4 p-4 sm:p-5"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (lock.current) return;
+        lock.current = true;
+        setBusy(true);
+        setError("");
+        try {
+          key.current ||= crypto.randomUUID();
+          const result = await submitSupport(
+            new FormData(event.currentTarget),
+            key.current,
+          );
+          if (result.reference) setReference(result.reference);
+          else setError(result.error || "Submission failed. Try again.");
+        } catch {
+          setError("Unable to submit. Try again.");
+        } finally {
+          lock.current = false;
+          setBusy(false);
+        }
+      }}
+    >
+      <header>
+        <h2 className="section-heading">Submit a support request</h2>
+        <p className="mt-1 text-sm text-foreground-muted">
+          All fields are required.
+        </p>
+      </header>
+      <fieldset inert={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <label className="sm:col-span-2">
+          Support category
+          <select
+            name="category"
+            defaultValue={
+              privacyRequest ? "Privacy and data requests" : "General enquiries"
             }
-          } catch {
-            setError("Unable to submit. Please try again.");
-            notify("error", "Unable to submit. Please try again.");
-          } finally {
-            lock.current = false;
-            setBusy(false);
-          }
-        }}
-      >
-        <h2 className="sm:col-span-2">Submit a support request</h2>
+          >
+            {Object.entries(topicGroups).map(([group, categories]) => (
+              <optgroup key={group} label={group}>
+                {categories.map((category) => (
+                  <option key={category}>{category}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <label className="sm:col-span-2">
+          Subject
+          <input
+            name="subject"
+            required
+            maxLength={160}
+            defaultValue={subject}
+          />
+        </label>
+        <div className="sm:col-span-2">
+          <label htmlFor="support-message">Message</label>
+          <textarea
+            id="support-message"
+            name="message"
+            required
+            maxLength={6000}
+            rows={5}
+            aria-describedby="support-message-help"
+            onChange={(event) => setLength(event.currentTarget.value.length)}
+          />
+          <span
+            id="support-message-help"
+            className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs font-normal text-foreground-muted"
+          >
+            <span>Leave out passwords, API keys and invitation tokens.</span>
+            <span>{length} / 6000</span>
+          </span>
+        </div>
         <label>
           Full name
           <input
@@ -115,8 +172,8 @@ export function ContactForm({
             defaultValue={name}
           />
         </label>
-        <label>
-          Email address
+        <label className="min-w-0">
+          {signedIn ? "Verified email address" : "Email address"}
           <input
             name="email"
             autoComplete="email"
@@ -127,59 +184,21 @@ export function ContactForm({
             defaultValue={email}
           />
         </label>
-        <label>
-          Support category
-          <select
-            name="category"
-            value={category}
-            onChange={(e) => select(e.target.value)}
-          >
-            {supportCategory.options.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Subject
-          <input
-            name="subject"
-            required
-            maxLength={160}
-            defaultValue={subject}
-          />
-        </label>
-        <label className="sm:col-span-2">
-          Message
-          <textarea
-            name="message"
-            required
-            maxLength={6000}
-            rows={5}
-            aria-describedby="message-length"
-            onChange={(e) => setLength(e.currentTarget.value.length)}
-          />
-          <small id="message-length" className="text-foreground-muted">
-            {length} / 6000
-          </small>
-        </label>
         <input hidden name="website" tabIndex={-1} autoComplete="off" />
-        <div className="sm:col-span-2 space-y-2">
-          <p>Leave out passwords, API keys and invitation tokens.</p>
-          {!signedIn && (
-            <p>
-              Guest submissions are private and cannot be tracked online. Sign
-              in before submitting to follow the conversation.
-            </p>
-          )}
-          {signedIn && !email && (
-            <p>Verify your primary email before submitting.</p>
-          )}
-          {error && <Alert variant="error">{error}</Alert>}
-          <Button loading={busy} disabled={busy || (signedIn && !email)}>
-            {busy ? "Submitting…" : "Submit request"}
-          </Button>
-        </div>
-      </form>
-    </>
+      </fieldset>
+      {signedIn && !email && (
+        <Alert variant="warning">
+          Verify your primary email in{" "}
+          <Link className="underline" href="/settings/security">
+            account settings
+          </Link>{" "}
+          before submitting.
+        </Alert>
+      )}
+      {error && <Alert variant="error">{error}</Alert>}
+      <Button type="submit" loading={busy} disabled={signedIn && !email}>
+        {busy ? "Submitting…" : "Submit request"}
+      </Button>
+    </form>
   );
 }
