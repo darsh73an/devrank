@@ -1,3 +1,5 @@
+import { EmptyState } from "../../../../components/ui";
+import { PageHeader, Toolbar } from "../../../../components/ui/PageLayout";
 import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import Link from "next/link";
 import {
@@ -28,10 +30,8 @@ export default async function ApplicationsPage({
   );
   return (
     <>
-      <header className="page-heading">
-        <h1>Recruiter Applications</h1>
-      </header>
-      <nav aria-label="Application status" className="flex flex-wrap gap-2">
+      <PageHeader title="Recruiter applications" />
+      <Toolbar role="navigation" aria-label="Application status">
         {["All", ...ApplicationStatusSchema.options].map((s) => (
           <Link
             key={s}
@@ -44,42 +44,50 @@ export default async function ApplicationsPage({
             {s}
           </Link>
         ))}
-      </nav>
-      <div className="ui-card overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr>
-              {["Applicant", "Company", "Status", "Submitted"].map((k) => (
-                <th className="p-3" key={k}>
-                  {k}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id} className="border-t border-line">
-                <td className="p-3">
-                  <Link
-                    className="underline"
-                    href={"/workspace/applications/" + item.id}
-                  >
-                    {item.fullName}
-                  </Link>
-                </td>
-                <td className="p-3">{item.companyName}</td>
-                <td className="p-3">
-                  <StatusBadge status={item.status} />
-                </td>
-                <td className="p-3">
-                  {new Date(item.createdAt).toLocaleDateString()}
-                </td>
+      </Toolbar>
+      {items.length === 0 ? (
+        <EmptyState title="No applications in this view." />
+      ) : (
+        <div
+          className="workspace-table bg-surface"
+          role="region"
+          aria-label="Recruiter applications table"
+          tabIndex={0}
+        >
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                {["Applicant", "Company", "Status", "Submitted"].map((k) => (
+                  <th scope="col" className="p-3" key={k}>
+                    {k}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {!items.length && <p className="p-4">No applications in this view.</p>}
-      </div>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id} className="border-t border-line">
+                  <td className="p-3">
+                    <Link
+                      className="underline"
+                      href={"/workspace/applications/" + item.id}
+                    >
+                      {item.fullName}
+                    </Link>
+                  </td>
+                  <td className="p-3">{item.companyName}</td>
+                  <td className="p-3">
+                    <StatusBadge status={item.status} />
+                  </td>
+                  <td className="p-3">
+                    {new Date(item.createdAt).toLocaleDateString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="flex gap-4">
         {page > 1 && <Link href={"?" + queryFor(page - 1)}>Previous page</Link>}
         {hasMore && <Link href={"?" + queryFor(page + 1)}>Next page</Link>}

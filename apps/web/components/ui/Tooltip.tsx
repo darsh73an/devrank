@@ -15,10 +15,12 @@ export function Tooltip({
   text,
   children,
   focusable = true,
+  disabled = false,
 }: {
   text: string;
   children: ReactElement<HTMLAttributes<HTMLElement>>;
   focusable?: boolean;
+  disabled?: boolean;
 }) {
   const id = useId();
   const trigger = useRef<HTMLSpanElement>(null);
@@ -28,6 +30,7 @@ export function Tooltip({
     above: boolean;
   }>();
   function show() {
+    if (disabled) return;
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return;
     const width = Math.min(240, window.innerWidth - 24);
@@ -79,12 +82,13 @@ export function Tooltip({
           .join(" "),
         ...(focusable ? { tabIndex: 0 } : {}),
       })}
-      {!point && (
+      {(!point || disabled) && (
         <span hidden id={id}>
           {text}
         </span>
       )}
       {point &&
+        !disabled &&
         createPortal(
           <span
             role="tooltip"

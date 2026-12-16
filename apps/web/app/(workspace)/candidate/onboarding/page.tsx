@@ -1,3 +1,4 @@
+import { PageHeader } from "../../../../components/ui/PageLayout";
 import Link from "next/link";
 import { Alert } from "../../../../components/ui";
 import { ApiClientError, requestApi } from "../../../../lib/api";
@@ -39,7 +40,7 @@ export default async function CandidateOnboardingPage({
     if (!(error instanceof ApiClientError)) throw error;
     return (
       <section className="max-w-xl space-y-4">
-        <h1 className="text-2xl">Evaluation setup</h1>
+        <PageHeader title="Evaluation setup" />
         <Alert variant="error">{error.message}</Alert>
         <Link
           className="text-sm font-medium text-accent"

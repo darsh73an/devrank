@@ -2,45 +2,54 @@
 
 import Link from "./GuardedLink";
 import { usePathname } from "next/navigation";
+import { NavigationDrawer } from "./NavigationDrawer";
 
 const links = [
   { href: "/", label: "Home" },
   { href: "/methodology", label: "Methodology" },
-  { href: "/contact", label: "Contact Us" },
+  { href: "/contact", label: "Contact" },
+  { href: "/become-a-recruiter", label: "Become a Recruiter" },
 ];
 
-const recruiterHref = "/become-a-recruiter";
-
-export function PublicNavLinks() {
+export function PublicNavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  return links.map(({ href, label }) => (
+    <Link
+      href={href}
+      key={href}
+      prefetch={href === "/become-a-recruiter" ? false : undefined}
+      onNavigate={onNavigate}
+      className={
+        href === "/become-a-recruiter"
+          ? "action action-secondary public-recruiter"
+          : "nav-link"
+      }
+      aria-current={
+        pathname === href
+          ? "page"
+          : href !== "/" && pathname.startsWith(href + "/")
+            ? "location"
+            : undefined
+      }
+    >
+      {label}
+    </Link>
+  ));
+}
 
-  function currentPage(href: string) {
-    return pathname === href ||
-      (href !== "/" && pathname.startsWith(`${href}/`))
-      ? "page"
-      : undefined;
-  }
-
+export function PublicNavDrawer({ signedIn }: { signedIn: boolean }) {
   return (
-    <div className="public-nav-links order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 sm:order-none sm:w-auto sm:mr-auto">
-      {links.map(({ href, label }) => (
-        <Link
-          key={href}
-          href={href}
-          className="nav-link"
-          aria-current={currentPage(href)}
-        >
-          {label}
-        </Link>
-      ))}
-      <Link
-        prefetch={false}
-        href={recruiterHref}
-        className="action action-primary"
-        aria-current={currentPage(recruiterHref)}
-      >
-        Become a Recruiter
-      </Link>
-    </div>
+    <NavigationDrawer label="DevRank">
+      {(close) => (
+        <nav className="public-drawer-links" aria-label="Main navigation">
+          <PublicNavLinks onNavigate={close} />
+          {signedIn && (
+            <Link href="/workspace" className="nav-link" onNavigate={close}>
+              Workspace
+            </Link>
+          )}
+        </nav>
+      )}
+    </NavigationDrawer>
   );
 }

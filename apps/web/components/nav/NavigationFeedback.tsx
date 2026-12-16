@@ -35,9 +35,7 @@ export function NavigationFeedback() {
     function enter() {
       if (document.querySelector("[data-route-loading]:not([hidden] *)"))
         return false;
-      const content =
-        document.querySelector("main .workspace-content") ??
-        document.querySelector("main#main-content");
+      const content = document.querySelector("main#main-content");
       animation = content?.animate(
         [
           { opacity: 0.75, transform: "translateY(5px)" },

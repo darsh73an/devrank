@@ -1,3 +1,4 @@
+import { PageMain, PageHeader } from "../../components/ui/PageLayout";
 import { TicketForm } from "./TicketForm";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { EmptyState } from "../../components/ui";
@@ -72,14 +73,15 @@ export async function Tickets({
   }
   return (
     <>
-      <main
-        id="main-content"
-        className="site-container page-heading py-8 space-y-4"
-      >
-        <h1>{title}</h1>
-        <Link href="/contact" className="action action-secondary">
-          New support request
-        </Link>
+      <PageMain className="space-y-4">
+        <PageHeader
+          title={title}
+          actions={
+            <Link href="/contact" className="action action-secondary">
+              New support request
+            </Link>
+          }
+        />
         {!body ? (
           <p role="alert">
             Unable to load tickets. Check your access and try again.{" "}
@@ -272,7 +274,7 @@ export async function Tickets({
             </nav>
           </>
         )}
-      </main>
+      </PageMain>
     </>
   );
 }

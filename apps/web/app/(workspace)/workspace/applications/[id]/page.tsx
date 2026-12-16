@@ -1,3 +1,4 @@
+import { PageHeader } from "../../../../../components/ui/PageLayout";
 import { StatusBadge } from "../../../../../components/ui/StatusBadge";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -28,15 +29,19 @@ export default async function ReviewPage({
   });
   return (
     <>
-      <Link className="nav-link" href="/workspace/applications">
-        All applications
-      </Link>
-      <header className="page-heading">
-        <h1>{row.fullName}</h1>
-        <p>
-          {row.email} · <StatusBadge status={row.status} />
-        </p>
-      </header>
+      <PageHeader
+        title={row.fullName}
+        breadcrumbs={
+          <nav aria-label="Breadcrumb">
+            <Link href="/workspace/applications">Recruiter applications</Link>
+          </nav>
+        }
+        description={
+          <p>
+            {row.email} · <StatusBadge status={row.status} />
+          </p>
+        }
+      />
       <Information values={row.details} />
       <p>Accuracy declaration and usage terms accepted at submission.</p>
       {row.status === "Pending" && <ReviewForm id={id} />}

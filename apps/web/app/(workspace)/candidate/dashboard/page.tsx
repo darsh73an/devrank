@@ -1,3 +1,7 @@
+import {
+  PageHeader,
+  SectionHeader,
+} from "../../../../components/ui/PageLayout";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -102,14 +106,14 @@ export default async function CandidateDashboard({
 
   return (
     <section className="space-y-4">
-      <Card as="header">
-        <CardContent className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-2">
-            <h1 className="break-words text-2xl font-semibold tracking-tight">
-              {account.name?.trim()
-                ? `Welcome, ${account.name.trim()}`
-                : "Welcome to your dashboard"}
-            </h1>
+      <PageHeader
+        title={
+          account.name?.trim()
+            ? `Welcome, ${account.name.trim()}`
+            : "Candidate dashboard"
+        }
+        description={
+          <div className="space-y-2">
             {data?.profile.headline && (
               <p className="break-words text-sm">{data.profile.headline}</p>
             )}
@@ -146,10 +150,9 @@ export default async function CandidateDashboard({
               </div>
             )}
           </div>
-          <nav
-            aria-label="Dashboard shortcuts"
-            className="flex flex-wrap gap-2"
-          >
+        }
+        actions={
+          <>
             <Link
               href={canEvaluate ? "#evaluation" : evaluationSetup}
               className="action action-primary"
@@ -163,18 +166,18 @@ export default async function CandidateDashboard({
             <Link href="#scorecard-sharing" className="action action-secondary">
               <Icon name="external" /> Share scorecard
             </Link>
-          </nav>
-        </CardContent>
-      </Card>
+          </>
+        }
+      />
 
       <section
         id="assessment-overview"
         className="scroll-mt-20 space-y-3"
         aria-labelledby="assessment-heading"
       >
-        <h2 id="assessment-heading" className="font-semibold">
+        <SectionHeader id="assessment-heading">
           Assessment overview
-        </h2>
+        </SectionHeader>
         {report ? (
           <>
             <ReportView

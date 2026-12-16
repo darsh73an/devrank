@@ -1,3 +1,4 @@
+import { PageHeader } from "../../../../components/ui/PageLayout";
 import { DEVELOPER_ROLE_METADATA } from "@devrank/contracts";
 import { Alert } from "../../../../components/ui";
 import { ApiClientError, requestApi } from "../../../../lib/api";
@@ -42,7 +43,7 @@ export default async function CandidateProfilePage() {
     if (!(error instanceof ApiClientError)) throw error;
     return (
       <section className="max-w-xl space-y-4">
-        <h1 className="text-2xl font-semibold">Candidate profile</h1>
+        <PageHeader title="Candidate profile" />
         <Alert variant="error">{error.message}</Alert>
         <a
           className="text-sm font-medium text-accent hover:underline"

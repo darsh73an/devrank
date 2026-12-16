@@ -1,6 +1,10 @@
 import type { ComponentProps } from "react";
 
 const paths = {
+  menu: "M4 6h16M4 12h16M4 18h16",
+  close: "m6 6 12 12M18 6 6 18",
+  "panel-collapse": "M3 4h18v16H3zM9 4v16m7-11-3 3 3 3",
+  "panel-expand": "M3 4h18v16H3zM9 4v16m4-11 3 3-3 3",
   bell: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0",
   info: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-11v6m0-10v1",
   clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-16v6l4 2",

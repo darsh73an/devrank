@@ -9,8 +9,8 @@ vi.mock("next/navigation", () => ({ usePathname: vi.fn() }));
 it.each([
   ["/", ["Home"]],
   ["/methodology", ["Methodology"]],
-  ["/contact", ["Contact Us"]],
-  ["/contact/tickets", ["Contact Us"]],
+  ["/contact", ["Contact"]],
+  ["/contact/tickets", ["Contact"]],
   ["/become-a-recruiter", ["Become a Recruiter"]],
   ["/contact-us", []],
   ["/workspace", []],
@@ -18,6 +18,6 @@ it.each([
   vi.mocked(usePathname).mockReturnValue(pathname);
   const nav = document.createElement("nav");
   nav.innerHTML = renderToStaticMarkup(<PublicNavLinks />);
-  const current = nav.querySelectorAll('a[aria-current="page"]');
+  const current = nav.querySelectorAll("a[aria-current]");
   expect(Array.from(current, (link) => link.textContent)).toEqual(expected);
 });

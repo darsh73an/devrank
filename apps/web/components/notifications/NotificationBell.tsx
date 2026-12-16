@@ -79,7 +79,7 @@ function Bell() {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
-      <Tooltip focusable={false} text="Notifications">
+      <Tooltip focusable={false} text="Notifications" disabled={open}>
         <button
           ref={trigger}
           type="button"
@@ -89,7 +89,7 @@ function Bell() {
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}
-          className="relative grid size-9 place-items-center rounded-md border border-line bg-surface text-foreground-muted transition-colors hover:bg-surface-muted aria-expanded:border-accent aria-expanded:text-foreground"
+          className="nav-icon"
         >
           <Icon name="bell" className="size-[18px]" />
           {!!unread && (

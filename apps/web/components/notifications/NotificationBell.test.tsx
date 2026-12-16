@@ -84,11 +84,14 @@ it("opens from a tap, closes on outside interaction and restores focus on Escape
     ),
   );
   expect(button().getAttribute("aria-label")).toBe("Notifications (1 unread)");
+  await act(() => button().focus());
+  expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
   await act(() => button().click());
   const panel = document.getElementById(
     button().getAttribute("aria-controls")!,
   )!;
   expect(panel.getAttribute("data-open")).toBe("true");
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
   expect(
     panel.querySelector('a[href="/candidate/dashboard"]')?.textContent,
   ).toContain("Unread");

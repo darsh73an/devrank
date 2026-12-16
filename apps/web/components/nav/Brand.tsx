@@ -2,7 +2,7 @@ import Link from "./GuardedLink";
 
 export function Brand() {
   return (
-    <Link href="/" className="brand">
+    <Link href="/" className="brand" aria-label="DevRank home">
       <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
         <rect width="32" height="32" rx="8" fill="var(--color-mark)" />
         <path

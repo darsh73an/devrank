@@ -9,7 +9,7 @@ export default async function Page({
   const account = await getAccount();
   return (
     <>
-      <PublicNav signedIn admin={account.role === "admin"} />
+      {account.role !== "admin" && <PublicNav signedIn />}
       <Tickets admin searchParams={searchParams} />
     </>
   );

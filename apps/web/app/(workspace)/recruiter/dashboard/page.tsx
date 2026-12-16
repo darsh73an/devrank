@@ -23,9 +23,10 @@ import {
   searchString,
   type SearchParams,
   workspaceUrl,
+  tabTitles,
 } from "./queries";
 import { linkStyle, muted, Panel } from "./ui";
-import { WorkspaceFrame } from "./WorkspaceFrame";
+import { PageHeader } from "../../../../components/ui/PageLayout";
 
 export const metadata = { title: "Recruiter dashboard" };
 
@@ -203,20 +204,17 @@ export default async function RecruiterDashboard({
 }) {
   const account = await requireRole("recruiter");
   const raw = await searchParams;
-  const { view, job, filters } = getWorkspaceQuery(raw);
-  const blindReview =
-    filters.blindReview === "true" || filters.blindReview === "false"
-      ? filters.blindReview
-      : undefined;
+  const { view } = getWorkspaceQuery(raw);
+  const profile = account.recruiterProfile;
   return (
-    <WorkspaceFrame
-      company={account.recruiterProfile?.companyName}
-      title={account.recruiterProfile?.title}
-      view={view}
-      job={job}
-      blindReview={blindReview}
-    >
+    <div className="space-y-5">
+      <PageHeader
+        title={view === "jobs" ? "Job listings" : tabTitles[view]}
+        description={[profile?.companyName, profile?.title]
+          .filter(Boolean)
+          .join(" · ")}
+      />
       <Contents raw={raw} token={await getSessionToken()} />
-    </WorkspaceFrame>
+    </div>
   );
 }

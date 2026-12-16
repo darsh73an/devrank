@@ -4,6 +4,20 @@
 
 **Overall Status:** Final planned feature milestone completed locally · Provider-backed release checks and human validation pending
 
+## UI/UX redesign · Day 1 · Global design system and navigation
+
+Candidate, recruiter and admin workspaces share a desktop sidebar with a saved compact preference, a contextual header and a modal mobile drawer. Role links use the existing routes. Recruiter links retain the selected job and applicable blind-review setting, and nested admin applications indicate the parent section. Candidate assessment history links to the existing dashboard section. Settings and notifications use the shared shell. The public header keeps Home, Methodology, Contact, recruiter access and sign-in or account actions in a responsive layout.
+
+Shared page containers, headings, section headings and toolbars align workspace content and actions. Neutral light and dark surfaces use the existing semantic status colors and green accent. The admin application list scrolls its table locally and uses the shared empty state when there are no rows. The existing progress bar and route loading boundaries continue to drive loading feedback.
+
+Chromium captured 25 [baseline screenshots](docs/screenshots/day1/before) at 375 and 1440 px and 46 [redesign screenshots](docs/screenshots/day1/after) at 320, 375, 768 and 1440 px, in both themes. The redesign set includes drawers, compact sidebars, account menus and notification dropdowns. The fixture used synthetic identities and isolated API responses. The account control was a Clerk stand-in. The baseline recruiter fixture shows its API error state, while the redesign capture uses a corrected fixture envelope and shows the empty listing state.
+
+Fixture navigation exercised the public links and recruiter sign-in redirect, candidate dashboard and assessment history links, all four recruiter views, nested admin applications and support, settings, the notification inbox and mark-all action, and account menu navigation and fixture sign-out. Browser checks covered the drawer's Enter and Escape behavior, backdrop dismissal, scroll locking, focus restoration, compact persistence and tooltips, nested and query-based current states, and reduced-motion navigation progress. A final dropdown check at desktop width and at 320 px verified that the notification tooltip no longer covers the Mark all as read action.
+
+The focused navigation and notification run passed 23 tests. The final full suite passed 725 tests on a disposable PostgreSQL database and a dedicated Redis instance, with 18 contracts, 131 web, 277 API and 299 worker tests. Repository typecheck, lint, formatting, the isolated production build and the diff whitespace check passed. The fixture web and API servers and dedicated Redis instance were stopped, and the disposable test database was removed.
+
+Provider-backed Clerk verification and deeper page content work remain for follow-up. This pass leaves database migrations, authorization, scoring and product workflows outside the redesign.
+
 ## Production improvement roadmap · Day 7 · Final integration and readiness
 
 Notification events now survive a failed outbox insert through a recipient-scoped recovery table written in the same transaction as the source action. The existing worker transfers recovery rows and rechecks preferences before delivery. UTC outbox defaults fix delayed delivery when PostgreSQL runs in a non-UTC timezone. Tests cover replay after an insert failure, duplicate suppression, account isolation and preference changes.

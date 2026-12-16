@@ -5,7 +5,7 @@ export default function Loading() {
     <main
       id="main-content"
       tabIndex={-1}
-      className="workspace-container py-8"
+      className="page-container"
       aria-busy="true"
       data-route-loading=""
     >

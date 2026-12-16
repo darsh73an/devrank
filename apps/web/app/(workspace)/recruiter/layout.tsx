@@ -1,4 +1,5 @@
-import { WorkspaceHeader } from "../../../components/nav/WorkspaceHeader";
+import { WorkspaceShell } from "../../../components/nav/WorkspaceShell";
+import { PageMain } from "../../../components/ui/PageLayout";
 import { requireRole } from "../../../lib/session";
 
 export default async function RoleLayout({
@@ -8,11 +9,8 @@ export default async function RoleLayout({
 }) {
   await requireRole("recruiter");
   return (
-    <>
-      <WorkspaceHeader role="Recruiter" />
-      <main id="main-content" tabIndex={-1} className="workspace-container">
-        {children}
-      </main>
-    </>
+    <WorkspaceShell role="recruiter">
+      <PageMain>{children}</PageMain>
+    </WorkspaceShell>
   );
 }

@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  PageHeader,
+  PageMain,
+  Toolbar,
+} from "../../../components/ui/PageLayout";
 import { useEffect, useRef, useState } from "react";
 import {
   NotificationCategorySchema,
@@ -62,24 +67,21 @@ export function Inbox() {
   }
 
   return (
-    <main
-      id="main-content"
-      className="mx-auto w-full max-w-3xl space-y-4 px-3 py-6 sm:px-6 sm:py-9"
-    >
-      <header className="page-heading flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 ref={heading} tabIndex={-1}>
-          Notifications
-        </h1>
-        <Link
-          href={notificationPreferencesPath}
-          className="action action-secondary"
-        >
-          <Icon name="sliders" />
-          Notification preferences
-        </Link>
-      </header>
+    <PageMain className="space-y-4">
+      <PageHeader
+        title="Notifications"
+        headingRef={heading}
+        actions={
+          <Link
+            href={notificationPreferencesPath}
+            className="action action-secondary"
+          >
+            <Icon name="sliders" /> Notification preferences
+          </Link>
+        }
+      />
       <section aria-label="Notification inbox" className="ui-card">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line p-3">
+        <Toolbar className="justify-between border-b border-line p-3">
           <div
             className="flex shrink-0 gap-1"
             role="group"
@@ -144,7 +146,7 @@ export function Inbox() {
               Mark all as read
             </Button>
           </div>
-        </div>
+        </Toolbar>
         <NotificationFeedback
           {...items}
           empty={
@@ -242,6 +244,6 @@ export function Inbox() {
           </nav>
         )}
       </section>
-    </main>
+    </PageMain>
   );
 }

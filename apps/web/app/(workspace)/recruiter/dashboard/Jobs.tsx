@@ -340,7 +340,6 @@ export function JobsView({
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg">Job listings</h2>
           <span className={`text-xs ${muted}`}>
             {meta.total} {meta.total === 1 ? "listing" : "listings"}
           </span>

@@ -1,4 +1,6 @@
 "use client";
+
+import { PageHeader } from "../../../../components/ui/PageLayout";
 import { allowNavigation } from "../../../../lib/unsaved";
 import { useFormChanges } from "../../../../lib/unsaved";
 import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
@@ -471,13 +473,10 @@ export function Wizard({
 
   return (
     <section className="mx-auto max-w-5xl space-y-5">
-      <header className="page-heading">
-        <h1>Evaluation setup</h1>
-        <p className="mt-1 text-sm text-foreground-muted">
-          Set up a developer assessment. Your saved changes are available when
-          you return.
-        </p>
-      </header>
+      <PageHeader
+        title="Evaluation setup"
+        description="Set up a developer assessment. Your progress is saved as you go."
+      />
       <div className="grid items-start gap-4 xl:grid-cols-[12.5rem_minmax(0,1fr)]">
         <Card as="nav" className="p-2">
           <p className="step-count">

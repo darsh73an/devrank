@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PublicNav } from "../../../components/nav/PublicNav";
+import { PageMain, PageHeader } from "../../../components/ui/PageLayout";
 import { Alert } from "../../../components/ui";
 import { getAccount, workspacePath } from "../../../lib/session";
 
@@ -11,15 +12,11 @@ export default async function WorkspacePage() {
   const canReview = account.role === "admin" && account.onboardingComplete;
   return (
     <>
-      <PublicNav signedIn admin={canReview} />
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto max-w-2xl space-y-4 px-4 py-8"
-      >
-        <header className="page-heading">
-          <h1>{canReview ? "Admin workspace" : "Workspace access"}</h1>
-        </header>
+      {account.role !== "admin" && <PublicNav signedIn />}
+      <PageMain className="space-y-4">
+        <PageHeader
+          title={canReview ? "Admin workspace" : "Workspace access"}
+        />
         {canReview && (
           <Link href="/workspace/support" className="action action-secondary">
             Support Tickets
@@ -38,7 +35,7 @@ export default async function WorkspacePage() {
             help.
           </Alert>
         )}
-      </main>
+      </PageMain>
     </>
   );
 }

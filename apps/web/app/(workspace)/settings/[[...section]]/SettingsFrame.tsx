@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
+import {
+  PageMain,
+  PageHeader,
+  SectionHeader,
+} from "../../../../components/ui/PageLayout";
 import type { UserRole } from "@devrank/contracts";
-import { PublicNav } from "../../../../components/nav/PublicNav";
+import { WorkspaceShell } from "../../../../components/nav/WorkspaceShell";
 import Link from "../../../../components/nav/GuardedLink";
 import { Icon, type IconName } from "../../../../components/ui/Icon";
 import { securityPath } from "../../../../lib/account-settings";
@@ -56,12 +61,6 @@ export const sections = {
 
 export type SettingsSection = keyof typeof sections;
 
-const roleLabels = {
-  candidate: "Candidate",
-  recruiter: "Recruiter",
-  admin: "Admin",
-} satisfies Record<UserRole, string>;
-
 export function SettingsFrame({
   section,
   role,
@@ -74,20 +73,9 @@ export function SettingsFrame({
   children: ReactNode;
 }) {
   return (
-    <>
-      <PublicNav signedIn minimal admin={role === "admin"} />
-      <main
-        id="main-content"
-        className="site-container min-h-[70vh] max-w-6xl py-6 sm:py-9"
-      >
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-4 sm:mb-7">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Account settings
-          </h1>
-          <span className="rounded-md border border-line px-2 py-1 text-xs font-medium text-foreground-muted">
-            {roleLabels[role]}
-          </span>
-        </header>
+    <WorkspaceShell role={role}>
+      <PageMain className="space-y-6">
+        <PageHeader title="Account settings" />
         <div className="grid items-start gap-5 md:grid-cols-[12rem_minmax(0,1fr)] lg:gap-9">
           <nav
             aria-label="Settings sections"
@@ -110,14 +98,11 @@ export function SettingsFrame({
             aria-labelledby="settings-section-title"
           >
             <header>
-              <h2
-                id="settings-section-title"
-                className="text-xl font-semibold tracking-tight"
-              >
+              <SectionHeader id="settings-section-title">
                 {accountManagement
                   ? "Account information"
                   : sections[section].label}
-              </h2>
+              </SectionHeader>
               <p className="mt-1 text-sm text-foreground-muted">
                 {accountManagement
                   ? "Manage your identity and connected sign-in methods with Clerk."
@@ -127,7 +112,7 @@ export function SettingsFrame({
             {children}
           </section>
         </div>
-      </main>
-    </>
+      </PageMain>
+    </WorkspaceShell>
   );
 }

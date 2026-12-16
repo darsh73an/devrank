@@ -1,37 +1,36 @@
 import { NotificationBell } from "../notifications/NotificationBell";
-import { AdminMenu } from "./AdminMenu";
 import { SiteHeader } from "./SiteHeader";
 import Link from "./GuardedLink";
 import { AccountMenu } from "./AccountMenu";
 import { Brand } from "./Brand";
-import { PublicNavLinks } from "./PublicNavLinks";
+import { PublicNavDrawer, PublicNavLinks } from "./PublicNavLinks";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function PublicNav({
   signedIn = false,
   minimal = false,
-  admin = false,
 }: {
   signedIn?: boolean;
   minimal?: boolean;
-  admin?: boolean;
 }) {
   return (
     <SiteHeader>
-      <nav
-        data-admin={admin || undefined}
-        className="site-container flex min-h-15 flex-wrap py-2 items-center justify-between gap-2"
-        aria-label="Main navigation"
-      >
-        <Brand />
-        {!minimal && <PublicNavLinks />}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          {admin && <AdminMenu />}
+      <div className="site-container public-topbar">
+        <div className="public-brand">
+          {!minimal && <PublicNavDrawer signedIn={signedIn} />}
+          <Brand />
+        </div>
+        {!minimal && (
+          <nav className="public-nav-links" aria-label="Main navigation">
+            <PublicNavLinks />
+          </nav>
+        )}
+        <div className="workspace-controls">
           <ThemeToggle />
           {signedIn ? (
             <>
               <NotificationBell />
-              <Link href="/workspace" className="nav-link">
+              <Link href="/workspace" className="nav-link public-workspace">
                 Workspace
               </Link>
               <AccountMenu />
@@ -39,12 +38,12 @@ export function PublicNav({
           ) : (
             !minimal && (
               <Link href="/sign-in" className="nav-link">
-                Sign In
+                Sign in
               </Link>
             )
           )}
         </div>
-      </nav>
+      </div>
     </SiteHeader>
   );
 }
