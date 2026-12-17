@@ -46,6 +46,8 @@ it("renders the same shared assessment with score and source share, then with a 
   );
   const shared = renderToStaticMarkup(await PublicScorecardPage({ params }));
   expect(shared).toContain("100%");
+  expect(shared).toContain("Interview readiness · experimental");
+  expect(shared).toContain("Evidence freshness · unknown");
   expect(shared).toContain(
     "Share of selected observations from fetched data or deployment checks",
   );

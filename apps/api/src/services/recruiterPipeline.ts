@@ -1,4 +1,7 @@
-import { assessmentEligibility } from "./assessmentEligibility";
+import {
+  assessmentEligibility,
+  readSupportedScores,
+} from "./assessmentEligibility";
 import {
   PipelineStageSchema,
   RecruiterDecisionKindSchema,
@@ -16,11 +19,7 @@ import {
 } from "../generated/prisma/client";
 import { candidateConsentGranted } from "./candidateConsents";
 import { lockCandidateProfileForSharing } from "./candidateProfiles";
-import {
-  assessmentEvidenceScoreSelect,
-  findReportScore,
-  loadAssessmentEvidence,
-} from "./candidateReports";
+import { findReportScore, loadAssessmentEvidence } from "./candidateReports";
 import { candidateReference, currentGrant } from "./recruiterDiscovery";
 import { stageNotification } from "./notifications";
 import { jobNotFound, lockOwnedJob } from "./recruiterJobs";
@@ -421,18 +420,8 @@ export function listPipeline(options: {
         const scoreIds = entries.flatMap(({ candidateScoreId }) =>
           candidateScoreId ? [candidateScoreId] : [],
         );
-        const scores = scoreIds.length
-          ? await tx.candidateScore.findMany({
-              where: { id: { in: scoreIds }, role: job.targetRole },
-              select: {
-                ...assessmentEvidenceScoreSelect,
-                collectionRun: { select: { candidateProfileId: true } },
-              },
-            })
-          : [];
-        const scopedScores = scores.filter(
-          (score) =>
-            score.collectionRun.candidateProfileId === score.candidateProfileId,
+        const scopedScores = (await readSupportedScores(tx, scoreIds)).filter(
+          (score) => score.role === job.targetRole,
         );
         const ownersByScore = new Map(
           scopedScores.map(({ id, candidateProfileId }) => [

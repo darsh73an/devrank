@@ -1,3 +1,4 @@
+import { discoveryFreshness } from "./evidenceFreshness";
 import { prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
 import {
@@ -8,6 +9,7 @@ import {
   EmailSchema,
   PlatformSchema,
   RecruiterCandidateSchema,
+  ScoringRevisionSchema,
   type AssessmentEvidenceTrust,
   type CandidateDiscoveryQuery,
   type CandidateReportEvidenceSchema,
@@ -15,15 +17,12 @@ import {
   type ExperienceLevel,
   type RecruiterMatchSummary,
 } from "@devrank/contracts";
-import {
-  assessmentEvidenceScoreSelect,
-  coverageSchema,
-  loadAssessmentEvidence,
-} from "./candidateReports";
+import { coverageSchema, loadAssessmentEvidence } from "./candidateReports";
 import { jobNotFound } from "./recruiterJobs";
 
 import {
-  assessmentWithheldReason,
+  latestRoleScore,
+  readSupportedScores,
   currentGrant,
 } from "./assessmentEligibility";
 export { currentGrant } from "./assessmentEligibility";
@@ -97,18 +96,6 @@ export function candidateReference(jobId: string | undefined, blind: boolean) {
     : Prisma.sql`profile."id"`;
 }
 
-export const latestRoleScore = Prisma.sql`
-        LEFT JOIN LATERAL (
-          SELECT snapshot.* FROM "CandidateScore" snapshot JOIN "CollectionRun" run ON run.id = snapshot."collectionRunId" AND run."candidateProfileId" = profile.id
-          WHERE snapshot."candidateProfileId" = profile.id AND snapshot.role = profile."targetRole"
-          ORDER BY snapshot."scoredAt" DESC, snapshot.id DESC LIMIT 1
-        ) selected ON true
-        LEFT JOIN LATERAL (
-          SELECT ${assessmentWithheldReason} AS reason
-          FROM "CandidateScore" score WHERE score.id = selected.id
-        ) assessment ON true
-        LEFT JOIN "CandidateScore" score ON score.id = selected.id AND assessment.reason IS NULL
-`;
 export const verifiedSkills = Prisma.sql`
         LEFT JOIN LATERAL (
           SELECT array_agg(DISTINCT signal.label ORDER BY signal.label) AS skills
@@ -150,10 +137,12 @@ type DiscoveryRow = {
   canViewContact: boolean;
   components: unknown;
   coverage: unknown;
+  scoringRevision: unknown;
 };
 
 const order = {
-  score: Prisma.sql`"overallScore" DESC NULLS LAST`,
+  score: Prisma.sql`("overallScore" IS NULL), "targetRole", "scoringRevision" DESC NULLS LAST,
+    CASE WHEN "scoringRevision" IS NOT NULL THEN "overallScore" END DESC NULLS LAST`,
   trust: Prisma.sql`"dataTrustScore" DESC NULLS LAST`,
   recent: Prisma.sql`"scoredAt" DESC NULLS LAST`,
 };
@@ -247,6 +236,8 @@ function project(
     scoredAt: row.scoredAt && new Date(row.scoredAt).toISOString(),
     evidenceAvailable: row.evidenceAvailable,
     evidenceTrust,
+    scoringRevision:
+      ScoringRevisionSchema.safeParse(row.scoringRevision).data ?? null,
     matchSummary,
     topSkills: row.topSkills,
     verifiedPlatforms: row.verifiedPlatforms.filter(
@@ -294,6 +285,7 @@ export function discoverCandidates(options: {
       const alias = candidateReference(query.jobId, blind);
       const limit = exportCsv ? exportLimit : candidateId ? 1 : query.limit;
       const offset = exportCsv || candidateId ? 0 : (query.page - 1) * limit;
+      const now = Date.now();
       const filters = [Prisma.sql`true`];
       for (const level of [query.experienceLevel, job?.experienceLevel])
         if (level) filters.push(Prisma.sql`"experienceLevel"::text = ${level}`);
@@ -333,6 +325,12 @@ export function discoverCandidates(options: {
           ${blind ? Prisma.sql`NULL::text` : Prisma.sql`owner.name`} AS name,
           ${canViewContact ? Prisma.sql`CASE WHEN ${currentGrant("contact_sharing")} THEN owner.email END` : Prisma.sql`NULL::text`} AS email,
           profile."targetRole", profile."experienceLevel",
+          CASE WHEN score."evidenceSummary"->>'scoringRuleHash' ~ '^[a-f0-9]{64}$'
+            AND jsonb_typeof(score."evidenceSummary"->'scoringVersion') = 'number'
+            AND jsonb_typeof(score."evidenceSummary"->'scoringRuleVersion') = 'number'
+            THEN jsonb_build_object('scoringVersion', score."evidenceSummary"->'scoringVersion',
+              'scoringRuleVersion', score."evidenceSummary"->'scoringRuleVersion',
+              'scoringRuleHash', score."evidenceSummary"->'scoringRuleHash') END AS "scoringRevision",
           CASE WHEN NOT score."isInsufficientData" THEN score."overallScore" END AS "overallScore",
           CASE WHEN score."evidenceSummary" #> '{feedbackEvidence,dataTrust,score}' = 'null'::jsonb
             THEN NULL ELSE score."dataTrustScore" END AS "dataTrustScore", score."confidenceLevel", score."isInsufficientData", score."scoredAt" AT TIME ZONE 'UTC' AS "scoredAt",
@@ -350,6 +348,7 @@ export function discoverCandidates(options: {
         ${latestRoleScore}
         ${verifiedSkills}
         WHERE owner.role = 'candidate' AND ${currentGrant("recruiter_discovery")}
+          ${query.freshness ? Prisma.sql`AND ${discoveryFreshness(now)} = ${query.freshness}` : Prisma.empty}
           ${candidateId ? Prisma.sql`AND ${alias} = ${candidateId}` : Prisma.empty}
           ${job ? Prisma.sql`AND profile."targetRole" = CAST(${job.targetRole} AS "DeveloperRole")` : Prisma.empty}
           ${query.targetRole ? Prisma.sql`AND profile."targetRole" = CAST(${query.targetRole} AS "DeveloperRole")` : Prisma.empty}
@@ -362,13 +361,8 @@ export function discoverCandidates(options: {
       const scoreIds = items.flatMap(({ scoreId }) =>
         scoreId ? [scoreId] : [],
       );
-      const scores = scoreIds.length
-        ? await tx.candidateScore.findMany({
-            where: { id: { in: scoreIds } },
-            select: assessmentEvidenceScoreSelect,
-          })
-        : [];
-      const evidence = await loadAssessmentEvidence(tx, scores);
+      const scores = await readSupportedScores(tx, scoreIds);
+      const evidence = await loadAssessmentEvidence(tx, scores, now);
       const emptyTrust = evidence.empty().evidence.evidenceTrust;
       const includeMatchSummary = !candidateId && !exportCsv;
       const data = items.map((row) => {

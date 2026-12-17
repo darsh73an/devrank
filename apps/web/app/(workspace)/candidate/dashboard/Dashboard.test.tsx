@@ -1176,3 +1176,32 @@ it("recovers from a failed status request and shows the last recorded checkpoint
   expect(container.querySelector('[aria-current="step"]')).toBeNull();
   expect(refresh).toHaveBeenCalledOnce();
 });
+
+it("separates supported contributions and freshness from private exploration", async () => {
+  const supportedScore = {
+    ...assessmentFixture.latestScore!,
+    scoringVersion: 3,
+    scoringRuleVersion: 1,
+    overallScore: 62,
+    freshness: "stale" as const,
+  };
+  await act(() =>
+    root.render(
+      <ReportView
+        section="overview"
+        report={{
+          ...assessmentFixture,
+          supportedScore,
+          newerPrivateScoreId: "newer",
+        }}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain("Private exploratory assessment");
+  expect(container.textContent).toContain("Supported score for sharing · 62");
+  expect(container.textContent).toContain(
+    "Experimental readiness · Evidence freshness stale",
+  );
+  expect(container.textContent).toContain("Supported contributions");
+  expect(container.querySelector("a[href*='scoreId=newer']")).toBeTruthy();
+});

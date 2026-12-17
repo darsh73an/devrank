@@ -1,5 +1,9 @@
 import {
   assessmentEligibility,
+  finalized,
+  publicationOrder,
+  supportedScores,
+  readSupportedScores,
   requireEligibleAssessment,
 } from "./assessmentEligibility";
 import {
@@ -29,7 +33,7 @@ import {
   type EvidenceStaleWarning,
 } from "@devrank/contracts";
 import { z } from "zod";
-import type { CandidateScore, Prisma } from "../generated/prisma/client";
+import { type CandidateScore, Prisma } from "../generated/prisma/client";
 import { withCandidateProfile } from "./candidateProfiles";
 import {
   deploymentFreshnessDays,
@@ -140,33 +144,38 @@ export function presentScore(
   };
 }
 
-export function findReportScore(
+export async function findReportScore(
   tx: Prisma.TransactionClient,
   candidateProfileId: string,
   query: ReportQuery,
 ) {
+  let id = query.scoreId;
+  if (!id) {
+    const [published] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT score.id FROM ${supportedScores} score
+      JOIN "CollectionRun" run ON run.id = score."collectionRunId" AND run."candidateProfileId" = score."candidateProfileId"
+      WHERE score."candidateProfileId" = ${candidateProfileId}
+        ${query.role ? Prisma.sql`AND score.role::text = ${query.role}` : Prisma.empty}
+        AND ${finalized}
+      ORDER BY ${publicationOrder}
+    `;
+    if (!published) return null;
+    id = published.id;
+  }
+  // An explicit ID still opens the owner's private snapshot.
   return tx.candidateScore.findFirst({
     where: {
       candidateProfileId,
       collectionRun: { candidateProfileId },
-      id: query.scoreId,
+      id,
       role: query.role,
     },
-    orderBy: [{ scoredAt: "desc" }, { id: "desc" }],
   });
 }
 
 function scoreNotFound() {
   return Object.assign(new Error("Score snapshot not found"), { status: 404 });
 }
-
-export const assessmentEvidenceScoreSelect = {
-  id: true,
-  candidateProfileId: true,
-  collectionRunId: true,
-  evidenceSummary: true,
-  componentBreakdown: true,
-} as const satisfies Prisma.CandidateScoreSelect;
 
 const emptySummary = CandidateEvidenceSummarySchema.parse({});
 
@@ -604,7 +613,18 @@ function presentEvidence(
       staleWarnings.set(key, warning);
     }
   }
+  const expected =
+    snapshotIds(provenance).filter(Boolean).length +
+    (provenance?.repositoryEvidenceIds.length ?? 0) +
+    (provenance?.deploymentVerificationIds.length ?? 0);
   const evidenceTrust: AssessmentEvidenceTrust = {
+    freshness: staleWarnings.size
+      ? "stale"
+      : !observations.length ||
+          observations.length < expected ||
+          observations.some(({ evidenceTrust }) => !evidenceTrust?.freshness)
+        ? "unknown"
+        : "fresh",
     provenance: (
       ["fetched", "self_reported"] satisfies EvidenceProvenance[]
     ).filter((source) => sources.has(source)),
@@ -766,11 +786,16 @@ export function getAssessmentPdfData(userId: string, query: ReportQuery) {
     const score = await findReportScore(tx, candidateProfileId, query);
     if (!score) throw scoreNotFound();
     await requireEligibleAssessment(tx, score.id);
-    const evidence = await loadEvidence(tx, score);
+    const [supported] = await readSupportedScores(tx, [score.id]);
+    if (!supported) throw scoreNotFound();
+    const evidence = await loadEvidence(tx, supported);
     return assessmentPdfData.parse({
-      latestScore: reportScore(score, evidence),
+      latestScore: reportScore(supported, evidence),
       evidence: evidence.evidence,
-      feedbackReport: await loadReportFeedback(tx, score),
+      feedbackReport:
+        evidence.summary.scoringVersion === 3
+          ? null
+          : await loadReportFeedback(tx, score),
     });
   });
 }
@@ -787,11 +812,29 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
       where: { id: candidateProfileId },
       select: { targetRole: true },
     });
+    // Keep a newer completed private exploration reachable when publication
+    // falls back to an earlier sufficient result.
+    const newerPrivate =
+      score && !query.scoreId
+        ? await tx.candidateScore.findFirst({
+            where: {
+              candidateProfileId,
+              role: score.role,
+              collectionRun: { candidateProfileId, status: "done" },
+              OR: [
+                { scoredAt: { gt: score.scoredAt } },
+                { scoredAt: score.scoredAt, id: { gt: score.id } },
+              ],
+            },
+            select: { id: true },
+            orderBy: [{ scoredAt: "desc" }, { id: "desc" }],
+          })
+        : null;
     const history = score
       ? await tx.candidateScore.findMany({
           where: {
             candidateProfileId,
-            collectionRun: { candidateProfileId },
+            collectionRun: { candidateProfileId, status: "done" },
             role: score.role,
             OR: [
               { scoredAt: { lt: score.scoredAt } },
@@ -878,7 +921,20 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
     const eligibility = score
       ? await assessmentEligibility(tx, [score.id])
       : undefined;
+    const [supported] =
+      score && eligibility?.get(score.id) === null
+        ? await readSupportedScores(tx, [score.id])
+        : [];
+    const supportedEvidence = supported && (await loadEvidence(tx, supported));
     return CandidateReportSchema.parse({
+      newerPrivateScoreId: newerPrivate?.id,
+      supportedScore:
+        supported && supportedEvidence
+          ? {
+              ...reportScore(supported, supportedEvidence),
+              freshness: supportedEvidence.evidence.evidenceTrust.freshness,
+            }
+          : null,
       assessmentWithheldReason: score ? eligibility?.get(score.id) : null,
       candidateProfileId,
       targetRole,

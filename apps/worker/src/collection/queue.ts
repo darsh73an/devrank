@@ -262,24 +262,47 @@ export function startCollectionWorker(options: {
       }
       if (phase === "generating_feedback") {
         if (!scoreId) throw new Error("Missing score checkpoint");
-        await getCandidateFeedback(client, candidateProfileId, scoreId, {
-          assertActive: assertPhase("generating_feedback"),
-          collectionRunId,
-          openAI,
-          signal,
-        });
-        const advisory =
-          codeAnalysis &&
-          (await reviewCollectionRepositories({
-            client,
-            scope,
-            scoreId,
-            service: codeAnalysis,
-            cache,
-            checkConsent: state.checkConsent,
+        let advisory;
+        let advisoryUnavailable = false;
+        try {
+          await getCandidateFeedback(client, candidateProfileId, scoreId, {
+            assertActive: assertPhase("generating_feedback"),
+            collectionRunId,
+            openAI,
             signal,
-          }));
-        await state.advance("generating_feedback", "done", undefined, advisory);
+          });
+          advisory =
+            codeAnalysis &&
+            (await reviewCollectionRepositories({
+              client,
+              scope,
+              scoreId,
+              service: codeAnalysis,
+              cache,
+              checkConsent: state.checkConsent,
+              signal,
+            }));
+        } catch (error) {
+          if (
+            signal.aborted ||
+            error instanceof LeaseLost ||
+            error instanceof CollectionStopped ||
+            error instanceof RetryCollection ||
+            hasRetry
+          )
+            throw error;
+          // Only an exhausted advisory step may degrade. Finalization checks
+          // consent, lease, phase and the scoped deterministic checkpoint again.
+          advisoryUnavailable = true;
+          onError("worker_error");
+        }
+        await state.advance(
+          "generating_feedback",
+          "done",
+          undefined,
+          advisory,
+          advisoryUnavailable,
+        );
       }
     } catch (error) {
       if (signal.aborted || error instanceof LeaseLost) return deferForLease();

@@ -1,5 +1,6 @@
 import {
   assessmentEligibility,
+  readSupportedScores,
   requireEligibleAssessment,
 } from "./assessmentEligibility";
 import { createHash, randomBytes } from "node:crypto";
@@ -19,7 +20,11 @@ import {
   lockCandidateProfileForSharing,
   withCandidateProfile,
 } from "./candidateProfiles";
-import { findReportScore, presentScore } from "./candidateReports";
+import {
+  findReportScore,
+  presentScore,
+  loadAssessmentEvidence,
+} from "./candidateReports";
 
 const defaultLifetime = () =>
   z.coerce
@@ -174,17 +179,25 @@ export async function getPublicScorecard(value: unknown) {
     );
     const reason = eligibility.get(score.id);
     if (reason === undefined) throw notFound();
+    const [external] = await readSupportedScores(tx, [score.id]);
+    if (!reason && !external) throw notFound();
+    const visible = external ?? score;
+    const evidence =
+      !reason && external
+        ? (await loadAssessmentEvidence(tx, [external])).byScore.get(score.id)
+            ?.evidence
+        : undefined;
     const summary = CandidateEvidenceSummarySchema.safeParse(
-      score.evidenceSummary,
+      visible.evidenceSummary,
     ).data;
     const attribution = OwnershipAttributionSchema.safeParse(
       summary?.ownershipAttribution,
     ).data;
     const components = CandidateScoreSchema.shape.componentBreakdown.safeParse(
-      score.componentBreakdown,
+      visible.componentBreakdown,
     ).data;
     return PublicScorecardSchema.parse({
-      ...presentScore(score),
+      ...presentScore(visible),
       assessmentWithheldReason: reason,
       ...(reason
         ? {
@@ -195,6 +208,9 @@ export async function getPublicScorecard(value: unknown) {
             isInsufficientData: true,
           }
         : {
+            freshness: evidence?.evidenceTrust.freshness,
+            scoringVersion: summary?.scoringVersion,
+            scoringRuleVersion: summary?.scoringRuleVersion,
             verifiedOwnershipPlatforms: attribution?.bindings.map(
               ({ platform }) => platform,
             ),

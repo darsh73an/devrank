@@ -62,6 +62,26 @@ const gapLabels = {
   zero: "Observed zero",
 } as const;
 
+function AssessmentContext({
+  candidate,
+}: {
+  candidate: Pick<Candidate, "evidenceTrust" | "scoringRevision">;
+}) {
+  const revision = candidate.scoringRevision;
+  return (
+    <div className="text-xs text-foreground-muted">
+      Experimental · Evidence freshness{" "}
+      {candidate.evidenceTrust?.freshness ??
+        (candidate.evidenceTrust?.hasStaleEvidence ? "stale" : "unknown")}
+      <div>
+        {revision
+          ? `Formula v${revision.scoringVersion} · rule v${revision.scoringRuleVersion} · ${revision.scoringRuleHash.slice(0, 8)}`
+          : "Policy unknown"}
+      </div>
+    </div>
+  );
+}
+
 function ReviewScore({ value }: { value: number | null }) {
   return (
     <div className="review-score">
@@ -190,6 +210,7 @@ function DiscoveryFilters({
     value("minScore") && `Score ≥ ${value("minScore")}`,
     value("minDataTrust") && `Data Trust ≥ ${value("minDataTrust")}`,
     value("skills") && `Skills: ${value("skills")}`,
+    value("freshness") && `Freshness · ${value("freshness")}`,
     value("verifiedPlatform") && `Platform: ${value("verifiedPlatform")}`,
     value("evidenceAvailable") &&
       (value("evidenceAvailable") === "true"
@@ -329,6 +350,18 @@ function DiscoveryFilters({
               ))}
             </select>
           </Field>
+          <Field name="Evidence freshness">
+            <select
+              className={input}
+              name="freshness"
+              defaultValue={value("freshness")}
+            >
+              <option value="">Any freshness</option>
+              <option value="fresh">Fresh</option>
+              <option value="stale">Stale</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </Field>
           <Field name="Evidence">
             <select
               className={input}
@@ -344,6 +377,10 @@ function DiscoveryFilters({
       </details>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit">Apply filters</Button>
+        <p className={muted}>
+          Readiness is experimental. Score order groups candidates by role and
+          scoring policy. Unknown policies are unranked.
+        </p>
         <Link
           prefetch={false}
           className={`text-sm ${linkStyle}`}
@@ -421,6 +458,7 @@ export function Dossier({
         <div>
           <p className={muted}>Readiness</p>
           <strong>{candidate.readiness ?? "Unavailable"}</strong>
+          <AssessmentContext candidate={candidate} />
         </div>
         <div>
           <p className={muted}>Data Trust</p>
@@ -445,6 +483,13 @@ export function Dossier({
       </div>
       <div className="space-y-2 rounded-lg bg-surface-muted p-3 text-sm">
         <h3 className="font-semibold">Evidence coverage</h3>
+        {candidate.scoringRevision?.scoringVersion === 3 && (
+          <p>
+            Only directly attributed observations count. Manual totals and URL
+            checks are excluded. Missing optional evidence earns no points.
+            Missing required or unavailable weighted evidence prevents a total.
+          </p>
+        )}
         <p className={muted}>
           {candidate.assessmentWithheldReason}
           {candidate.isInsufficientData &&
@@ -645,6 +690,7 @@ export function ComparisonView({ result }: { result: Comparison }) {
                 <ReviewScore value={item.overallScore} />
                 <div className={`text-xs ${muted}`}>
                   {item.readiness ?? "Readiness unavailable"}
+                  <AssessmentContext candidate={item} />
                 </div>
               </td>
             ))}
@@ -976,7 +1022,10 @@ export function DiscoveryView({
                         </div>
                         <div>
                           <dt className={muted}>Readiness</dt>
-                          <dd>{item.readiness ?? "Unavailable"}</dd>
+                          <dd>
+                            {item.readiness ?? "Unavailable"}
+                            <AssessmentContext candidate={item} />
+                          </dd>
                         </div>
                         <div>
                           <dt className={muted}>Data Trust</dt>

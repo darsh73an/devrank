@@ -87,8 +87,9 @@ export function ShareControls({
           </Badge>
         </div>
         <p className={`text-sm ${muted}`}>
-          Anyone with the link can view the chosen snapshot’s score, readiness
-          and data trust. The link expires and can be revoked.
+          Anyone with the link can view the chosen snapshot’s supported score,
+          experimental readiness and data trust. The link expires and can be
+          revoked.
           {settings && " Turning off sharing also revokes the active link."}
         </p>
         {assessmentWithheldReason && (

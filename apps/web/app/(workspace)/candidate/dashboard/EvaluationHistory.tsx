@@ -281,7 +281,7 @@ export function AssessmentComparison({ report }: { report: Report }) {
                 </dd>
               </div>
               <div>
-                <dt className={muted}>Interview readiness</dt>
+                <dt className={muted}>Interview readiness · experimental</dt>
                 <dd>
                   {baseline.readiness ?? "Unavailable"} →{" "}
                   {score.readiness ?? "Unavailable"}

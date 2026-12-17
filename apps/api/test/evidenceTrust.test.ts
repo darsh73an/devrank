@@ -243,6 +243,7 @@ it("serializes provenance, freshness, ownership and observed failures independen
     JSON.parse(JSON.stringify(byScore.get("score")?.evidence)),
   );
   expect(report.evidenceTrust).toEqual({
+    freshness: "stale",
     provenance: ["fetched", "self_reported"],
     hasStaleEvidence: true,
     staleWarnings: [github, repository, deployment],
@@ -311,6 +312,7 @@ it("serializes provenance, freshness, ownership and observed failures independen
     },
   ]);
   expect(byScore.get("legacy")?.evidence.evidenceTrust).toEqual({
+    freshness: "unknown",
     provenance: [],
     hasStaleEvidence: false,
     hasUnavailableEvidence: true,

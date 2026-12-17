@@ -164,6 +164,8 @@ export function ComponentValue({
 }: {
   entry?: {
     rawScore: number | null;
+    weightedScore?: number | null;
+    effectiveWeight?: number;
     status: "missing" | "unavailable" | "observed";
     isLowerBound: boolean;
   };
@@ -187,6 +189,10 @@ export function ComponentValue({
               : rawScore === 0
                 ? "Observed zero"
                 : "Observed"}
+        {entry.effectiveWeight !== undefined &&
+          ` · ${percent(entry.effectiveWeight)} weight`}
+        {entry.weightedScore != null &&
+          ` · ${scoreText(entry.weightedScore)} points`}
       </div>
     </>
   );

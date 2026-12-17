@@ -45,6 +45,7 @@ const discoveryFields = [
   "readiness",
   "verifiedPlatform",
   "evidenceAvailable",
+  "freshness",
   "blindReview",
   "sort",
 ] as const;

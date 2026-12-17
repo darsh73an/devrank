@@ -49,9 +49,12 @@ export default function MethodologyPage() {
                 Default role weights
               </SectionHeader>
               <p>
-                Each role puts more weight on the work most relevant to it.
-                These are the default rule weights before any redistribution for
-                missing evidence.
+                Each role puts more weight on the work most relevant to it. The
+                table shows the default role rules. Private exploratory scores
+                use version 2. Version 3 scores for recruiters and shared
+                reports use only fetched evidence tied to verified accounts. URL
+                checks establish reachability alone, so version 3 excludes them
+                for everyone and scales the remaining weights to 100%.
               </p>
               <RoleWeights />
               <details className="border-t border-line pt-3">
@@ -59,7 +62,7 @@ export default function MethodologyPage() {
                   Scoring formulas and versions
                 </summary>
                 <p className="mt-2">
-                  Scoring version 2 uses fixed formulas. Each repository
+                  Both versions use deterministic formulas. Each repository
                   component uses the strongest eligible repository. Coding
                   Profile uses the strongest eligible coding platform. Each
                   assessment records its scoring version and the role-rule
@@ -119,7 +122,7 @@ export default function MethodologyPage() {
 
             <section className="ui-card" aria-labelledby="readiness">
               <SectionHeader id="readiness">
-                How to read readiness
+                How to read experimental readiness
               </SectionHeader>
               <dl className="divide-y divide-line [&>div]:grid [&>div]:gap-0.5 [&>div]:py-2 sm:[&>div]:grid-cols-[10rem_minmax(0,1fr)] [&_dt]:font-semibold [&_dt]:text-foreground">
                 <div>
@@ -154,16 +157,20 @@ export default function MethodologyPage() {
                 <p className="mt-2">
                   Missing means no source was supplied. Unavailable means the
                   source could not produce a result. A measured zero keeps its
-                  weight. Required components without an observation also keep
-                  their weight and contribute zero. Optional weight is
-                  redistributed proportionally to observed components.
+                  weight. In private version 2, required components without an
+                  observation also keep their weight and contribute zero.
+                  Optional weight is redistributed proportionally to observed
+                  components.
                 </p>
                 <p className="mt-2">
-                  Redistribution can raise a score when a weaker optional
-                  observation becomes unavailable. In one offline Frontend
-                  comparison, losing a successful deployment observation changed
-                  69.38 (Trainable) to 75.83 (Ready), while evidence coverage
-                  fell.
+                  In version 2, redistribution can raise a score when a weaker
+                  optional observation becomes unavailable. In one offline
+                  Frontend comparison, losing a successful deployment
+                  observation changed 69.38 (Trainable) to 75.83 (Ready), while
+                  evidence coverage fell. Version 3 gives 75.83 either way. All
+                  in-scope components keep their share. Missing optional
+                  evidence earns no points. Missing required evidence or
+                  unavailable weighted observations lead to Insufficient Data.
                 </p>
               </details>
             </section>
@@ -204,8 +211,8 @@ export default function MethodologyPage() {
                 technical assessment for hiring decisions.
               </p>
               <p>
-                The offline benchmark compared two scoring versions using 12
-                synthetic profiles and 44 paired comparisons across four roles.
+                The offline benchmark compared three scoring versions using 12
+                synthetic profiles and 76 paired comparisons across four roles.
                 It included zero independent human-reviewed assessments.
                 Accuracy against technical reviews and fairness across candidate
                 populations remain unvalidated.

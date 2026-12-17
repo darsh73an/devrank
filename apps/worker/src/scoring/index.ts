@@ -26,7 +26,10 @@ export {
 } from "./differences";
 
 export const SCORING_VERSION = 2;
-export type ScoringVersion = 1 | typeof SCORING_VERSION;
+// Preserve the exploratory formula and its feedback cache across rollout.
+export const SUPPORTED_SCORING_VERSION = 3;
+export type ScoringVersion =
+  1 | typeof SCORING_VERSION | typeof SUPPORTED_SCORING_VERSION;
 
 export const roleComponents = {
   sde: ["codingProfile", "projectDepth", "testingAndDocker", "githubActivity"],
@@ -152,7 +155,7 @@ function bestRepository(
   for (const repo of catalog.repositories) {
     const rawScore = evaluate(repo);
     const score =
-      version === 2 && hasTrivialImplementation(repo)
+      version >= 2 && hasTrivialImplementation(repo)
         ? Math.min(rawScore, 10)
         : rawScore;
     if (score > best) {
@@ -202,7 +205,7 @@ function scoreGithubActivity(
           : 0;
       const score = 80 * fraction(repo.commitCount, 100) + recency;
       const repetitiveHistory =
-        version === 2 &&
+        version >= 2 &&
         repo.detectedSignals.scanStatus === "complete" &&
         !repo.commitCountIsLowerBound &&
         repo.detectedSignals.qualityFlags?.some(

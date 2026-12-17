@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { AssessmentEvidenceTrustSchema } from "./evidenceTrust";
+import {
+  AssessmentEvidenceTrustSchema,
+  AssessmentFreshnessSchema,
+} from "./evidenceTrust";
 import {
   EmailSchema,
   HttpUrlSchema,
@@ -139,6 +142,7 @@ export const CandidateDiscoveryQuerySchema = PaginationQuerySchema.extend({
   readiness: CandidateReadinessSchema.optional(),
   verifiedPlatform: PlatformSchema.optional(),
   evidenceAvailable: QueryBooleanSchema.optional(),
+  freshness: AssessmentFreshnessSchema.optional(),
   blindReview: QueryBooleanSchema.optional(),
   sort: z.enum(["score", "trust", "recent"]).optional(),
 });
@@ -193,6 +197,12 @@ export const RecruiterMatchSummarySchema = z.object({
 });
 export type RecruiterMatchSummary = z.infer<typeof RecruiterMatchSummarySchema>;
 
+export const ScoringRevisionSchema = z.object({
+  scoringVersion: z.number().int().positive(),
+  scoringRuleVersion: z.number().int().positive(),
+  scoringRuleHash: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
 export const RecruiterCandidateSchema = CandidateDiscoveryItemSchema.omit({
   userId: true,
   location: true,
@@ -202,6 +212,7 @@ export const RecruiterCandidateSchema = CandidateDiscoveryItemSchema.omit({
   readiness: CandidateReadinessSchema.nullable(),
   evidenceAvailable: z.boolean(),
   evidenceTrust: AssessmentEvidenceTrustSchema.optional(),
+  scoringRevision: ScoringRevisionSchema.nullable().optional(),
   matchSummary: RecruiterMatchSummarySchema.optional(),
   skillOverlap: z.object({
     matched: z.array(z.string()),
@@ -211,6 +222,11 @@ export const RecruiterCandidateSchema = CandidateDiscoveryItemSchema.omit({
     z.object({
       key: z.string(),
       rawScore: z.number().min(0).max(100).nullable(),
+      weightedScore: ScoreComponentItemSchema.shape.weightedScore
+        .nullable()
+        .optional(),
+      effectiveWeight:
+        ScoreComponentItemSchema.shape.effectiveWeight.optional(),
       isRequired: z.boolean(),
       status: EvidenceCoverageSchema,
       isLowerBound: z.boolean(),

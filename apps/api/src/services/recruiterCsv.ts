@@ -24,7 +24,9 @@ export function evidenceCsvCells(item: {
     evidenceTrust?.provenance
       .map((source) => EVIDENCE_LABELS[source])
       .join(", "),
-    evidenceTrust?.hasStaleEvidence ? EVIDENCE_LABELS.stale : "",
+    evidenceTrust?.hasStaleEvidence
+      ? EVIDENCE_LABELS.stale
+      : (evidenceTrust?.freshness ?? ""),
     evidenceTrust?.hasUnavailableEvidence ? EVIDENCE_LABELS.unavailable : "",
     verifiedPlatforms?.join(", "),
     evidenceTrust?.hasVerifiedDeploymentReachability

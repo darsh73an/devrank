@@ -334,6 +334,148 @@ export async function createSyntheticBenchmark() {
       },
     );
     pair(
+      "sensitivity",
+      "deployment_omitted",
+      "Omit the URL and probe entirely",
+      extensive,
+      { ...full, deploymentUrls: [], deployments: [] },
+    );
+    pair(
+      "sensitivity",
+      "deployment_failure",
+      "Receive an HTTP 404 for the same URL",
+      extensive,
+      {
+        ...full,
+        deployments: [
+          { ...full.deployments![0], isReachable: false, httpStatus: 404 },
+        ],
+      },
+    );
+    const base = established.evidence;
+    const [repoAccount, practice] = base.platformAccounts!;
+    const [repoSnapshot] = base.platformSnapshots!;
+    const claim = {
+      ...practice,
+      isVerified: false,
+      manualStats: {
+        problemsSolved: 50000,
+        contestsParticipated: 10000,
+        contestRating: 10000,
+      },
+    };
+    pair(
+      "anti_gaming",
+      "manual_maximum",
+      "Replace established coding evidence with maximum valid unverified totals",
+      established,
+      {
+        ...base,
+        platformAccounts: [repoAccount, claim],
+        platformSnapshots: [repoSnapshot],
+      },
+    );
+    pair(
+      "anti_gaming",
+      "manual_mixed",
+      "Add an unverified maximum alongside an established fetched platform",
+      established,
+      {
+        ...base,
+        platformAccounts: [
+          repoAccount,
+          practice,
+          { ...claim, platform: "leetcode" },
+        ],
+      },
+    );
+    pair(
+      "anti_gaming",
+      "github_proof_missing",
+      "Keep observations without a GitHub proof at collection",
+      extensive,
+      {
+        ...full,
+        platformAccounts: [
+          { ...githubAccount, isVerified: false },
+          codingAccount,
+        ],
+      },
+    );
+    pair(
+      "fairness",
+      "private_only",
+      "A complete public listing with no public repository to inspect",
+      extensive,
+      {
+        ...full,
+        repositories: [],
+        platformSnapshots: [
+          {
+            ...github,
+            normalizedMetrics: {
+              ...github.normalizedMetrics,
+              repositories: [],
+              eligibleRepositoryCount: 0,
+              publicRepositoryCount: 0,
+              commitCount: 0,
+            },
+          },
+          coding,
+        ],
+      },
+    );
+    pair(
+      "sensitivity",
+      "one_positive_solve",
+      "Replace extensive coding evidence with one confirmed solve",
+      extensive,
+      {
+        ...full,
+        platformSnapshots: [
+          github,
+          {
+            ...coding,
+            normalizedMetrics: {
+              ...coding.normalizedMetrics,
+              problemsSolved: 1,
+              contestsParticipated: 0,
+              contestRating: null,
+            },
+          },
+        ],
+      },
+    );
+    pair(
+      "fairness",
+      "squashed_history",
+      "Same repository with one authored commit after squashing",
+      extensive,
+      {
+        ...full,
+        repositories: full.repositories?.map((repo) => ({
+          ...repo,
+          commitCount: 1,
+        })),
+        platformSnapshots: [
+          {
+            ...github,
+            normalizedMetrics: {
+              ...github.normalizedMetrics,
+              commitCount: full.repositories!.length,
+              repositories: (
+                github.normalizedMetrics.repositories as Record<
+                  string,
+                  unknown
+                >[]
+              ).map((repo) => ({ ...repo, commitCount: 1 })),
+            },
+          },
+          coding,
+        ],
+      },
+    );
+    pair(
       "fairness",
       "platform_swap",
       "Switch Codeforces to LeetCode with equal solve, contest and normalized rating contributions",
@@ -470,7 +612,7 @@ export async function createSyntheticBenchmark() {
   return {
     schemaVersion: 1 as const,
     kind: "synthetic" as const,
-    datasetId: "devrank-synthetic-v1",
+    datasetId: "devrank-synthetic-v2",
     cases,
     pairs,
   };

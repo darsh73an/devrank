@@ -65,9 +65,10 @@ export function ReportExport({
       aria-label="Report export"
       className="space-y-2 rounded-lg border border-line bg-surface px-3 py-2"
     >
-      {report.assessmentWithheldReason && (
-        <p className={muted}>Private exploratory report</p>
-      )}
+      <p className={muted}>
+        Private exploratory report · Includes personal evidence and experimental
+        readiness.
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" type="button" variant="secondary" onClick={download}>
           Download JSON

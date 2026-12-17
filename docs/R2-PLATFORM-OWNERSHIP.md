@@ -71,12 +71,10 @@ attributed. Manual inputs, deployment URLs or observations, and missing
 attribution can withhold the entire external assessment, including skills and
 readiness. A newly proven account never supplies attribution to an old score.
 Direct proof remains bounded by the provider identity and verification lifecycle.
-R3 needs to select the attributable evidence subset, recompute the score,
-coverage and readiness with its own versioned rules and field-level citations,
-define a deployment attribution model, and use the resulting evidence in
-ranking, filters, exports, comparisons and scorecards. R3 also needs to define
-when partial attribution is sufficient and how existing shares should behave
-after recalculation.
+[R3 supported scoring](SCORING.md#supported-assessments-and-publication-formula-v3)
+keeps these gates for historical assessments. New runs store a second result
+using proof-bound fetched rows. Manual totals and URL probes stay private.
+Existing links retain their original snapshot.
 
 ## Migration and operator recovery
 

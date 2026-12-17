@@ -301,7 +301,9 @@ export function JobEditor({
             </Field>
           </div>
           <fieldset className="space-y-1">
-            <legend className="text-xs font-medium">Accepted readiness</legend>
+            <legend className="text-xs font-medium">
+              Accepted readiness · experimental
+            </legend>
             <div className="flex flex-wrap gap-x-3 gap-y-1">
               {CandidateReadinessSchema.options.map((readiness) => (
                 <label

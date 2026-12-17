@@ -11,6 +11,7 @@ import {
 } from "@devrank/contracts";
 import type { Prisma, PrismaClient } from "../prisma";
 import { accountRevision } from "../collection/cache";
+import { SUPPORTED_SCORING_VERSION, type ScoringEvidence } from "./index";
 import { assessCandidate } from "./assessment";
 import {
   compareCandidateScores,
@@ -194,42 +195,79 @@ export function scoreCollectionRun(
       status: !incomplete && bindings.size ? "attributed" : "incomplete",
       bindings: [...bindings.values()],
     };
-    const assessment = assessCandidate(
+    const configuration = {
+      ...rule,
+      createdAt: rule.createdAt.toISOString(),
+      updatedAt: rule.updatedAt.toISOString(),
+    };
+    const inputs: ScoringEvidence = {
+      ...scope,
+      platformAccounts: platformAccounts.map((account) => ({
+        ...account,
+        isVerified: bindings.has(account.platform),
+      })),
+      deploymentUrls,
+      platformSnapshots: platformInputs.map((row) =>
+        PlatformSnapshotSummarySchema.parse({
+          ...row,
+          fetchedAt: row.fetchedAt.toISOString(),
+          createdAt: row.createdAt.toISOString(),
+        }),
+      ),
+      repositories: repositoryInputs.map((row) =>
+        RepositoryEvidenceSchema.parse({
+          ...row,
+          lastPushedAt: row.lastPushedAt?.toISOString() ?? null,
+          createdAt: row.createdAt.toISOString(),
+        }),
+      ),
+      deployments: probes.map((row) =>
+        DeploymentVerificationSchema.parse({
+          ...row,
+          verifiedAt: row.verifiedAt.toISOString(),
+          createdAt: row.createdAt.toISOString(),
+        }),
+      ),
+    };
+    const assessment = assessCandidate(configuration, inputs);
+    // A proof on one observation cannot authorize siblings from the same platform.
+    const supported = assessCandidate(
+      configuration,
       {
-        ...rule,
-        createdAt: rule.createdAt.toISOString(),
-        updatedAt: rule.updatedAt.toISOString(),
-      },
-      {
-        ...scope,
+        ...inputs,
         platformAccounts: platformAccounts.map((account) => ({
           ...account,
-          isVerified: bindings.has(account.platform),
+          isVerified: hasDirectOwnership(account),
         })),
-        deploymentUrls,
-        platformSnapshots: platformInputs.map((row) =>
-          PlatformSnapshotSummarySchema.parse({
-            ...row,
-            fetchedAt: row.fetchedAt.toISOString(),
-            createdAt: row.createdAt.toISOString(),
-          }),
+        platformSnapshots: inputs.platformSnapshots?.filter(
+          (row) =>
+            bindings.has(row.platform) &&
+            row.normalizedMetrics.ownershipProofId ===
+              bindings.get(row.platform)?.proofId,
         ),
-        repositories: repositoryInputs.map((row) =>
-          RepositoryEvidenceSchema.parse({
-            ...row,
-            lastPushedAt: row.lastPushedAt?.toISOString() ?? null,
-            createdAt: row.createdAt.toISOString(),
-          }),
-        ),
-        deployments: probes.map((row) =>
-          DeploymentVerificationSchema.parse({
-            ...row,
-            verifiedAt: row.verifiedAt.toISOString(),
-            createdAt: row.createdAt.toISOString(),
-          }),
+        repositories: inputs.repositories?.filter(
+          (row) =>
+            bindings.has("github") &&
+            row.detectedSignals.ownershipProofId ===
+              bindings.get("github")?.proofId,
         ),
       },
+      SUPPORTED_SCORING_VERSION,
     );
+    const used = supported.evidenceSummary.feedbackEvidence.observedPlatforms;
+    const supportedBindings = [...bindings.values()].filter(({ platform }) =>
+      used.includes(platform),
+    );
+    const supportedAssessment = {
+      ...supported,
+      evidenceSummary: {
+        ...supported.evidenceSummary,
+        ownershipAttribution: {
+          status: supportedBindings.length ? "attributed" : "incomplete",
+          bindings: supportedBindings,
+        },
+      },
+    };
     const { scoringVersion, scoringRuleVersion, scoringRuleHash } =
       assessment.evidenceSummary;
     const previous = assessment.isInsufficientData
@@ -238,6 +276,7 @@ export function scoreCollectionRun(
           where: {
             candidateProfileId,
             role,
+            collectionRun: { candidateProfileId, status: "done" },
             isInsufficientData: false,
             AND: [
               {
@@ -291,6 +330,7 @@ export function scoreCollectionRun(
           evidenceSummary: {
             ...assessment.evidenceSummary,
             ownershipAttribution,
+            supportedAssessment,
             difference,
           },
         },

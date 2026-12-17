@@ -1703,3 +1703,29 @@ describe("Redis evidence cache", () => {
     ).toContain("leetcode");
   }, 15_000);
 });
+
+it("finalizes the same deterministic checkpoint after exhausted advisory retries", async () => {
+  const runtime = await setup({}, { attempts: 2 });
+  const generate = vi.fn(async () => {
+    throw new Error("advisory unavailable");
+  });
+  await runtime.start({}, undefined, {
+    modelVersion: "test-advisory",
+    generate,
+  });
+  const profile = await candidate();
+  const run = await createRun(profile);
+  await runtime.enqueue(run.id);
+  const result = await terminal(run.id);
+  expect(generate).toHaveBeenCalledTimes(2);
+  expect(result.run.metadata).toMatchObject({ advisoryUnavailable: true });
+  const scores = await prisma.candidateScore.findMany({
+    where: { collectionRunId: run.id },
+    include: { feedbackReport: true },
+  });
+  expect(scores).toHaveLength(1);
+  expect(scores[0]).toMatchObject({
+    id: result.state.scoreId,
+    feedbackReport: null,
+  });
+});

@@ -532,3 +532,25 @@ it("keeps identity out of blind comparison selectors, comparison output and pipe
   expect(container.innerHTML).not.toContain(sentinel);
   expect(container.innerHTML).not.toContain(pipelineEntry.notes);
 });
+
+it("carries explicit freshness through discovery queries and marks experimental readiness", async () => {
+  const { filters, discovery } = getWorkspaceQuery({
+    tab: "discovery",
+    freshness: "unknown",
+  });
+  expect(discovery.data?.freshness).toBe("unknown");
+  await act(() =>
+    root.render(
+      <DiscoveryView
+        job={job}
+        blind
+        filters={filters}
+        items={candidates}
+        meta={meta}
+      />,
+    ),
+  );
+  expect(field<HTMLSelectElement>("freshness").value).toBe("unknown");
+  expect(container.textContent).toContain("Readiness is experimental");
+  expect(container.textContent).toContain("Evidence freshness unknown");
+});

@@ -7,6 +7,7 @@ import {
 } from "./assessment";
 import {
   AssessmentEvidenceTrustSchema,
+  AssessmentFreshnessSchema,
   EvidenceTrustSchema,
 } from "./evidenceTrust";
 import { CodeAnalysisReportSchema } from "./codeAnalysis";
@@ -67,6 +68,9 @@ const assessmentFields = CandidateScoreSchema.pick({
 });
 
 export const PublicScorecardSchema = assessmentFields.extend({
+  freshness: AssessmentFreshnessSchema.optional(),
+  scoringVersion: z.number().int().positive().optional(),
+  scoringRuleVersion: z.number().int().positive().optional(),
   confidenceLevel: assessmentFields.shape.confidenceLevel.nullable(),
   assessmentWithheldReason: z.string().nullable().optional(),
   verifiedOwnershipPlatforms: z.array(PlatformSchema).optional(),
@@ -276,6 +280,13 @@ export const CandidateReportSchema = CandidateAssessmentReportSchema.pick({
   targetRole: true,
 }).extend({
   assessmentWithheldReason: z.string().nullable().optional(),
+  newerPrivateScoreId: IdSchema.optional(),
+  supportedScore: ReportScoreSchema.omit({ collectionRunId: true })
+    .extend({
+      freshness: AssessmentFreshnessSchema.optional(),
+    })
+    .nullable()
+    .optional(),
   latestScore: ReportScoreSchema.nullable(),
   difference: CandidateScoreDifferenceSchema.nullable(),
   history: z.array(ScoreHistoryItemSchema),
@@ -294,6 +305,7 @@ export const CANDIDATE_REPORT_EXPORT_SCHEMA_VERSION = 1;
 
 export const CandidateReportExportDataSchema = CandidateReportSchema.pick({
   assessmentWithheldReason: true,
+  supportedScore: true,
   targetRole: true,
   difference: true,
   history: true,

@@ -23,7 +23,9 @@ export const EvidenceTrustSchema = z.object({
 });
 export type EvidenceTrust = z.infer<typeof EvidenceTrustSchema>;
 
+export const AssessmentFreshnessSchema = z.enum(["fresh", "stale", "unknown"]);
 export const AssessmentEvidenceTrustSchema = z.object({
+  freshness: AssessmentFreshnessSchema.optional(),
   provenance: z.array(EvidenceProvenanceSchema),
   hasStaleEvidence: z.boolean(),
   staleWarnings: z.array(EvidenceStaleWarningSchema).optional(),

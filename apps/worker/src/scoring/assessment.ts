@@ -1,5 +1,6 @@
 import {
   RoleScoringRuleSchema,
+  platformCapabilities,
   type CandidateReadiness,
   type ConfidenceLevel,
   type RoleScoringRule,
@@ -12,6 +13,7 @@ import {
   evaluateRunEvidence,
   roleComponents,
   SCORING_VERSION,
+  SUPPORTED_SCORING_VERSION,
   type ScoringVersion,
   type ScoringEvidence,
 } from "./index";
@@ -45,6 +47,36 @@ const round = (value: number, precision: number) =>
   Number(value.toFixed(precision));
 const knownSignals = (Object.keys(signalWeights) as Signal[]).sort(compareText);
 
+// Production verifies each row's proof binding before entering this pure policy.
+// Offline inputs use isVerified as the corresponding normalization attestation.
+function supportedInputs(evidence: ScoringEvidence): ScoringEvidence {
+  // Only platforms with a supported collector can have an outage.
+  const capabilities = platformCapabilities(true);
+  const accounts =
+    evidence.platformAccounts
+      ?.filter(
+        (account) =>
+          account.candidateProfileId === evidence.candidateProfileId &&
+          account.isVerified &&
+          capabilities[account.platform].automaticMetrics !== "unavailable",
+      )
+      .map((account) => ({ ...account, manualStats: null })) ?? [];
+  const platforms = new Set(accounts.map((account) => account.platform));
+  return {
+    candidateProfileId: evidence.candidateProfileId,
+    collectionRunId: evidence.collectionRunId,
+    platformAccounts: accounts,
+    platformSnapshots: evidence.platformSnapshots?.filter(
+      (snapshot) =>
+        snapshot.collectionMethod === "auto_fetched" &&
+        platforms.has(snapshot.platform),
+    ),
+    repositories: platforms.has("github") ? evidence.repositories : [],
+    github: platforms.has("github") ? evidence.github : undefined,
+    // Reachability is not evidence of authorship, even on HTTPS.
+  };
+}
+
 export function assessCandidate(
   input: unknown,
   evidence: ScoringEvidence,
@@ -52,9 +84,10 @@ export function assessCandidate(
 ) {
   const rule = parseActiveScoringRule(input);
   const { role, weights, thresholds, minEvidenceRules: minimums } = rule;
+  const supported = version === SUPPORTED_SCORING_VERSION;
   const { scores: evaluated, evidence: selected } = evaluateRunEvidence(
     role,
-    evidence,
+    supported ? supportedInputs(evidence) : evidence,
     version,
   );
   const { dataTrust, scoringVersion } = evaluated;
@@ -89,11 +122,15 @@ export function assessCandidate(
       ).length,
   );
   const required = new Set(minimums.requiredComponents);
-  const observedWeight = evaluated.components.reduce(
+  const components = evaluated.components.filter(
+    ({ key }) => !supported || key !== "deployedProjects" || required.has(key),
+  );
+  const budget = components.reduce((sum, { key }) => sum + weights[key], 0);
+  const observedWeight = components.reduce(
     (sum, { key, status }) => sum + (status === "observed" ? weights[key] : 0),
     0,
   );
-  const missingRequiredComponents = evaluated.components
+  const missingRequiredComponents = components
     .filter(({ key, status }) => status !== "observed" && required.has(key))
     .map(({ key }) => key);
   const requiredWeight = missingRequiredComponents.reduce(
@@ -106,35 +143,43 @@ export function assessCandidate(
     missingPlatforms.length > 0 ||
     platformShortfall > 0 ||
     repositoryShortfall > 0 ||
-    observedWeight === 0;
+    observedWeight === 0 ||
+    (supported &&
+      (missingRequiredComponents.length > 0 ||
+        components.some(
+          ({ key, status }) => status === "unavailable" && weights[key] > 0,
+        )));
   let points = 0;
-  const componentBreakdown = evaluated.components.map(
-    ({ key, score, notes }) => {
-      const isRequired = required.has(key);
-      const isAvailable = score !== null;
-      const weight = weights[key];
-      const effectiveWeight = !isAvailable
+  const componentBreakdown = components.map(({ key, score, notes }) => {
+    const isRequired = required.has(key);
+    const isAvailable = score !== null;
+    const weight = weights[key];
+    // V3 reserves every in-scope share, including absent optional coding.
+    const effectiveWeight = supported
+      ? budget
+        ? weight / budget
+        : 0
+      : !isAvailable
         ? isRequired
           ? weight
           : 0
         : observedWeight > 0
           ? (weight / observedWeight) * observedBudget
           : 0;
-      const weighted = (score ?? 0) * effectiveWeight;
-      points += weighted;
-      return {
-        key,
-        label: componentLabels[key],
-        rawScore: score ?? 0,
-        weight,
-        effectiveWeight: round(effectiveWeight, 6),
-        weightedScore: round(weighted, 2),
-        isRequired,
-        isAvailable,
-        notes,
-      };
-    },
-  );
+    const weighted = (score ?? 0) * effectiveWeight;
+    points += weighted;
+    return {
+      key,
+      label: componentLabels[key],
+      rawScore: score ?? 0,
+      weight,
+      effectiveWeight: round(effectiveWeight, 6),
+      weightedScore: round(weighted, 2),
+      isRequired,
+      isAvailable,
+      notes,
+    };
+  });
 
   const overallScore = isInsufficientData ? 0 : round(Math.min(100, points), 2);
   const readiness: CandidateReadiness = isInsufficientData
@@ -167,7 +212,7 @@ export function assessCandidate(
     platformShortfall,
     repositoryShortfall,
     observedPlatforms: observed,
-    components: evaluated.components.map(
+    components: components.map(
       ({ key, status, score, isLowerBound }, index) => ({
         key,
         status,

@@ -12,14 +12,18 @@ import {
 } from "../ai/structuredResponse";
 import { prisma } from "../db";
 import { Prisma, type CandidateScore } from "../generated/prisma/client";
-import { coverageSchema, presentScore } from "./candidateReports";
+import {
+  coverageSchema,
+  presentScore,
+  loadAssessmentEvidence,
+} from "./candidateReports";
 import {
   candidateReference,
   reviewComponents,
   currentGrant,
-  latestRoleScore,
   verifiedSkills,
 } from "./recruiterDiscovery";
+import { latestRoleScore, readSupportedScores } from "./assessmentEligibility";
 import { jobNotFound } from "./recruiterJobs";
 
 type ComparisonRow = Pick<
@@ -121,9 +125,20 @@ async function readComparison(
         });
 
       const byReference = new Map(rows.map((row) => [row.reference, row]));
-      const candidates = input.candidateIds.map((id) =>
-        project(byReference.get(id)!, blindReview, job.requiredSkills),
+      const evidence = await loadAssessmentEvidence(
+        tx,
+        await readSupportedScores(
+          tx,
+          rows.flatMap((row) => (row.id ? [row.id] : [])),
+        ),
       );
+      const candidates = input.candidateIds.map((id) => {
+        const row = byReference.get(id)!;
+        return {
+          ...project(row, blindReview, job.requiredSkills),
+          evidenceTrust: evidence.byScore.get(row.id)?.evidence.evidenceTrust,
+        };
+      });
       const assessed = candidates.filter(({ scoredAt }) => scoredAt !== null);
       const revisions = new Set(
         assessed.map(({ scoringRevision, components }) =>

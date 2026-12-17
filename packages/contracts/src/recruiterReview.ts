@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { EvidenceCoverageSchema } from "./candidateReport";
 import { IdSchema, IsoDateTimeSchema } from "./common";
-import { RecruiterCandidateSchema } from "./jobs";
+import { RecruiterCandidateSchema, ScoringRevisionSchema } from "./jobs";
 import {
   CreatePipelineEntrySchema,
   PipelineEntrySchema,
@@ -19,12 +19,6 @@ export const CompareCandidatesSchema = z.strictObject({
     .max(5)
     .refine((ids) => new Set(ids).size === ids.length),
   blindReview: z.boolean().optional(),
-});
-
-export const ScoringRevisionSchema = z.object({
-  scoringVersion: z.number().int().positive(),
-  scoringRuleVersion: z.number().int().positive(),
-  scoringRuleHash: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
 const comparisonComponent = ScoreComponentItemSchema.pick({

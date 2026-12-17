@@ -120,15 +120,24 @@ export async function createAssessmentPdf(report: Report, name: string | null) {
   write(
     `Developer Score: ${score.overallScore === null ? "Withheld (insufficient evidence)" : score.overallScore + " / 100"}`,
   );
-  write(`Interview readiness: ${score.readiness ?? "Unavailable"}`);
+  write(
+    `Experimental interview readiness: ${score.readiness ?? "Unavailable"}`,
+  );
   write(
     `Data Trust (fetched or deployment-check share): ${score.dataTrustScore === null ? "Unavailable" : Math.round(score.dataTrustScore * 100) + "%"}`,
   );
 
+  write(
+    `Evidence freshness: ${report.evidence.evidenceTrust?.freshness ?? "unknown"}`,
+  );
+  if (score.scoringVersion === 3)
+    write(
+      "Supported score from verified accounts. Manual totals and URL checks are excluded. Missing optional observations earn no points. Required gaps or unavailable weighted evidence prevent a total.",
+    );
   heading("Component scores");
   for (const component of score.componentBreakdown)
     write(
-      `${component.label}: ${component.rawScore === null ? component.status : (component.isLowerBound ? "at least " : "") + component.rawScore + " / 100"}`,
+      `${component.label}: ${component.rawScore === null ? component.status : (component.isLowerBound ? "at least " : "") + component.rawScore + " / 100"} (weight ${(component.effectiveWeight * 100).toFixed(2)}%${component.rawScore === null ? "" : ", " + component.weightedScore + " points"})`,
     );
 
   heading("Evidence sources and limitations");

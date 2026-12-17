@@ -1,4 +1,5 @@
 import {
+  CandidateScoreSchema,
   collectionEvidenceIssueMessage,
   CollectionEventLogSchema,
   PlatformSchema,
@@ -221,12 +222,32 @@ export function createCollectionState(
         reports: CodeAnalysisReport[];
         isCurrent: (tx: Prisma.TransactionClient) => Promise<boolean>;
       },
+      advisoryUnavailable = false,
     ) {
       return mutate(async ({ tx, run, state, record, append }) => {
         if (run.status === to) return;
         if (run.status !== from)
           throw new Error("Unexpected collection transition");
         await checkConsent(tx);
+        if (to === "done") {
+          const checkpoint =
+            state.scoreId &&
+            (await tx.candidateScore.findFirst({
+              where: { id: state.scoreId, candidateProfileId, collectionRunId },
+            }));
+          if (!checkpoint) throw new Error("Missing score checkpoint");
+          const validated = CandidateScoreSchema.parse({
+            ...checkpoint,
+            scoredAt: checkpoint.scoredAt.toISOString(),
+            createdAt: checkpoint.createdAt.toISOString(),
+          });
+          if (
+            !validated.componentBreakdown.length ||
+            !validated.evidenceSummary.readiness
+          )
+            throw new Error("Invalid score checkpoint");
+          if (advisoryUnavailable) record.advisoryUnavailable = true;
+        }
         if (to === "done" && codeAnalysis && (await codeAnalysis.isCurrent(tx)))
           record.codeAnalysisReports = codeAnalysis.reports;
         if (scoreId) state.scoreId = scoreId;
@@ -236,7 +257,9 @@ export function createCollectionState(
           scanning: "Scanning repositories and verifying deployments.",
           scoring: "Scoring collected evidence.",
           generating_feedback: "Generating candidate feedback.",
-          done: "Collection completed.",
+          done: advisoryUnavailable
+            ? "Scoring complete. Some advisory feedback is unavailable."
+            : "Collection completed.",
         };
         append(to, to, messages[to]);
         await tx.candidateProfile.update({

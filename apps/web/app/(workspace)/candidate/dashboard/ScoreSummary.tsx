@@ -89,13 +89,16 @@ export function ScoreSummary({
               </dd>
             </div>
             <div className="rounded-lg bg-surface-muted p-3">
-              <dt className="text-sm font-semibold">Interview readiness</dt>
+              <dt className="text-sm font-semibold">
+                Interview readiness · experimental
+              </dt>
               <dd className="my-1.5 text-lg font-semibold">
                 {readiness ?? "Unavailable"}
               </dd>
               <dd className={`text-xs ${muted}`}>
-                Evidence-based guidance for this role. Hiring decisions depend
-                on the employer.
+                Evidence freshness · {score.freshness ?? "unknown"}
+                {score.freshness === "stale" &&
+                  ". Review the observation dates."}
               </dd>
             </div>
             <div className="rounded-lg bg-surface-muted p-3">
@@ -108,10 +111,19 @@ export function ScoreSummary({
               <dd className={`text-xs ${muted}`}>
                 {dataTrustScore === null
                   ? "No trust ratio is available."
-                  : "Share of selected observations from fetched data or deployment checks."}
+                  : score.scoringVersion === 3
+                    ? "Fetched share of counted observations. Even one source can yield 100%."
+                    : "Share of selected observations from fetched data or deployment checks."}
               </dd>
             </div>
           </dl>
+          {score.scoringVersion === 3 && (
+            <p className="text-xs text-foreground-muted">
+              Supported score · formula v3 · rule v{score.scoringRuleVersion}.
+              Only verified account observations count. Self-reports and URL
+              checks are private.
+            </p>
+          )}
           {(readinessDetail || trustDetail) && (
             <div className="divide-y divide-line border-t border-line text-sm">
               {readinessDetail && (
@@ -156,7 +168,7 @@ export function ScoreSummary({
                 {overallScore !== null && <small>/ 100</small>}
               </p>
               <span className="mr-2 text-xs text-foreground-muted">
-                Interview readiness
+                Interview readiness · experimental
               </span>
               <Badge
                 variant={
@@ -174,7 +186,8 @@ export function ScoreSummary({
             {overallScore !== null && <ScoreRing value={overallScore} />}
           </div>
           <p className={`text-xs ${muted}`}>
-            Role suitability · {DEVELOPER_ROLE_METADATA[role].label} ·{" "}
+            Evidence freshness · {score.freshness ?? "unknown"} · Role
+            suitability · {DEVELOPER_ROLE_METADATA[role].label} ·{" "}
             <time dateTime={scoredAt}>{reportDate(scoredAt)}</time>
           </p>
         </div>

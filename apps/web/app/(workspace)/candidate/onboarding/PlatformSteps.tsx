@@ -355,7 +355,8 @@ export function PlatformSteps({
         <p className="text-sm text-foreground-muted">
           You can enter manual stats for linked coding platforms even if
           verification or automatic collection is unavailable. DevRank records
-          manual stats as self-reported.
+          manual stats as self-reported. They stay in your private assessment
+          and cannot raise your recruiter score.
         </p>
       )}
       {platforms.length > 0 && (

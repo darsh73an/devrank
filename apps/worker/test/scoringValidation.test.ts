@@ -95,7 +95,7 @@ describe("versioned offline benchmark", () => {
     const report = buildValidationReport({ ...benchmark, rules });
     const published = JSON.parse(
       readFileSync(
-        new URL("../../../docs/validation/synthetic-v1.json", import.meta.url),
+        new URL("../../../docs/validation/synthetic-v2.json", import.meta.url),
         "utf8",
       ),
     );
@@ -106,12 +106,13 @@ describe("versioned offline benchmark", () => {
     expect(report.dataset).toMatchObject({
       kind: "synthetic",
       baseCases: 12,
-      pairedComparisons: 44,
+      pairedComparisons: 76,
       humanReferences: 0,
     });
     for (const role of report.roles) {
       expect(role.references).toEqual({ score: 0, readiness: 0 });
       expect(role.policies).toEqual([
+        expect.objectContaining({ scoreMetrics: null, readinessMetrics: null }),
         expect.objectContaining({ scoreMetrics: null, readinessMetrics: null }),
         expect.objectContaining({ scoreMetrics: null, readinessMetrics: null }),
       ]);
@@ -227,6 +228,80 @@ describe("versioned offline benchmark", () => {
       ),
     ).toEqual([1, 1, 1]);
   });
+
+  it.each(rules)(
+    "keeps unsupported probes neutral and never rewards dropping positive coding for $role",
+    (rule) => {
+      const pair = (scenario: string) =>
+        benchmark.pairs.find(
+          (row) => row.scenario === scenario && row.baseline.role === rule.role,
+        )!;
+      const external = (scenario: string) =>
+        assessCandidate(rule, pair(scenario).variant.evidence, 3);
+      const supported = assessCandidate(
+        rule,
+        pair("deployment_omitted").baseline.evidence,
+        3,
+      );
+      expect(supported.isInsufficientData).toBe(false);
+      for (const scenario of [
+        "deployment_omitted",
+        "deployment_failure",
+        "deployment_unavailable",
+      ])
+        expect(external(scenario)).toEqual(supported);
+      const missing = external("coding_missing");
+      const low = external("one_positive_solve");
+      expect(low.isInsufficientData).toBe(false);
+      expect(missing.overallScore).toBeLessThanOrEqual(low.overallScore);
+      expect(missing.isInsufficientData).toBe(rule.role === "sde");
+      expect(external("coding_unavailable").isInsufficientData).toBe(true);
+      expect(external("private_only").isInsufficientData).toBe(true);
+      expect(external("github_proof_missing").isInsufficientData).toBe(true);
+      const mixed = pair("manual_mixed");
+      expect(external("manual_mixed")).toEqual(
+        assessCandidate(rule, mixed.baseline.evidence, 3),
+      );
+      const practiceOnly = {
+        ...mixed.baseline.evidence,
+        platformAccounts: [
+          ...mixed.baseline.evidence.platformAccounts!,
+          {
+            ...mixed.variant.evidence.platformAccounts![2],
+            platform: "codewars" as const,
+            isVerified: true,
+          },
+        ],
+      };
+      expect(assessCandidate(rule, practiceOnly, 3)).toEqual(
+        external("manual_mixed"),
+      );
+      const manual = pair("manual_maximum");
+      const onlyClaim = {
+        ...manual.variant.evidence,
+        repositories: [],
+        platformSnapshots: [],
+      };
+      expect(assessCandidate(rule, onlyClaim, 3).isInsufficientData).toBe(true);
+      const extreme = external("manual_maximum");
+      expect(extreme.evidenceSummary.feedbackEvidence.coding).toEqual([]);
+      expect(extreme.overallScore).toBeLessThanOrEqual(
+        assessCandidate(rule, manual.baseline.evidence, 3).overallScore,
+      );
+      const audited =
+        rule.role === "sde"
+          ? [42.98, 70.32]
+          : rule.role === "backend"
+            ? [69.21, 79.46]
+            : null;
+      if (audited)
+        expect(
+          [manual.baseline, manual.variant].map(
+            (row) => assessCandidate(rule, row.evidence, 2).overallScore,
+          ),
+        ).toEqual(audited);
+    },
+  );
 
   it("uses the exact pre-B3 policy and leaves supplied evidence untouched", () => {
     const rule = rules.find(({ role }) => role === "backend")!;

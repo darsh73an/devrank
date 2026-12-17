@@ -417,6 +417,18 @@ export function ReportView({
   const readiness = explainReadiness(score, report.evidence);
   const overview = (
     <div className="space-y-3">
+      {report.newerPrivateScoreId && (
+        <p className="text-sm">
+          A newer run lacked sufficient verified evidence. The earlier published
+          assessment remains selected.{" "}
+          <Link
+            className={linkStyle}
+            href={dashboardUrl(score.role, report.newerPrivateScoreId)}
+          >
+            Review the newer private result
+          </Link>
+        </p>
+      )}
       {viewingHistory && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge>Selected snapshot</Badge>
@@ -426,12 +438,64 @@ export function ReportView({
           </Link>
         </div>
       )}
+      <p className="text-sm font-medium">
+        Private exploratory assessment · formula{" "}
+        {score.scoringVersion ? "v" + score.scoringVersion : "unknown"}
+      </p>
       <ScoreSummary
-        score={score}
+        score={{
+          ...score,
+          freshness: report.evidence.evidenceTrust?.freshness,
+        }}
         readinessDetail={<ReadinessExplanation {...readiness} />}
         trustDetail={<TrustExplanation score={score} />}
         compact={section === "overview"}
       />
+      {report.supportedScore?.scoringVersion === 3 && (
+        <div className="rounded-lg border border-line bg-surface p-3 text-sm">
+          <strong>
+            Supported score for sharing ·{" "}
+            {report.supportedScore.overallScore ?? "Unavailable"} ·{" "}
+            {report.supportedScore.readiness}
+          </strong>
+          <p className={muted}>
+            Experimental readiness · Evidence freshness{" "}
+            {report.supportedScore.freshness ?? "unknown"} · formula v3 · rule v
+            {report.supportedScore.scoringRuleVersion}
+          </p>
+          <p>
+            Recruiters, scorecards and PDFs use only fetched observations tied
+            to verified ownership. Manual totals and deployment checks stay in
+            your private report.
+          </p>
+          <details className="mt-2">
+            <summary className="cursor-pointer font-medium">
+              Supported contributions
+            </summary>
+            <ul>
+              {report.supportedScore.componentBreakdown.map((item) => (
+                <li key={item.key}>
+                  {item.label} · {percent(item.effectiveWeight)} weight ·{" "}
+                  {item.rawScore === null
+                    ? item.status
+                    : scoreText(item.weightedScore) + " points"}
+                </li>
+              ))}
+            </ul>
+            <p>
+              Missing optional evidence earns no points. Missing required or
+              unavailable weighted evidence gives Insufficient Data. Points
+              round separately.
+            </p>
+          </details>
+        </div>
+      )}
+      {report.evidence.evidenceTrust?.hasUnavailableEvidence && (
+        <p className={muted}>
+          Review unavailable sources in evidence coverage. If you can confirm
+          access or correct a handle, you can request a new evaluation.
+        </p>
+      )}
     </div>
   );
   if (section === "overview") return overview;

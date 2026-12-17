@@ -239,6 +239,10 @@ describe("PostgreSQL scoring snapshots", () => {
     const { id } = await candidate("sde");
     const first = await run(id);
     const prior = await scoreCollectionRun(prisma, id, first.collectionRunId);
+    await prisma.collectionRun.update({
+      where: { id: first.collectionRunId },
+      data: { status: "done" },
+    });
     const empty = await prisma.collectionRun.create({
       data: { candidateProfileId: id },
     });

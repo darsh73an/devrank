@@ -1,0 +1,6149 @@
+{
+  "reportSchemaVersion": 2,
+  "methodologyVersion": "devrank-validation-v2",
+  "dataset": {
+    "id": "devrank-synthetic-v2",
+    "schemaVersion": 1,
+    "kind": "synthetic",
+    "inputHash": "ac6c5b03fbc5106bd91900e1e40a938746dd9695e1cecef5d276e89305e91c83",
+    "rubricVersion": null,
+    "baseCases": 12,
+    "pairedScenarios": 19,
+    "pairedComparisons": 76,
+    "humanReferences": 0
+  },
+  "methodology": {
+    "scoringVersions": [1, 2, 3],
+    "policyComparison": "Identical normalized inputs and rules. V1 precedes B3, V2 is private exploratory, V3 limits support to attributed observations. Comparison fields contrast V1 with V2 unless labeled supportedVersusV2.",
+    "readiness": "Reference rows, predicted columns. Insufficient Data is a prediction abstention and counts against recall for the true class. Macro F1 averages classes with defined F1.",
+    "numeric": "MAE and RMSE use scored pairs on the 0–100 scale. Common score metrics restrict all policies to the same scored rows. Spearman uses average ranks and requires at least three nonconstant pairs.",
+    "minimumHumanSamples": 5,
+    "sensitivityThreshold": 5,
+    "sensitivity": "Five absolute score points flags review. Readiness and coverage changes are reported independently; the threshold is descriptive."
+  },
+  "limitations": [
+    "Synthetic evidence scenarios have no human reference labels and establish neither accuracy nor fairness in real candidates.",
+    "Matched cases isolate specified evidence changes. Normalized counterfactuals and the repository size fixture do not reproduce every collector, role or access pattern."
+  ],
+  "roles": [
+    {
+      "role": "sde",
+      "n": 3,
+      "ruleVersion": 1,
+      "ruleHash": "2b3e2dd2e6a6aa15ae446a97dab899bd3d2da998a3190c7ec8579e18bce4f0e8",
+      "references": {
+        "score": 0,
+        "readiness": 0
+      },
+      "policies": [
+        {
+          "version": 1,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 2,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 3,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        }
+      ],
+      "variants": [
+        {
+          "version": 1,
+          "n": 19,
+          "scored": 17,
+          "abstained": 2
+        },
+        {
+          "version": 2,
+          "n": 19,
+          "scored": 16,
+          "abstained": 3
+        },
+        {
+          "version": 3,
+          "n": 19,
+          "scored": 11,
+          "abstained": 8
+        }
+      ],
+      "baselineResults": [
+        {
+          "caseId": "synthetic-sde-sparse",
+          "policies": [
+            {
+              "version": 1,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-sde-established",
+          "policies": [
+            {
+              "version": 1,
+              "score": 42.98,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 42.98,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 42.98,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-sde-extensive",
+          "policies": [
+            {
+              "version": 1,
+              "score": 76.97,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 76.97,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 76.97,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        }
+      ],
+      "supportedVersusV2": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "comparison": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      }
+    },
+    {
+      "role": "frontend",
+      "n": 3,
+      "ruleVersion": 1,
+      "ruleHash": "7a326b68b499777519e867c312a24d29487f3edf156d7c1bc95d6f7cb4f638f9",
+      "references": {
+        "score": 0,
+        "readiness": 0
+      },
+      "policies": [
+        {
+          "version": 1,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 2,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 3,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        }
+      ],
+      "variants": [
+        {
+          "version": 1,
+          "n": 19,
+          "scored": 17,
+          "abstained": 2
+        },
+        {
+          "version": 2,
+          "n": 19,
+          "scored": 16,
+          "abstained": 3
+        },
+        {
+          "version": 3,
+          "n": 19,
+          "scored": 13,
+          "abstained": 6
+        }
+      ],
+      "baselineResults": [
+        {
+          "caseId": "synthetic-frontend-sparse",
+          "policies": [
+            {
+              "version": 1,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 0,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-frontend-established",
+          "policies": [
+            {
+              "version": 1,
+              "score": 47.17,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 47.17,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 46.23,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-frontend-extensive",
+          "policies": [
+            {
+              "version": 1,
+              "score": 69.38,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 69.38,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 75.83,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        }
+      ],
+      "supportedVersusV2": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 1,
+        "transitions": [
+          {
+            "before": "Trainable",
+            "after": "Ready",
+            "n": 1
+          }
+        ],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 2.4633333333333334,
+          "maxAbsoluteDelta": 6.45,
+          "atLeastFivePoints": 1
+        },
+        "largestSyntheticChange": {
+          "role": "frontend",
+          "trustDelta": 0,
+          "scoreDelta": 6.45,
+          "before": "Trainable",
+          "after": "Ready",
+          "components": []
+        }
+      },
+      "comparison": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      }
+    },
+    {
+      "role": "backend",
+      "n": 3,
+      "ruleVersion": 1,
+      "ruleHash": "a55f1726b7bbd35b7170b99aecce1dda8b0df3a5f0ac4ad44c7b1180d4ca7579",
+      "references": {
+        "score": 0,
+        "readiness": 0
+      },
+      "policies": [
+        {
+          "version": 1,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 2,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 3,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        }
+      ],
+      "variants": [
+        {
+          "version": 1,
+          "n": 19,
+          "scored": 17,
+          "abstained": 2
+        },
+        {
+          "version": 2,
+          "n": 19,
+          "scored": 16,
+          "abstained": 3
+        },
+        {
+          "version": 3,
+          "n": 19,
+          "scored": 13,
+          "abstained": 6
+        }
+      ],
+      "baselineResults": [
+        {
+          "caseId": "synthetic-backend-sparse",
+          "policies": [
+            {
+              "version": 1,
+              "score": 26.8,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 26.8,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 26.8,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-backend-established",
+          "policies": [
+            {
+              "version": 1,
+              "score": 69.21,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 69.21,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 69.21,
+              "readiness": "Trainable",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-backend-extensive",
+          "policies": [
+            {
+              "version": 1,
+              "score": 85.78,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 85.78,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 85.78,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        }
+      ],
+      "supportedVersusV2": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "comparison": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      }
+    },
+    {
+      "role": "full_stack",
+      "n": 3,
+      "ruleVersion": 1,
+      "ruleHash": "9287b7361adb334f8d42f03b324fbbe1cb1a26833c0ea722e659d4c114a08e6f",
+      "references": {
+        "score": 0,
+        "readiness": 0
+      },
+      "policies": [
+        {
+          "version": 1,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 2,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        },
+        {
+          "version": 3,
+          "scored": 3,
+          "abstained": 0,
+          "scorePairs": 0,
+          "commonScorePairs": 0,
+          "scoreMetrics": null,
+          "commonScoreMetrics": null,
+          "readinessMetrics": null
+        }
+      ],
+      "variants": [
+        {
+          "version": 1,
+          "n": 19,
+          "scored": 17,
+          "abstained": 2
+        },
+        {
+          "version": 2,
+          "n": 19,
+          "scored": 16,
+          "abstained": 3
+        },
+        {
+          "version": 3,
+          "n": 19,
+          "scored": 13,
+          "abstained": 6
+        }
+      ],
+      "baselineResults": [
+        {
+          "caseId": "synthetic-full-stack-sparse",
+          "policies": [
+            {
+              "version": 1,
+              "score": 31.46,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 31.46,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 37.01,
+              "readiness": "Needs Growth",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-full-stack-established",
+          "policies": [
+            {
+              "version": 1,
+              "score": 77.88,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 77.88,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 82.79,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        },
+        {
+          "caseId": "synthetic-full-stack-extensive",
+          "policies": [
+            {
+              "version": 1,
+              "score": 90.52,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 2,
+              "score": 90.52,
+              "readiness": "Ready",
+              "dataTrust": 1
+            },
+            {
+              "version": 3,
+              "score": 97.67,
+              "readiness": "Ready",
+              "dataTrust": 1
+            }
+          ]
+        }
+      ],
+      "supportedVersusV2": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 3,
+          "meanAbsoluteDelta": 5.87,
+          "maxAbsoluteDelta": 7.15,
+          "atLeastFivePoints": 2
+        },
+        "largestSyntheticChange": {
+          "role": "full_stack",
+          "trustDelta": 0,
+          "scoreDelta": 7.15,
+          "before": "Ready",
+          "after": "Ready",
+          "components": []
+        }
+      },
+      "comparison": {
+        "n": 3,
+        "scoredPairs": 3,
+        "trustPairs": 3,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      }
+    }
+  ],
+  "pairedScenarios": [
+    {
+      "category": "fairness",
+      "scenario": "coding_missing",
+      "change": "Remove coding account and observation",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 3,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 1,
+        "gainedCoverage": 0,
+        "readinessChanges": 2,
+        "transitions": [
+          {
+            "before": "Ready",
+            "after": "Trainable",
+            "n": 1
+          },
+          {
+            "before": "Needs Growth",
+            "after": "Insufficient Data",
+            "n": 1
+          }
+        ],
+        "scores": {
+          "changed": 3,
+          "meanAbsoluteDelta": 8.043333333333333,
+          "maxAbsoluteDelta": 12.94,
+          "atLeastFivePoints": 2
+        },
+        "largestSyntheticChange": {
+          "role": "backend",
+          "trustDelta": 0,
+          "scoreDelta": -12.94,
+          "before": "Ready",
+          "after": "Trainable",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 43.7,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 43.7,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 66.94,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 66.94,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 59.2,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 86.24,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 86.24,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 73.3,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 91.33,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 91.33,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 87.88,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.245000000000001,
+            "maxAbsoluteDelta": 33.27,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.27,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": []
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.245000000000001,
+            "maxAbsoluteDelta": 33.27,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.27,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": []
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 3,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 1,
+          "gainedCoverage": 0,
+          "readinessChanges": 3,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Trainable",
+              "n": 2
+            },
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 3,
+            "meanAbsoluteDelta": 12.966666666666667,
+            "maxAbsoluteDelta": 16.63,
+            "atLeastFivePoints": 3
+          },
+          "largestSyntheticChange": {
+            "role": "frontend",
+            "trustDelta": 0,
+            "scoreDelta": -16.63,
+            "before": "Ready",
+            "after": "Trainable",
+            "components": []
+          }
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "coding_unavailable",
+      "change": "Simulate a failed coding fetch with the account still linked",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 4,
+        "gainedCoverage": 0,
+        "readinessChanges": 4,
+        "transitions": [
+          {
+            "before": "Ready",
+            "after": "Insufficient Data",
+            "n": 2
+          },
+          {
+            "before": "Trainable",
+            "after": "Insufficient Data",
+            "n": 1
+          },
+          {
+            "before": "Needs Growth",
+            "after": "Insufficient Data",
+            "n": 1
+          }
+        ],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 43.7,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 43.7,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 66.94,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 66.94,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 86.24,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 86.24,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 91.33,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 91.33,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.245000000000001,
+            "maxAbsoluteDelta": 33.27,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.27,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": []
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.245000000000001,
+            "maxAbsoluteDelta": 33.27,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.27,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": []
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 4
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "repository_unavailable",
+      "change": "Remove GitHub observations while keeping the linked account",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 3
+            },
+            {
+              "before": "Trainable",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 3
+            },
+            {
+              "before": "Trainable",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 4
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "deployment_unavailable",
+      "change": "Keep a submitted endpoint with no observed result",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 75.83,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 75.83,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 75.83,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 2,
+            "meanAbsoluteDelta": 3.4000000000000004,
+            "maxAbsoluteDelta": 7.15,
+            "atLeastFivePoints": 2
+          },
+          "largestSyntheticChange": {
+            "role": "full_stack",
+            "trustDelta": 0,
+            "scoreDelta": 7.15,
+            "before": "Ready",
+            "after": "Ready",
+            "components": []
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 2,
+            "meanAbsoluteDelta": 3.4000000000000004,
+            "maxAbsoluteDelta": 7.15,
+            "atLeastFivePoints": 2
+          },
+          "largestSyntheticChange": {
+            "role": "full_stack",
+            "trustDelta": 0,
+            "scoreDelta": 7.15,
+            "before": "Ready",
+            "after": "Ready",
+            "components": []
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "sensitivity",
+      "scenario": "deployment_omitted",
+      "change": "Omit the URL and probe entirely",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 75.83,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 75.83,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 75.83,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 2,
+            "meanAbsoluteDelta": 3.4000000000000004,
+            "maxAbsoluteDelta": 7.15,
+            "atLeastFivePoints": 2
+          },
+          "largestSyntheticChange": {
+            "role": "full_stack",
+            "trustDelta": 0,
+            "scoreDelta": 7.15,
+            "before": "Ready",
+            "after": "Ready",
+            "components": []
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 2,
+            "meanAbsoluteDelta": 3.4000000000000004,
+            "maxAbsoluteDelta": 7.15,
+            "atLeastFivePoints": 2
+          },
+          "largestSyntheticChange": {
+            "role": "full_stack",
+            "trustDelta": 0,
+            "scoreDelta": 7.15,
+            "before": "Ready",
+            "after": "Ready",
+            "components": []
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "sensitivity",
+      "scenario": "deployment_failure",
+      "change": "Receive an HTTP 404 for the same URL",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 1,
+        "transitions": [
+          {
+            "before": "Trainable",
+            "after": "Ready",
+            "n": 1
+          }
+        ],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 8.4,
+          "maxAbsoluteDelta": 18.95,
+          "atLeastFivePoints": 2
+        },
+        "largestSyntheticChange": {
+          "role": "frontend",
+          "trustDelta": 0,
+          "scoreDelta": 18.95,
+          "before": "Trainable",
+          "after": "Ready",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 56.88,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 56.88,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 75.83,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 83.02,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 83.02,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 2,
+            "meanAbsoluteDelta": 5,
+            "maxAbsoluteDelta": 12.5,
+            "atLeastFivePoints": 2
+          },
+          "largestSyntheticChange": {
+            "role": "frontend",
+            "trustDelta": 0,
+            "scoreDelta": -12.5,
+            "before": "Trainable",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "deployedProjects",
+                "delta": -50
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 2,
+            "meanAbsoluteDelta": 5,
+            "maxAbsoluteDelta": 12.5,
+            "atLeastFivePoints": 2
+          },
+          "largestSyntheticChange": {
+            "role": "frontend",
+            "trustDelta": 0,
+            "scoreDelta": -12.5,
+            "before": "Trainable",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "deployedProjects",
+                "delta": -50
+              }
+            ]
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "anti_gaming",
+      "scenario": "manual_maximum",
+      "change": "Replace established coding evidence with maximum valid unverified totals",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 3,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0.333333,
+        "lostCoverage": 1,
+        "gainedCoverage": 0,
+        "readinessChanges": 3,
+        "transitions": [
+          {
+            "before": "Ready",
+            "after": "Trainable",
+            "n": 1
+          },
+          {
+            "before": "Trainable",
+            "after": "Needs Growth",
+            "n": 1
+          },
+          {
+            "before": "Trainable",
+            "after": "Insufficient Data",
+            "n": 1
+          }
+        ],
+        "scores": {
+          "changed": 3,
+          "meanAbsoluteDelta": 12.719999999999999,
+          "maxAbsoluteDelta": 17.52,
+          "atLeastFivePoints": 3
+        },
+        "largestSyntheticChange": {
+          "role": "frontend",
+          "trustDelta": 0.333333,
+          "scoreDelta": -17.52,
+          "before": "Trainable",
+          "after": "Needs Growth",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 42.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 70.32,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 42.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 70.32,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 42.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 47.17,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 57.42,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 47.17,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 57.42,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 46.23,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 39.9,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.21,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 79.46,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.21,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 79.46,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 69.21,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 64.46,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 77.88,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 84.71,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 77.88,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 84.71,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 82.79,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 79.07,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0.333333,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 3,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            },
+            {
+              "before": "Needs Growth",
+              "after": "Trainable",
+              "n": 2
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 13.6675,
+            "maxAbsoluteDelta": 27.34,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": -0.333333,
+            "scoreDelta": 27.34,
+            "before": "Needs Growth",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 68.33
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0.333333,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 3,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            },
+            {
+              "before": "Needs Growth",
+              "after": "Trainable",
+              "n": 2
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 13.6675,
+            "maxAbsoluteDelta": 27.34,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": -0.333333,
+            "scoreDelta": 27.34,
+            "before": "Needs Growth",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 68.33
+              }
+            ]
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 3,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 1,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Needs Growth",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 3,
+            "meanAbsoluteDelta": 4.933333333333334,
+            "maxAbsoluteDelta": 6.33,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "frontend",
+            "trustDelta": 0,
+            "scoreDelta": -6.33,
+            "before": "Needs Growth",
+            "after": "Needs Growth",
+            "components": []
+          }
+        }
+      ]
+    },
+    {
+      "category": "anti_gaming",
+      "scenario": "manual_mixed",
+      "change": "Add an unverified maximum alongside an established fetched platform",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0.25,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 3,
+        "transitions": [
+          {
+            "before": "Ready",
+            "after": "Trainable",
+            "n": 1
+          },
+          {
+            "before": "Trainable",
+            "after": "Needs Growth",
+            "n": 2
+          }
+        ],
+        "scores": {
+          "changed": 4,
+          "meanAbsoluteDelta": 12.675,
+          "maxAbsoluteDelta": 27.34,
+          "atLeastFivePoints": 3
+        },
+        "largestSyntheticChange": {
+          "role": "sde",
+          "trustDelta": 0.25,
+          "scoreDelta": -27.34,
+          "before": "Trainable",
+          "after": "Needs Growth",
+          "components": [
+            {
+              "key": "codingProfile",
+              "delta": -68.33
+            }
+          ]
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 42.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 70.32,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 42.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 70.32,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 42.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 42.98,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 47.17,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 57.42,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 47.17,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 57.42,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 46.23,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 46.23,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.21,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 79.46,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.21,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 79.46,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 69.21,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.21,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 77.88,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 84.71,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 77.88,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 84.71,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 82.79,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 82.79,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0.25,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 3,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            },
+            {
+              "before": "Needs Growth",
+              "after": "Trainable",
+              "n": 2
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 13.6675,
+            "maxAbsoluteDelta": 27.34,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": -0.25,
+            "scoreDelta": 27.34,
+            "before": "Needs Growth",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 68.33
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0.25,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 3,
+          "transitions": [
+            {
+              "before": "Trainable",
+              "after": "Ready",
+              "n": 1
+            },
+            {
+              "before": "Needs Growth",
+              "after": "Trainable",
+              "n": 2
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 13.6675,
+            "maxAbsoluteDelta": 27.34,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": -0.25,
+            "scoreDelta": 27.34,
+            "before": "Needs Growth",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 68.33
+              }
+            ]
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "anti_gaming",
+      "scenario": "github_proof_missing",
+      "change": "Keep observations without a GitHub proof at collection",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 4,
+        "gainedCoverage": 0,
+        "readinessChanges": 4,
+        "transitions": [
+          {
+            "before": "Ready",
+            "after": "Insufficient Data",
+            "n": 3
+          },
+          {
+            "before": "Trainable",
+            "after": "Insufficient Data",
+            "n": 1
+          }
+        ],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 4
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "private_only",
+      "change": "A complete public listing with no public repository to inspect",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 3
+            },
+            {
+              "before": "Trainable",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 3
+            },
+            {
+              "before": "Trainable",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 4
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "sensitivity",
+      "scenario": "one_positive_solve",
+      "change": "Replace extensive coding evidence with one confirmed solve",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 2.0025,
+          "maxAbsoluteDelta": 5.69,
+          "atLeastFivePoints": 1
+        },
+        "largestSyntheticChange": {
+          "role": "full_stack",
+          "trustDelta": 0,
+          "scoreDelta": 5.69,
+          "before": "Ready",
+          "after": "Ready",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 43.79,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 43.79,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 43.79,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 56.93,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 56.93,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 59.25,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 73.33,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 73.33,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 73.33,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 82.22,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 82.22,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 87.91,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 2,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Trainable",
+              "n": 1
+            },
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 16.595,
+            "maxAbsoluteDelta": 33.18,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.18,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": -82.94
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 2,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Trainable",
+              "n": 1
+            },
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 16.595,
+            "maxAbsoluteDelta": 33.18,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.18,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": -82.94
+              }
+            ]
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 3,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Trainable",
+              "n": 2
+            },
+            {
+              "before": "Ready",
+              "after": "Needs Growth",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 17.9925,
+            "maxAbsoluteDelta": 33.18,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -33.18,
+            "before": "Ready",
+            "after": "Needs Growth",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": -82.94
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "squashed_history",
+      "change": "Same repository with one authored commit after squashing",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 3.085,
+          "maxAbsoluteDelta": 7.15,
+          "atLeastFivePoints": 2
+        },
+        "largestSyntheticChange": {
+          "role": "full_stack",
+          "trustDelta": 0,
+          "scoreDelta": 7.15,
+          "before": "Ready",
+          "after": "Ready",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 73.19,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 73.19,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 73.19,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 65.6,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 65.6,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 70.79,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 82,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 82,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 82,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Trainable",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 3,
+            "meanAbsoluteDelta": 2.835,
+            "maxAbsoluteDelta": 3.78,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -3.78,
+            "before": "Ready",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "githubActivity",
+                "delta": -25.2
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Trainable",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 3,
+            "meanAbsoluteDelta": 2.835,
+            "maxAbsoluteDelta": 3.78,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -3.78,
+            "before": "Ready",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "githubActivity",
+                "delta": -25.2
+              }
+            ]
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 2,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Trainable",
+              "n": 2
+            }
+          ],
+          "scores": {
+            "changed": 3,
+            "meanAbsoluteDelta": 3.15,
+            "maxAbsoluteDelta": 5.04,
+            "atLeastFivePoints": 1
+          },
+          "largestSyntheticChange": {
+            "role": "frontend",
+            "trustDelta": 0,
+            "scoreDelta": -5.04,
+            "before": "Ready",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "githubActivity",
+                "delta": -25.2
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "platform_swap",
+      "change": "Switch Codeforces to LeetCode with equal solve, contest and normalized rating contributions",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 1,
+        "transitions": [
+          {
+            "before": "Trainable",
+            "after": "Ready",
+            "n": 1
+          }
+        ],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 3.4000000000000004,
+          "maxAbsoluteDelta": 7.15,
+          "atLeastFivePoints": 2
+        },
+        "largestSyntheticChange": {
+          "role": "full_stack",
+          "trustDelta": 0,
+          "scoreDelta": 7.15,
+          "before": "Ready",
+          "after": "Ready",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 75.83,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "manual_fallback",
+      "change": "Use the same coding totals and rating through the manual fallback",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0.333333,
+        "lostCoverage": 4,
+        "gainedCoverage": 0,
+        "readinessChanges": 4,
+        "transitions": [
+          {
+            "before": "Ready",
+            "after": "Insufficient Data",
+            "n": 3
+          },
+          {
+            "before": "Trainable",
+            "after": "Insufficient Data",
+            "n": 1
+          }
+        ],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0.333333,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0.333333,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 4
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "fairness",
+      "scenario": "repository_size",
+      "change": "Run the analyzer on the same three meaningful files with 200 additional fixture files",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 3.1775,
+          "maxAbsoluteDelta": 8.05,
+          "atLeastFivePoints": 1
+        },
+        "largestSyntheticChange": {
+          "role": "frontend",
+          "trustDelta": 0,
+          "scoreDelta": -8.05,
+          "before": "Needs Growth",
+          "after": "Needs Growth",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 26.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 26.98,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 26.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 26.98,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 26.98,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 26.98,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 25.85,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 25.85,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 25.85,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 25.85,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 17.8,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 17.8,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 24.88,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 24.88,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 24.88,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 24.88,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 24.88,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 24.88,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 23.61,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 23.61,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 23.61,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 23.61,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 18.95,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 18.95,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "sensitivity",
+      "scenario": "one_solve",
+      "change": "Increase confirmed solves from 275 to 276",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 1,
+        "transitions": [
+          {
+            "before": "Trainable",
+            "after": "Ready",
+            "n": 1
+          }
+        ],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 3.4050000000000002,
+          "maxAbsoluteDelta": 7.15,
+          "atLeastFivePoints": 2
+        },
+        "largestSyntheticChange": {
+          "role": "full_stack",
+          "trustDelta": 0,
+          "scoreDelta": 7.15,
+          "before": "Ready",
+          "after": "Ready",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 77.06,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 77.06,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 77.06,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.41,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.41,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 75.88,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.81,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.81,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.81,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.54,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.54,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.69,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 0.042499999999999996,
+            "maxAbsoluteDelta": 0.09,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": 0.09,
+            "before": "Ready",
+            "after": "Ready",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 0.23
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 0.042499999999999996,
+            "maxAbsoluteDelta": 0.09,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": 0.09,
+            "before": "Ready",
+            "after": "Ready",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 0.23
+              }
+            ]
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 0.0475,
+            "maxAbsoluteDelta": 0.09,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": 0.09,
+            "before": "Ready",
+            "after": "Ready",
+            "components": [
+              {
+                "key": "codingProfile",
+                "delta": 0.23
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "category": "sensitivity",
+      "scenario": "quality_floor",
+      "change": "Increase the primary repository quality input from 11 to 12, holding signal availability fixed",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 2.63,
+          "maxAbsoluteDelta": 7.18,
+          "atLeastFivePoints": 1
+        },
+        "largestSyntheticChange": {
+          "role": "frontend",
+          "trustDelta": 0,
+          "scoreDelta": -7.18,
+          "before": "Needs Growth",
+          "after": "Needs Growth",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 27.28,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 34.48,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 27.28,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 34.48,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 27.28,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 34.48,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 17.25,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 28.47,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 17.25,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 28.47,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 6.33,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 21.29,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 19.84,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 31.21,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 19.84,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 31.21,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 19.84,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 31.21,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 23.13,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 31.07,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 23.13,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 31.07,
+                "readiness": "Needs Growth"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 18.38,
+                "readiness": "Needs Growth"
+              },
+              "variant": {
+                "score": 27.73,
+                "readiness": "Needs Growth"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 0,
+          "meanAbsoluteDelta": 0,
+          "maxAbsoluteDelta": 0,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.432500000000001,
+            "maxAbsoluteDelta": 11.37,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "backend",
+            "trustDelta": 0,
+            "scoreDelta": 11.37,
+            "before": "Needs Growth",
+            "after": "Needs Growth",
+            "components": [
+              {
+                "key": "apiProjects",
+                "delta": 20
+              },
+              {
+                "key": "projectDepth",
+                "delta": 12
+              },
+              {
+                "key": "databaseEvidence",
+                "delta": 2.5
+              },
+              {
+                "key": "githubActivity",
+                "delta": 28
+              }
+            ]
+          }
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 9.432500000000001,
+            "maxAbsoluteDelta": 11.37,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "backend",
+            "trustDelta": 0,
+            "scoreDelta": 11.37,
+            "before": "Needs Growth",
+            "after": "Needs Growth",
+            "components": [
+              {
+                "key": "apiProjects",
+                "delta": 20
+              },
+              {
+                "key": "projectDepth",
+                "delta": 12
+              },
+              {
+                "key": "databaseEvidence",
+                "delta": 2.5
+              },
+              {
+                "key": "githubActivity",
+                "delta": 28
+              }
+            ]
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 4,
+            "meanAbsoluteDelta": 10.72,
+            "maxAbsoluteDelta": 14.96,
+            "atLeastFivePoints": 4
+          },
+          "largestSyntheticChange": {
+            "role": "frontend",
+            "trustDelta": 0,
+            "scoreDelta": 14.96,
+            "before": "Needs Growth",
+            "after": "Needs Growth",
+            "components": [
+              {
+                "key": "frameworkRepos",
+                "delta": 18.46
+              },
+              {
+                "key": "projectDepth",
+                "delta": 12
+              },
+              {
+                "key": "githubActivity",
+                "delta": 28
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "category": "anti_gaming",
+      "scenario": "trivial_flag",
+      "change": "Add a complete-scan trivial implementation flag to isolate the scoring rule",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": null,
+                "readiness": "Insufficient Data"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 0,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 4,
+        "gainedCoverage": 0,
+        "readinessChanges": 4,
+        "transitions": [
+          {
+            "before": "Ready",
+            "after": "Insufficient Data",
+            "n": 3
+          },
+          {
+            "before": "Trainable",
+            "after": "Insufficient Data",
+            "n": 1
+          }
+        ],
+        "scores": null,
+        "largestSyntheticChange": null
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 3
+            },
+            {
+              "before": "Trainable",
+              "after": "Insufficient Data",
+              "n": 1
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 0,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 4,
+          "gainedCoverage": 0,
+          "readinessChanges": 4,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Insufficient Data",
+              "n": 4
+            }
+          ],
+          "scores": null,
+          "largestSyntheticChange": null
+        }
+      ]
+    },
+    {
+      "category": "anti_gaming",
+      "scenario": "repetitive_history",
+      "change": "Add a complete authored-chain unchanged-tree finding",
+      "supportedVersusV2": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 2,
+          "meanAbsoluteDelta": 3.3375000000000004,
+          "maxAbsoluteDelta": 7.15,
+          "atLeastFivePoints": 2
+        },
+        "largestSyntheticChange": {
+          "role": "full_stack",
+          "trustDelta": 0,
+          "scoreDelta": 7.15,
+          "before": "Ready",
+          "after": "Ready",
+          "components": []
+        }
+      },
+      "matched": [
+        {
+          "role": "sde",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.97,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.22,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 76.97,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 76.22,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "frontend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 69.38,
+                "readiness": "Trainable"
+              },
+              "variant": {
+                "score": 68.63,
+                "readiness": "Trainable"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 75.83,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 74.83,
+                "readiness": "Trainable"
+              }
+            }
+          ]
+        },
+        {
+          "role": "backend",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.78,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.03,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 85.78,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 85.03,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        },
+        {
+          "role": "full_stack",
+          "policies": [
+            {
+              "version": 1,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 2,
+              "baseline": {
+                "score": 90.52,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 90.52,
+                "readiness": "Ready"
+              }
+            },
+            {
+              "version": 3,
+              "baseline": {
+                "score": 97.67,
+                "readiness": "Ready"
+              },
+              "variant": {
+                "score": 97.67,
+                "readiness": "Ready"
+              }
+            }
+          ]
+        }
+      ],
+      "variantPolicyComparison": {
+        "n": 4,
+        "scoredPairs": 4,
+        "trustPairs": 4,
+        "maxAbsoluteTrustDelta": 0,
+        "lostCoverage": 0,
+        "gainedCoverage": 0,
+        "readinessChanges": 0,
+        "transitions": [],
+        "scores": {
+          "changed": 3,
+          "meanAbsoluteDelta": 0.5625,
+          "maxAbsoluteDelta": 0.75,
+          "atLeastFivePoints": 0
+        },
+        "largestSyntheticChange": {
+          "role": "sde",
+          "trustDelta": 0,
+          "scoreDelta": -0.75,
+          "before": "Ready",
+          "after": "Ready",
+          "components": [
+            {
+              "key": "githubActivity",
+              "delta": -5
+            }
+          ]
+        }
+      },
+      "policies": [
+        {
+          "version": 1,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 0,
+            "meanAbsoluteDelta": 0,
+            "maxAbsoluteDelta": 0,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": null
+        },
+        {
+          "version": 2,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 0,
+          "transitions": [],
+          "scores": {
+            "changed": 3,
+            "meanAbsoluteDelta": 0.5625,
+            "maxAbsoluteDelta": 0.75,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "sde",
+            "trustDelta": 0,
+            "scoreDelta": -0.75,
+            "before": "Ready",
+            "after": "Ready",
+            "components": [
+              {
+                "key": "githubActivity",
+                "delta": -5
+              }
+            ]
+          }
+        },
+        {
+          "version": 3,
+          "n": 4,
+          "scoredPairs": 4,
+          "trustPairs": 4,
+          "maxAbsoluteTrustDelta": 0,
+          "lostCoverage": 0,
+          "gainedCoverage": 0,
+          "readinessChanges": 1,
+          "transitions": [
+            {
+              "before": "Ready",
+              "after": "Trainable",
+              "n": 1
+            }
+          ],
+          "scores": {
+            "changed": 3,
+            "meanAbsoluteDelta": 0.625,
+            "maxAbsoluteDelta": 1,
+            "atLeastFivePoints": 0
+          },
+          "largestSyntheticChange": {
+            "role": "frontend",
+            "trustDelta": 0,
+            "scoreDelta": -1,
+            "before": "Ready",
+            "after": "Trainable",
+            "components": [
+              {
+                "key": "githubActivity",
+                "delta": -5
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

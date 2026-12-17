@@ -119,10 +119,17 @@ export function recommendNextSteps({
       ...report.evidence.deploymentVerifications,
     ].some(({ evidenceTrust }) => evidenceTrust?.freshness === "stale");
   if (stale) {
+    const sources = report.evidence.evidenceTrust?.staleWarnings?.map(
+      (warning) =>
+        warning.kind === "platform"
+          ? PLATFORM_METADATA[warning.platform].displayName
+          : warning.kind === "repository"
+            ? "repository scans"
+            : "deployment checks",
+    );
     items.push({
       title: "Review outdated assessment evidence",
-      reason:
-        "Some stored observations are older than their evidence freshness policy. Refresh changed sources in a future evaluation.",
+      reason: `Check ${sources?.length ? sources.join(", ") : "the dated observations"} before requesting another evaluation. Refresh only if the evidence has changed.`,
       href: "#evidence-coverage",
       action: "Review evidence",
     });

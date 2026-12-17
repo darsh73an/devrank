@@ -1,3 +1,5 @@
+import { seedScoringRules } from "../prisma/seed";
+import { scoreCollectionRun } from "../../worker/src/scoring/persistence";
 import { attributedGithub } from "./ownershipFixture";
 import { createHash, randomUUID } from "node:crypto";
 import express from "express";
@@ -373,6 +375,8 @@ describe("recruiter API", () => {
       {
         key: "apiProjects",
         rawScore: 80,
+        effectiveWeight: 1,
+        weightedScore: 80,
         isRequired: true,
         status: "observed",
         isLowerBound: false,
@@ -513,9 +517,9 @@ describe("recruiter API", () => {
     expect(named.text).toContain('""Candidate""');
     expect(named.text).not.toContain("private@example.test");
     expect(named.text.split("\r\n")[0]).toBe(
-      '"candidateReference","name","role","score","readiness","dataTrust","skills","assessmentWithheldReason","evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"',
+      '"candidateReference","name","role","score","experimentalReadiness","scoringVersion","ruleVersion","ruleHash","dataTrust","skills","assessmentWithheldReason","evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"',
     );
-    expect(named.text).toContain(',"Fetched","","","github",""\r\n');
+    expect(named.text).toContain(',"Fetched","unknown","","github",""\r\n');
     expect(named.headers["cache-control"]).toBe("no-store");
     const blind = await request(app)
       .get(path)
@@ -1334,7 +1338,7 @@ describe("Day 25 recruiter review", () => {
     expect(exported.text.split("\r\n")[0]).toContain(
       '"evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"',
     );
-    expect(exported.text).toContain(',"Fetched","","","github",""\r\n');
+    expect(exported.text).toContain(',"Fetched","unknown","","github",""\r\n');
     expect(exported.headers["x-export-truncated"]).toBe("false");
     await prisma.candidateResume.create({
       data: { candidateProfileId: a.id, content: Uint8Array.from([1, 2, 3]) },
@@ -1618,4 +1622,359 @@ it("withholds the same exploratory candidate across ranking, filters, comparison
   expect(
     (await ownerReport(now.id).expect(200)).body.data.latestScore.overallScore,
   ).toBe(99);
+});
+
+it("publishes only finalized assessments, keeps pins and ignores late older completions", async () => {
+  const label = "publication";
+  const profile = await reviewCandidate(label);
+  const previous = await reviewScore(profile.id, 91);
+  const next = await reviewScore(profile.id, 62, {
+    scoredAt: new Date("2026-11-22"),
+  });
+  const status = async (
+    row: typeof next,
+    status: "done" | "failed" | "generating_feedback",
+  ) =>
+    prisma.collectionRun.update({
+      where: { id: row.collectionRunId },
+      data: { status },
+    });
+  const read = async () =>
+    (await request(app).get("/api/v1/report").set(headers(label)).expect(200))
+      .body.data.latestScore;
+  const detail = async () =>
+    (
+      await request(app)
+        .get(candidates + "/" + profile.id)
+        .query({ blindReview: false })
+        .set(headers())
+        .expect(200)
+    ).body.data;
+  await status(next, "failed");
+  await status(previous, "generating_feedback");
+  expect(await read()).toBeNull();
+  expect((await detail()).overallScore).toBeNull();
+  await status(previous, "done");
+  expect((await read()).overallScore).toBe(91);
+  expect((await detail()).overallScore).toBe(91);
+  const job = await openJob();
+  await shortlist(job, profile.id).expect(201);
+  await consent(label, "scorecard_sharing", true).expect(200);
+  const publish = (scoreId?: string) =>
+    request(app)
+      .post("/api/v1/candidate/scorecard/share")
+      .set(headers(label))
+      .send({ scoreId });
+  await publish(next.id).expect(409);
+  const link = (await publish().expect(201)).body.data.path;
+  await status(next, "generating_feedback");
+  expect((await read()).id).toBe(previous.id);
+  const older = await reviewScore(profile.id, 85, {
+    scoredAt: new Date("2026-11-21"),
+  });
+  await status(older, "generating_feedback");
+  await status(next, "done");
+  await status(older, "done");
+  const insufficient = await reviewScore(profile.id, 0, {
+    scoredAt: new Date("2026-11-23"),
+    insufficient: true,
+  });
+  expect((await read()).id).toBe(next.id);
+  expect(
+    (await request(app).get("/api/v1/report").set(headers(label)).expect(200))
+      .body.data.newerPrivateScoreId,
+  ).toBe(insufficient.id);
+  expect((await detail()).overallScore).toBe(62);
+  expect(
+    (await request(app).get(link).expect(200)).body.data.overallScore,
+  ).toBe(91);
+  expect(
+    await prisma.pipelineEntry.findFirst({
+      where: { jobPostingId: job, candidateProfileId: profile.id },
+    }),
+  ).toMatchObject({ candidateScoreId: previous.id });
+});
+
+it("filters fresh, stale and unknown citations before pagination and export", async () => {
+  const selected = new Map<string, string>();
+  for (const [status, age] of [
+    ["fresh", 1],
+    ["stale", 91],
+    ["unknown", -1],
+  ] as const) {
+    const { id } = await reviewCandidate("age-" + status);
+    selected.set(status, id);
+    await reviewScore(id, 81, {
+      repositoryObservedAt: new Date(Date.now() - age * 86400000),
+    });
+  }
+  for (const [freshness, id] of selected) {
+    const query = { freshness, blindReview: false, limit: 100 };
+    const { body } = await getCandidates(query).expect(200);
+    expect(body.data).toContainEqual(
+      expect.objectContaining({
+        candidateProfileId: id,
+        evidenceTrust: expect.objectContaining({ freshness }),
+      }),
+    );
+    const csv = await request(app)
+      .get(candidates + "/export.csv")
+      .query(query)
+      .set(headers())
+      .expect(200);
+    expect(csv.text).toContain(id);
+    for (const other of selected.values())
+      if (other !== id) expect(csv.text).not.toContain(other);
+    expect(
+      (await getCandidates({ ...query, limit: 1 }).expect(200)).body.meta.total,
+    ).toBe(body.meta.total);
+  }
+  await getCandidates({ freshness: "yesterday" }).expect(400);
+});
+
+it("uses only supported fields in mixed-source discovery, filters, CSV, comparison and pinned shares", async () => {
+  await seedScoringRules(prisma);
+  const profiles = await Promise.all(
+    ["mixed-max", "mixed-control"].map(async (label) => {
+      const { id: candidateProfileId } = await reviewCandidate(label);
+      const proof = (await attributedGithub(candidateProfileId)).bindings[0];
+      if (label === "mixed-max")
+        await prisma.platformAccount.create({
+          data: {
+            candidateProfileId,
+            platform: "leetcode",
+            handle: "claim",
+            collectionMethod: "manual_entry",
+            manualStats: {
+              problemsSolved: 50000,
+              contestsParticipated: 10000,
+              contestRating: 10000,
+            },
+          },
+        });
+      const { id: collectionRunId } = await prisma.collectionRun.create({
+        data: { candidateProfileId, status: "done" },
+      });
+      for (const key of ["a", "b", "c"])
+        await prisma.repositoryEvidence.create({
+          data: {
+            candidateProfileId,
+            collectionRunId,
+            repoFullName: proof.handle + "/" + key,
+            repoUrl: "https://github.com/" + proof.handle + "/" + key,
+            qualityScore: key === "c" ? 100 : 80,
+            detectedSignals: {
+              ownershipProofId: key === "c" ? "unrelated" : proof.proofId,
+              scanStatus: "complete",
+              signals: [
+                "api_routes",
+                "frontend_framework",
+                "database_schema",
+                "database_migrations",
+                "unit_tests",
+                "integration_tests",
+                "ci_cd",
+                "dockerfile",
+                "compose",
+              ],
+              provenance: {
+                treeSha: key.repeat(40),
+                commitSha: sha,
+                source: "github_rest",
+              },
+            },
+          },
+        });
+      const stored = await scoreCollectionRun(
+        prisma,
+        candidateProfileId,
+        collectionRunId,
+      );
+      expect(
+        await scoreCollectionRun(prisma, candidateProfileId, collectionRunId),
+      ).toEqual(stored);
+      return { id: candidateProfileId, stored, proof };
+    }),
+  );
+  const [max, control] = profiles;
+  const read = async () =>
+    (
+      await request(app)
+        .get("/api/v1/report")
+        .set(headers("mixed-max"))
+        .expect(200)
+    ).body.data;
+  const report = await read();
+  expect(report.latestScore.overallScore).toBeGreaterThan(
+    report.supportedScore.overallScore,
+  );
+  expect(report.evidence.codingObservations[0].origin).toBe("self_reported");
+  expect(report.supportedScore).toMatchObject({
+    overallScore: 84.71,
+    scoringVersion: 3,
+    dataTrustScore: 1,
+    evidenceSummary: { repositoriesAnalyzed: 2 },
+  });
+  const job = await openJob();
+  const detail = async () =>
+    (
+      await request(app)
+        .get(candidates + "/" + max.id)
+        .query({ jobId: job, blindReview: false })
+        .set(headers())
+        .expect(200)
+    ).body.data;
+  expect(await detail()).toMatchObject({
+    overallScore: 84.71,
+    verifiedPlatforms: ["github"],
+    evidenceTrust: { freshness: "fresh", provenance: ["fetched"] },
+  });
+  const compared = (await compare(job, [max.id, control.id]).expect(200)).body
+    .data;
+  expect(
+    compared.candidates.map(
+      (item: { overallScore: number }) => item.overallScore,
+    ),
+  ).toEqual([84.71, 84.71]);
+  const query = { jobId: job, blindReview: false, minScore: 85 };
+  const csv = await request(app)
+    .get(candidates + "/export.csv")
+    .query(query)
+    .set(headers())
+    .expect(200);
+  expect(csv.text).not.toContain(max.id);
+  expect((await getCandidates(query).expect(200)).body.data).not.toContainEqual(
+    expect.objectContaining({ candidateProfileId: max.id }),
+  );
+  await consent("mixed-max", "scorecard_sharing", true).expect(200);
+  const link = (
+    await request(app)
+      .post("/api/v1/candidate/scorecard/share")
+      .set(headers("mixed-max"))
+      .send({ scoreId: max.stored.id })
+      .expect(201)
+  ).body.data.path;
+  expect((await request(app).get(link).expect(200)).body.data).toMatchObject({
+    overallScore: 84.71,
+    scoringVersion: 3,
+    freshness: "fresh",
+    componentCoverage: { observed: 5, total: 6 },
+  });
+  await prisma.platformAccount.update({
+    where: { id: max.proof.accountId },
+    data: { isVerified: false },
+  });
+  expect((await detail()).overallScore).toBeNull();
+  expect(
+    (await request(app).get(link).expect(200)).body.data.overallScore,
+  ).toBeNull();
+  expect((await read()).supportedScore).toBeNull();
+  expect((await read()).latestScore.overallScore).toBe(
+    report.latestScore.overallScore,
+  );
+});
+
+it("uses the timestamp and metrics of the proof-bound coding row and rechecks its expiry", async () => {
+  await seedScoringRules(prisma);
+  const label = "coding-citations";
+  const { id: candidateProfileId } = await reviewCandidate(label, "backend");
+  const { id: collectionRunId } = await prisma.collectionRun.create({
+    data: { candidateProfileId, status: "done" },
+  });
+  const scope = { candidateProfileId, collectionRunId };
+  const github = (await attributedGithub(candidateProfileId)).bindings[0];
+  await prisma.repositoryEvidence.create({
+    data: {
+      ...scope,
+      repoFullName: github.handle + "/project",
+      repoUrl: "https://github.com/" + github.handle + "/project",
+      qualityScore: 60,
+      commitCount: 100,
+      detectedSignals: {
+        signals: ["api_routes", "database_schema", "unit_tests"],
+        scanStatus: "complete",
+        ownershipProofId: github.proofId,
+        provenance: { source: "github_rest", commitSha: sha, treeSha: sha },
+      },
+    },
+  });
+  const proofId = randomUUID();
+  const handle = "verified" + proofId.slice(0, 8);
+  const account = await prisma.platformAccount.create({
+    data: {
+      candidateProfileId,
+      platform: "codeforces",
+      handle,
+      proofId,
+      proofSource: "challenge",
+      verifiedAt: new Date(0),
+      proofExpiresAt: new Date(Date.now() + 86400000),
+      isVerified: true,
+      collectionMethod: "hybrid",
+      manualStats: { problemsSolved: 50000 },
+    },
+  });
+  for (const valid of [true, false])
+    await prisma.platformSnapshot.create({
+      data: {
+        ...scope,
+        platform: "codeforces",
+        collectionMethod: "auto_fetched",
+        rawPayload: {},
+        trustWeight: 1,
+        fetchedAt: new Date(Date.now() - (valid ? 15 : 1) * 86400000),
+        normalizedMetrics: {
+          handle,
+          ownershipProofId: valid ? proofId : "other",
+          problemsSolved: valid ? 30 : 300,
+          provenance: { source: "codeforces_api" },
+        },
+      },
+    });
+  await scoreCollectionRun(prisma, candidateProfileId, collectionRunId);
+  const query = {
+    targetRole: "backend",
+    blindReview: false,
+    verifiedPlatform: "codeforces",
+  };
+  const detail = async () =>
+    (
+      await request(app)
+        .get(candidates + "/" + candidateProfileId)
+        .set(headers())
+        .query({ blindReview: false })
+        .expect(200)
+    ).body.data;
+  const result = await detail();
+  expect(result.components).toContainEqual(
+    expect.objectContaining({
+      key: "codingProfile",
+      rawScore: 7,
+      weightedScore: 1.05,
+    }),
+  );
+  expect(result.evidenceTrust).toMatchObject({
+    freshness: "stale",
+    staleWarnings: [
+      { kind: "platform", platform: "codeforces", thresholdDays: 14 },
+    ],
+  });
+  expect(
+    (await getCandidates({ ...query, freshness: "stale" }).expect(200)).body
+      .data,
+  ).toContainEqual(expect.objectContaining({ candidateProfileId }));
+  expect(
+    (await getCandidates({ ...query, freshness: "fresh" }).expect(200)).body
+      .data,
+  ).not.toContainEqual(expect.objectContaining({ candidateProfileId }));
+  await prisma.platformAccount.update({
+    where: { id: account.id },
+    data: { proofExpiresAt: new Date(Date.now() - 1000) },
+  });
+  expect(await detail()).toMatchObject({
+    overallScore: null,
+    readiness: null,
+    components: [],
+    verifiedPlatforms: [],
+  });
 });

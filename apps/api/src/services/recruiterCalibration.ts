@@ -1,4 +1,7 @@
-import { assessmentWithheldReason } from "./assessmentEligibility";
+import {
+  assessmentWithheldReason,
+  supportedScores,
+} from "./assessmentEligibility";
 import { RecruiterCalibrationSchema } from "@devrank/contracts";
 import { prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
@@ -31,7 +34,7 @@ export async function getRecruiterCalibration(recruiterProfileId: string) {
       JOIN "JobPosting" job ON job.id = entry."jobPostingId"
       JOIN "CandidateProfile" profile ON profile.id = entry."candidateProfileId"
       JOIN "User" owner ON owner.id = profile."userId"
-      JOIN "CandidateScore" score ON score.id = entry."candidateScoreId"
+      JOIN ${supportedScores} score ON score.id = entry."candidateScoreId"
         AND score."candidateProfileId" = profile.id AND score.role = job."targetRole"
       JOIN "CollectionRun" run ON run.id = score."collectionRunId"
         AND run."candidateProfileId" = profile.id

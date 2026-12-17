@@ -11,7 +11,7 @@ import { readinessMetrics, scoreMetrics, type ScorePair } from "./metrics";
 import type { HumanReference, ReviewedDataset } from "./reviewed";
 import { createSyntheticBenchmark, type BenchmarkCase } from "./synthetic";
 
-const policies = [1, 2] as const satisfies readonly ScoringVersion[];
+const policies = [1, 2, 3] as const satisfies readonly ScoringVersion[];
 const sensitivityThreshold = 5;
 const minimumHumanSamples = 5;
 type Assessment = ReturnType<typeof assessCandidate>;
@@ -43,10 +43,10 @@ function comparison(
         : Number((after.overallScore - before.overallScore).toFixed(2)),
     before: before.evidenceSummary.readiness,
     after: after.evidenceSummary.readiness,
-    components: before.componentBreakdown.flatMap((item, index) => {
-      const next = after.componentBreakdown[index];
+    components: before.componentBreakdown.flatMap((item) => {
+      const next = after.componentBreakdown.find(({ key }) => key === item.key);
       return item.isAvailable &&
-        next.isAvailable &&
+        next?.isAvailable &&
         item.rawScore !== next.rawScore
         ? [
             {
@@ -214,6 +214,20 @@ export function buildValidationReport(dataset: ValidationDataset) {
           };
         }),
         ...(synthetic && {
+          variants: policies.map((version) => {
+            const variants = dataset.pairs.filter(
+              ({ variant }) => variant.role === role,
+            );
+            const abstained = variants.filter(
+              ({ variant }) => assess(variant, version).isInsufficientData,
+            ).length;
+            return {
+              version,
+              n: variants.length,
+              scored: variants.length - abstained,
+              abstained,
+            };
+          }),
           baselineResults: rows.map((row) => ({
             caseId: row.id,
             policies: policies.map((version) => {
@@ -229,6 +243,10 @@ export function buildValidationReport(dataset: ValidationDataset) {
             }),
           })),
         }),
+        supportedVersusV2: summarizeComparisons(
+          rows.map((row) => comparison(role, assess(row, 2), assess(row, 3))),
+          synthetic ? 1 : minimumHumanSamples,
+        ),
         comparison: summarizeComparisons(
           rows.map((row) => comparison(role, assess(row, 1), assess(row, 2))),
           synthetic ? 1 : minimumHumanSamples,
@@ -248,6 +266,30 @@ export function buildValidationReport(dataset: ValidationDataset) {
             category,
             scenario,
             change,
+            supportedVersusV2: summarizeComparisons(
+              pairs.map(({ variant }) =>
+                comparison(
+                  variant.role,
+                  assess(variant, 2),
+                  assess(variant, 3),
+                ),
+              ),
+            ),
+            matched: pairs.map(({ baseline, variant }) => ({
+              role: variant.role,
+              policies: policies.map((version) => {
+                const result = (row: BenchmarkCase) => {
+                  const { overallScore, readiness } = assess(row, version)
+                    .evidenceSummary.feedbackEvidence;
+                  return { score: overallScore, readiness };
+                };
+                return {
+                  version,
+                  baseline: result(baseline),
+                  variant: result(variant),
+                };
+              }),
+            })),
             variantPolicyComparison: summarizeComparisons(
               pairs.map(({ variant }) =>
                 comparison(
@@ -275,8 +317,8 @@ export function buildValidationReport(dataset: ValidationDataset) {
     : [];
 
   return {
-    reportSchemaVersion: 1,
-    methodologyVersion: "devrank-validation-v1",
+    reportSchemaVersion: 2,
+    methodologyVersion: "devrank-validation-v2",
     dataset: {
       id: dataset.datasetId,
       schemaVersion: dataset.schemaVersion,
@@ -291,11 +333,11 @@ export function buildValidationReport(dataset: ValidationDataset) {
     methodology: {
       scoringVersions: policies,
       policyComparison:
-        "Identical evidence and role rules. V1 applies the pre-B3 scoring formula to the supplied normalized evidence.",
+        "Identical normalized inputs and rules. V1 precedes B3, V2 is private exploratory, V3 limits support to attributed observations. Comparison fields contrast V1 with V2 unless labeled supportedVersusV2.",
       readiness:
         "Reference rows, predicted columns. Insufficient Data is a prediction abstention and counts against recall for the true class. Macro F1 averages classes with defined F1.",
       numeric:
-        "MAE and RMSE use scored pairs on the 0–100 scale. Common score metrics restrict both policies to the same scored rows. Spearman uses average ranks and requires at least three nonconstant pairs.",
+        "MAE and RMSE use scored pairs on the 0–100 scale. Common score metrics restrict all policies to the same scored rows. Spearman uses average ranks and requires at least three nonconstant pairs.",
       minimumHumanSamples,
       sensitivityThreshold,
       sensitivity:
