@@ -7,7 +7,11 @@ import {
 import { prisma } from "../db";
 import { limitRecruiterWrites } from "../middleware/recruiterRateLimit";
 import { requireAuth } from "../middleware/auth";
-import { linkPlatformAccount } from "../services/platformAccounts";
+import {
+  linkPlatformAccount,
+  platformWriteError,
+} from "../services/platformAccounts";
+import { PlatformError } from "../services/platformErrors";
 
 export function createAuthRouter(auth: RequestHandler = requireAuth) {
   const router = Router();
@@ -164,17 +168,30 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
           create: { userId: authUser.id },
           update: {},
         });
-        if (authUser.verifiedGithubHandle)
-          await linkPlatformAccount(
-            tx,
-            profile.id,
-            {
-              platform: "github",
-              handle: authUser.verifiedGithubHandle,
-            },
-            authUser.verifiedGithubHandle,
-            authUser.githubProviderId,
-          );
+        let githubAutoVerified = false;
+        if (authUser.verifiedGithubHandle) {
+          const input = {
+            platform: "github" as const,
+            handle: authUser.verifiedGithubHandle,
+          };
+          try {
+            const account = await linkPlatformAccount(
+              tx,
+              profile.id,
+              input,
+              authUser.verifiedGithubHandle,
+              authUser.githubProviderId,
+            );
+            githubAutoVerified = account.isVerified;
+          } catch (error) {
+            if (
+              !(error instanceof PlatformError) ||
+              error.reason !== "duplicate_account"
+            )
+              throw error;
+            await linkPlatformAccount(tx, profile.id, input);
+          }
+        }
         await tx.auditLog.create({
           data: {
             actorUserId: authUser.id,
@@ -183,14 +200,14 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
             entityId: authUser.id,
             metadata: {
               role: "candidate",
-              githubAutoVerified: Boolean(authUser.verifiedGithubHandle),
+              githubAutoVerified,
             },
           },
         });
       });
       res.json(success(req, await getMe(authUser.id)));
     } catch (error) {
-      next(error);
+      next(platformWriteError(error));
     }
   });
   return router;

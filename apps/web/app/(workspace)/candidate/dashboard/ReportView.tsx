@@ -94,7 +94,9 @@ function EvidenceOverview({ report }: { report: Report }) {
             />
           ) : (
             <p className={`text-sm ${muted}`}>
-              No verified ownership recorded in this snapshot.
+              {evidence.ownershipAttributionKnown
+                ? "No direct ownership recorded in this snapshot."
+                : "Ownership attribution is unavailable for this snapshot."}
             </p>
           )}
         </div>
@@ -434,6 +436,7 @@ export function ReportView({
   );
   if (section === "overview") return overview;
   const exportReport = CandidateReportExportDataSchema.parse({
+    assessmentWithheldReason: report.assessmentWithheldReason,
     ...report,
     latestScore: { ...score, readinessExplanation: readiness.reason },
   });
@@ -454,14 +457,16 @@ export function ReportView({
     <div className="space-y-3">
       {section === "all" && overview}
       <div className="flex flex-wrap items-start gap-2">
-        {section === "details" && !pdfInToolbar && (
-          <a
-            className="action action-primary"
-            href={`/candidate/dashboard/assessment.pdf?scoreId=${encodeURIComponent(score.id)}&role=${score.role}`}
-          >
-            <Icon name="file" /> Download assessment PDF
-          </a>
-        )}
+        {section === "details" &&
+          !pdfInToolbar &&
+          !report.assessmentWithheldReason && (
+            <a
+              className="action action-primary"
+              href={`/candidate/dashboard/assessment.pdf?scoreId=${encodeURIComponent(score.id)}&role=${score.role}`}
+            >
+              <Icon name="file" /> Download assessment PDF
+            </a>
+          )}
         <ReportExport key={score.id} report={exportReport} />
       </div>
       <Card as="section">

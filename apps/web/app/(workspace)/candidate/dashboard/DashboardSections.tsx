@@ -1,6 +1,9 @@
 import Link from "next/link";
 import {
   PLATFORM_METADATA,
+  platformCapabilities,
+  platformOwnershipLabels,
+  platformOwnershipStatus,
   type CandidateDashboardData,
   type PlatformAccount,
 } from "@devrank/contracts";
@@ -177,12 +180,18 @@ export function ConnectedPlatforms({
                         ? "Linked · collection issue"
                         : "Linked"}
                     </Badge>
-                    <Badge variant={account.isVerified ? "success" : "default"}>
-                      {account.isVerified
-                        ? "Ownership verified"
-                        : meta.supportsOwnershipVerification
-                          ? "Ownership unverified"
-                          : "Verification unavailable"}
+                    <Badge
+                      variant={
+                        platformOwnershipStatus(account) === "verified"
+                          ? "success"
+                          : "default"
+                      }
+                    >
+                      {
+                        platformOwnershipLabels[
+                          platformOwnershipStatus(account)
+                        ]
+                      }
                     </Badge>
                   </div>
                   {fetched && <p>Platform-fetched · {fetched}</p>}
@@ -197,8 +206,9 @@ export function ConnectedPlatforms({
                       "No successful sync recorded"
                     )}
                   </p>
-                  {!account.isVerified &&
-                    meta.supportsOwnershipVerification && (
+                  {platformOwnershipStatus(account) !== "verified" &&
+                    platformCapabilities()[account.platform].ownership !==
+                      "unavailable" && (
                       <Link href={platformSettings} className={linkStyle}>
                         Verify {meta.displayName} ownership
                       </Link>

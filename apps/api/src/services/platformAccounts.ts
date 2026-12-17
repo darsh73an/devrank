@@ -1,20 +1,27 @@
+import { randomUUID } from "node:crypto";
 import {
   type CollectionMethod,
   type LinkPlatformAccount,
   type Platform,
-  PLATFORM_METADATA,
+  platformCapabilities,
 } from "@devrank/contracts";
 import { Prisma, type PlatformAccount } from "../generated/prisma/client";
 import { duplicatePlatformAccount } from "./platformErrors";
 import { stageNotification } from "./notifications";
+import { hasDirectOwnership } from "./platformOwnership";
 import { normalizePlatformAccount } from "./platformNormalizer";
 
 export function platformCollectionMethod(
   platform: Platform,
   hasManualStats: boolean,
+  authorizedLeetCode = false,
 ): CollectionMethod {
-  const method = PLATFORM_METADATA[platform].defaultCollectionMethod;
-  return method === "auto_fetched" && hasManualStats ? "hybrid" : method;
+  if (
+    platformCapabilities(authorizedLeetCode)[platform].automaticMetrics ===
+    "unavailable"
+  )
+    return "manual_entry";
+  return hasManualStats ? "hybrid" : "auto_fetched";
 }
 
 export async function requireAvailablePlatformHandle(
@@ -22,12 +29,25 @@ export async function requireAvailablePlatformHandle(
   candidateProfileId: string,
   platform: Platform,
   handle: string,
+  providerId?: string,
 ) {
+  const identity = providerId
+    ? Prisma.sql`OR "providerId" = ${providerId}`
+    : Prisma.empty;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${platform} || ':handle:' || lower(${handle}), 0))`;
+  if (providerId)
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${platform} || ':id:' || ${providerId}, 0))`;
+  const claim = Prisma.sql`
+    "platform" = ${platform}::"Platform" AND "isVerified"
+      AND "candidateProfileId" <> ${candidateProfileId}
+      AND (lower("handle") = lower(${handle}) ${identity})
+  `;
+  await tx.$executeRaw`
+    UPDATE "PlatformAccount" SET "isVerified" = false
+    WHERE ${claim} AND "proofExpiresAt" <= CURRENT_TIMESTAMP
+  `;
   const [duplicate] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "PlatformAccount"
-    WHERE "platform" = ${platform}::"Platform" AND lower("handle") = lower(${handle})
-      AND "isVerified" AND "candidateProfileId" <> ${candidateProfileId}
-    LIMIT 1
+    SELECT "id" FROM "PlatformAccount" WHERE ${claim} LIMIT 1
   `;
   if (duplicate) throw duplicatePlatformAccount();
 }
@@ -43,8 +63,13 @@ export function platformWriteError(error: unknown) {
       adapterError &&
       typeof adapterError === "object" &&
       "cause" in adapterError &&
-      (adapterError.cause as { constraint?: { index?: string } } | undefined)
-        ?.constraint?.index === "PlatformAccount_verified_platform_handle_key"
+      [
+        "PlatformAccount_verified_platform_handle_key",
+        "PlatformAccount_verified_provider_id_key",
+      ].includes(
+        (adapterError.cause as { constraint?: { index?: string } } | undefined)
+          ?.constraint?.index ?? "",
+      )
     ) {
       return duplicatePlatformAccount();
     }
@@ -58,6 +83,7 @@ export async function linkPlatformAccount(
   input: LinkPlatformAccount,
   verifiedGithubHandle?: string,
   githubProviderId?: string,
+  authorizedLeetCode = false,
 ) {
   const { platform } = input;
   const { handle, profileUrl } = normalizePlatformAccount(
@@ -65,13 +91,6 @@ export async function linkPlatformAccount(
     input.handle,
     input.profileUrl,
   );
-  await requireAvailablePlatformHandle(
-    tx,
-    candidateProfileId,
-    platform,
-    handle,
-  );
-
   const where = {
     candidateProfileId_platform: { candidateProfileId, platform },
   };
@@ -79,14 +98,41 @@ export async function linkPlatformAccount(
   const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase();
   const oauthVerified =
     platform === "github" &&
+    Boolean(githubProviderId?.trim()) &&
     verifiedGithubHandle?.toLowerCase() === handle.toLowerCase();
+  const existingVerified = !!existing && hasDirectOwnership(existing);
+  const retainProof =
+    sameHandle &&
+    existingVerified &&
+    (!oauthVerified ||
+      existing.proofSource === "challenge" ||
+      existing.providerId === githubProviderId);
+  const newProof = oauthVerified && !retainProof;
+  if (newProof)
+    await requireAvailablePlatformHandle(
+      tx,
+      candidateProfileId,
+      platform,
+      handle,
+      githubProviderId,
+    );
   const manualStats =
     input.manualStats ?? (sameHandle ? undefined : Prisma.DbNull);
   const state = {
-    ...(oauthVerified && {
-      proofSource: "clerk",
-      providerId: githubProviderId ?? null,
-    }),
+    ...(!sameHandle || newProof
+      ? {
+          proofSource: newProof ? "clerk" : null,
+          providerId: newProof ? githubProviderId : null,
+          proofId: newProof ? randomUUID() : null,
+          proofExpiresAt: null,
+          ownershipEndedAt: newProof
+            ? null
+            : existing?.proofId
+              ? new Date()
+              : null,
+          crossReferencedAt: null,
+        }
+      : {}),
     handle,
     profileUrl,
     manualStats,
@@ -94,11 +140,10 @@ export async function linkPlatformAccount(
       platform,
       input.manualStats !== undefined ||
         (sameHandle && existing.manualStats !== null),
+      authorizedLeetCode,
     ),
-    isVerified: oauthVerified || (sameHandle && existing.isVerified),
-    verifiedAt:
-      (sameHandle ? existing.verifiedAt : null) ??
-      (oauthVerified ? new Date() : null),
+    isVerified: newProof || retainProof,
+    verifiedAt: newProof ? new Date() : sameHandle ? existing.verifiedAt : null,
     verificationToken:
       sameHandle && !oauthVerified ? existing.verificationToken : null,
     verificationExpiresAt:
@@ -110,14 +155,14 @@ export async function linkPlatformAccount(
     create: { candidateProfileId, platform, ...state },
     update: state,
   });
-  if (account.isVerified && (!existing?.isVerified || !sameHandle)) {
+  if (account.isVerified && (!existingVerified || !sameHandle)) {
     await stageNotification(
       tx,
       "platformVerified",
       account.id + ":" + account.updatedAt.toISOString(),
       { candidateProfileId },
     );
-  } else if (existing?.isVerified && !account.isVerified) {
+  } else if (existingVerified && !account.isVerified) {
     await stageNotification(
       tx,
       "platformVerificationRemoved",
@@ -129,8 +174,25 @@ export async function linkPlatformAccount(
 }
 
 export function serializePlatformAccount(account: PlatformAccount) {
+  const isVerified = hasDirectOwnership(account);
   return {
     ...account,
+    isVerified,
+    ownershipStatus: isVerified
+      ? "verified"
+      : account.proofExpiresAt && account.proofExpiresAt.getTime() <= Date.now()
+        ? "expired"
+        : account.ownershipEndedAt
+          ? account.proofId
+            ? "revoked"
+            : "reverification_required"
+          : account.isVerified || account.verifiedAt
+            ? "reverification_required"
+            : account.crossReferencedAt
+              ? "cross_referenced"
+              : "linked",
+    ownershipExpiresAt: account.proofExpiresAt?.toISOString() ?? null,
+    crossReferencedAt: account.crossReferencedAt?.toISOString() ?? null,
     verifiedAt: account.verifiedAt?.toISOString() ?? null,
     verificationExpiresAt: account.verificationExpiresAt?.toISOString() ?? null,
     lastSyncedAt: account.lastSyncedAt?.toISOString() ?? null,

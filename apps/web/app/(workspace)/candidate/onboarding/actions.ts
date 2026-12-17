@@ -87,7 +87,7 @@ export async function verifyAccount(
   );
 }
 
-export async function verifyCrossLinks() {
+export async function checkCrossLinks() {
   return run((token) =>
     requestApi(
       `${candidatePath}/platforms/github/cross-links`,

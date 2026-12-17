@@ -1,3 +1,4 @@
+import { attributedGithub } from "./ownershipFixture";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   CandidateReportEvidenceSchema,
@@ -84,7 +85,11 @@ async function makeScore(
   overallScore: number,
   scoredAt: Date,
   evidenceSummary = {},
+  attributed = false,
 ) {
+  const ownershipAttribution = attributed
+    ? await attributedGithub(candidateProfileId)
+    : undefined;
   return prisma.candidateScore.create({
     data: {
       candidateProfileId,
@@ -121,6 +126,7 @@ async function makeScore(
       evidenceSummary: {
         readiness: overallScore >= 75 ? "Ready" : "Trainable",
         ...evidenceSummary,
+        ...(ownershipAttribution && { ownershipAttribution }),
       },
     },
   });
@@ -303,11 +309,8 @@ describe("candidate assessment reports", () => {
     });
     await read(snapshot.id, "other").expect(404);
     await consent(label, "scorecard_sharing").expect(200);
-    const link = ScorecardShareSchema.parse(
-      (await share(label, { scoreId: snapshot.id }).expect(201)).body.data,
-    );
-    const publicCard = await browse().get(link.path).expect(200);
-    expect(publicCard.body.data).not.toHaveProperty("explanation");
+    const blocked = await share(label, { scoreId: snapshot.id }).expect(409);
+    expect(blocked.body.error.message).toContain("unattributed evidence");
   });
 
   it("shows stored quality findings and exclusions only for the selected assessment", async () => {
@@ -660,7 +663,8 @@ describe("candidate assessment reports", () => {
       hasUnavailableEvidence: true,
       hasVerifiedDeploymentReachability: true,
     });
-    expect(report.evidence.verifiedOwnershipPlatforms).toEqual(["leetcode"]);
+    expect(report.evidence.verifiedOwnershipPlatforms).toEqual([]);
+    expect(report.evidence.ownershipAttributionKnown).toBe(false);
     expect(report.evidence.platformSnapshots).toMatchObject([
       {
         id: snapshot.id,
@@ -1016,7 +1020,10 @@ describe("candidate assessment reports", () => {
     await consent("export", "recruiter_discovery", false).expect(200);
     const after = await read().set(headers("export")).expect(200);
     expect(after.headers["cache-control"]).toBe("no-store");
-    expect(after.body.data).toEqual(before.body.data);
+    expect(after.body.data).toEqual({
+      ...before.body.data,
+      assessmentWithheldReason: expect.stringContaining("consent"),
+    });
     expect(after.body.data.latestScore).toMatchObject({
       id: historical.id,
       scoredAt: historical.scoredAt.toISOString(),
@@ -1043,9 +1050,11 @@ describe("public scorecards", () => {
       76,
       new Date("2026-11-20"),
       { secret: privateText },
+      true,
     );
     await share("share").expect(403);
     await consent("share", "scorecard_sharing").expect(200);
+    await consent("share", "data_collection").expect(200);
     await consent("other", "scorecard_sharing").expect(200);
     await share("other", { scoreId: score.id }).expect(404);
     const link = ScorecardShareSchema.parse(
@@ -1063,6 +1072,8 @@ describe("public scorecards", () => {
       (await makeRun(owner.id)).id,
       90,
       new Date("2026-11-28"),
+      {},
+      true,
     );
     const publicResponse = await browse().get(link.path).expect(200);
     expect(publicResponse.body.data).toEqual(
@@ -1104,11 +1115,14 @@ describe("public scorecards", () => {
       (await makeRun(owner.id)).id,
       77,
       new Date("2026-11-20"),
+      {},
+      true,
     );
     const status = (user: string) => browse().get(sharePath).set(headers(user));
     await browse().get(sharePath).expect(401);
     await status("reviewer").expect(403);
     await consent(label, "scorecard_sharing").expect(200);
+    await consent(label, "data_collection").expect(200);
     const link = ScorecardShareSchema.parse(
       (await share(label, { scoreId: score.id }).expect(201)).body.data,
     );
@@ -1145,6 +1159,7 @@ describe("public scorecards", () => {
           dataTrust: { verifiedOwnershipPlatforms: [], score: null },
         },
       },
+      true,
     );
     const result = await browse()
       .get("/api/v1/report")
@@ -1159,6 +1174,7 @@ describe("public scorecards", () => {
       readyThreshold: 74,
     });
     await consent(label, "scorecard_sharing").expect(200);
+    await consent(label, "data_collection").expect(200);
     const link = ScorecardShareSchema.parse(
       (await share(label, { scoreId: score.id }).expect(201)).body.data,
     );
@@ -1175,8 +1191,11 @@ describe("public scorecards", () => {
       (await makeRun(owner.id)).id,
       70,
       new Date("2026-11-20"),
+      {},
+      true,
     );
     await consent("expiry", "scorecard_sharing").expect(200);
+    await consent("expiry", "data_collection").expect(200);
     await share("expiry", { expiresInSeconds: 0 }).expect(400);
     const expired = ScorecardShareSchema.parse(
       (await share("expiry").expect(201)).body.data,
@@ -1204,6 +1223,7 @@ describe("public scorecards", () => {
     await consent("expiry", "scorecard_sharing", false).expect(200);
     await browse().get(active.path).expect(404);
     await consent("expiry", "scorecard_sharing").expect(200);
+    await consent("expiry", "data_collection").expect(200);
     await browse().get(active.path).expect(404);
   });
 });
@@ -1402,7 +1422,9 @@ it("downloads a lightweight owner-only PDF for a stored assessment", async () =>
       scoringVersion: 1,
       scoringRuleVersion: 2,
     },
+    true,
   );
+  await consent(label, "data_collection").expect(200);
   const path = `${reportPath}/assessment.pdf?scoreId=${score.id}&role=backend`;
   const result = await download(path, label).expect(200);
   expect(result.headers["content-type"]).toBe("application/pdf");

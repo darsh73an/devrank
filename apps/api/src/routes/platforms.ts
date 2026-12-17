@@ -1,3 +1,4 @@
+import { readWorkerCapabilities } from "../collection";
 import { Router } from "express";
 import {
   ApiSuccessResponseSchema,
@@ -5,6 +6,7 @@ import {
   LinkPlatformAccountSchema,
   ManualPlatformStatsSchema,
   PlatformAccountSchema,
+  PlatformCapabilitiesSchema,
   invalidPlatformHandleMessage,
 } from "@devrank/contracts";
 import { stageNotification } from "../services/notifications";
@@ -39,6 +41,20 @@ function notFound(message: string) {
 
 export function createPlatformRouter(fetchers?: VerificationFetchers) {
   const router = Router();
+
+  router.get("/capabilities", async (req, res, next) => {
+    try {
+      res.json(
+        ApiSuccessResponseSchema(PlatformCapabilitiesSchema).parse({
+          success: true,
+          data: await readWorkerCapabilities(),
+          requestId: req.requestId,
+        }),
+      );
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.get("/", async (req, res, next) => {
     try {
@@ -76,6 +92,15 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
         throw parsed.error;
       }
       const input = parsed.data;
+      if (platform === "github" && input.manualStats)
+        throw Object.assign(
+          new Error("GitHub metrics are collected through the GitHub API."),
+          { status: 400 },
+        );
+      const authorizedLeetCode =
+        platform === "leetcode" &&
+        (await readWorkerCapabilities()).leetcode.automaticMetrics ===
+          "authorized_transport";
       const response = await withCandidateProfile(
         req.authUser!.id,
         async (tx, profileId, userId) => {
@@ -85,6 +110,7 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
             input,
             req.authUser!.verifiedGithubHandle,
             req.authUser!.githubProviderId,
+            authorizedLeetCode,
           );
           if (input.platform === "github" && account.isVerified)
             await tx.candidateProfile.update({
@@ -108,7 +134,16 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
   router.post("/:platform/manual", async (req, res, next) => {
     try {
       const platform = requireSupportedPlatform(req.params.platform);
+      if (platform === "github")
+        throw Object.assign(
+          new Error("GitHub metrics are collected through the GitHub API."),
+          { status: 400 },
+        );
       const manualStats = ManualPlatformStatsSchema.parse(req.body);
+      const authorizedLeetCode =
+        platform === "leetcode" &&
+        (await readWorkerCapabilities()).leetcode.automaticMetrics ===
+          "authorized_transport";
       const response = await withCandidateProfile(
         req.authUser!.id,
         async (tx, profileId, userId) => {
@@ -127,7 +162,11 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
             where,
             data: {
               manualStats,
-              collectionMethod: platformCollectionMethod(platform, true),
+              collectionMethod: platformCollectionMethod(
+                platform,
+                true,
+                authorizedLeetCode,
+              ),
             },
           });
           await auditAccount(

@@ -20,6 +20,7 @@ import { getAccount, getSessionToken } from "../../../../lib/session";
 import { shareStatusResponse } from "../../candidate/dashboard/data";
 import {
   accountsResponse,
+  capabilitiesResponse,
   candidatePath,
   consentResponse,
   resumeResponse,
@@ -111,12 +112,17 @@ async function sectionContent(
         );
       const token = await getSessionToken();
       if (section === "connected-accounts") {
-        const accounts = await requestApi(
-          `${candidatePath}/platforms`,
-          token,
-          accountsResponse,
+        const [accounts, capabilities] = await Promise.all([
+          requestApi(`${candidatePath}/platforms`, token, accountsResponse),
+          requestApi(
+            `${candidatePath}/platforms/capabilities`,
+            token,
+            capabilitiesResponse,
+          ),
+        ]);
+        return (
+          <ConnectedSettings initial={accounts} capabilities={capabilities} />
         );
-        return <ConnectedSettings initial={accounts} />;
       }
       const [consents, visibility, scorecard] = await Promise.all([
         requestApi(`${candidatePath}/consents`, token, consentResponse),

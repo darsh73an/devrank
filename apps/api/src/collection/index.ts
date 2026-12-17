@@ -128,3 +128,8 @@ export async function collectionCooldownUntil(
   const retryAt = lastAttempt + cooldownMs;
   return retryAt > Date.now() ? new Date(retryAt) : null;
 }
+
+export {
+  announceWorkerCapabilities,
+  readWorkerCapabilities,
+} from "./workerCapabilities";

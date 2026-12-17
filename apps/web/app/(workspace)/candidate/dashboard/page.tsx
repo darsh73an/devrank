@@ -159,8 +159,8 @@ export default async function CandidateDashboard({
                     Your first assessment
                   </h3>
                   <p className={`max-w-prose text-sm ${muted}`}>
-                    Your score, readiness and evidence confidence will appear
-                    here when DevRank finishes evaluating your evidence for the
+                    Your score, readiness and evidence sources will appear here
+                    when DevRank finishes evaluating your evidence for the
                     selected role.
                   </p>
                   {!lastRun && (
@@ -210,17 +210,24 @@ export default async function CandidateDashboard({
         />
       </div>
 
+      {report?.assessmentWithheldReason && (
+        <p className="text-sm font-medium text-caution">
+          Private exploratory assessment
+        </p>
+      )}
       {score && (
         <nav aria-label="Assessment shortcuts" className="flex flex-wrap gap-2">
           <Link href="#score-progression" className="action action-secondary">
             Score history &amp; comparison
           </Link>
-          <a
-            className="action action-secondary"
-            href={`/candidate/dashboard/assessment.pdf?scoreId=${encodeURIComponent(score.id)}&role=${score.role}`}
-          >
-            <Icon name="file" /> Download assessment PDF
-          </a>
+          {!report?.assessmentWithheldReason && (
+            <a
+              className="action action-secondary"
+              href={`/candidate/dashboard/assessment.pdf?scoreId=${encodeURIComponent(score.id)}&role=${score.role}`}
+            >
+              <Icon name="file" /> Download assessment PDF
+            </a>
+          )}
           <Link href="#scorecard-sharing" className="action action-secondary">
             Share scorecard
           </Link>
@@ -300,6 +307,7 @@ export default async function CandidateDashboard({
         {permissions && share.status === "fulfilled" ? (
           <ShareControls
             scoreId={score?.id}
+            assessmentWithheldReason={report?.assessmentWithheldReason}
             allowed={permissions.scorecard_sharing}
             initialStatus={share.value}
           />

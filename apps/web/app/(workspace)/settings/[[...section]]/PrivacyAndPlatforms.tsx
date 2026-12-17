@@ -4,6 +4,7 @@ import { useState } from "react";
 import type {
   CandidateConsentState,
   PlatformAccount,
+  PlatformCapabilities,
 } from "@devrank/contracts";
 import { Alert } from "../../../../components/ui";
 import Link from "../../../../components/nav/GuardedLink";
@@ -59,7 +60,13 @@ export function PrivacySettings({
   );
 }
 
-export function ConnectedSettings({ initial }: { initial: PlatformAccount[] }) {
+export function ConnectedSettings({
+  initial,
+  capabilities,
+}: {
+  initial: PlatformAccount[];
+  capabilities?: PlatformCapabilities;
+}) {
   const [accounts, setAccounts] = useState(initial);
   const [manual, setManual] = useState<PlatformAccount>();
   const operation = useOperation();
@@ -72,9 +79,9 @@ export function ConnectedSettings({ initial }: { initial: PlatformAccount[] }) {
   return (
     <SettingsCard title="Developer platforms">
       <p className="text-sm text-foreground-muted">
-        Self-reported statistics keep their source label. Verify account
-        ownership using your public profile or links from your verified GitHub
-        profile. Sign-in providers are managed under{" "}
+        Use a supported challenge or provider identity to verify ownership.
+        GitHub profile links record cross-references. Sign-in providers are
+        managed under{" "}
         <Link href="/settings/security" className="text-accent underline">
           account information
         </Link>
@@ -83,6 +90,7 @@ export function ConnectedSettings({ initial }: { initial: PlatformAccount[] }) {
       <PlatformSteps
         settings
         accounts={accounts}
+        capabilities={capabilities}
         verification={false}
         operation={operation}
         onAccount={update}

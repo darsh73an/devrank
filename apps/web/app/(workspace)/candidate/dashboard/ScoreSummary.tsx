@@ -58,14 +58,7 @@ export function ScoreSummary({
   trustDetail?: ReactNode;
   compact?: boolean;
 }) {
-  const {
-    overallScore,
-    readiness,
-    scoredAt,
-    role,
-    dataTrustScore,
-    confidenceLevel,
-  } = score;
+  const { overallScore, readiness, scoredAt, role, dataTrustScore } = score;
   if (compact) {
     return (
       <Card>
@@ -115,7 +108,7 @@ export function ScoreSummary({
               <dd className={`text-xs ${muted}`}>
                 {dataTrustScore === null
                   ? "No trust ratio is available."
-                  : `${confidenceLevel.replaceAll("_", " ")} confidence · Share of observations from fetched or verified sources.`}
+                  : "Share of selected observations from fetched data or deployment checks."}
               </dd>
             </div>
           </dl>
@@ -198,7 +191,7 @@ export function ScoreSummary({
             <Icon name="shield" />{" "}
             <TooltipLabel
               label="Data Trust Score"
-              text="Measures confidence in the assessment evidence, including its sources and coverage."
+              text="Fetched platform observations and deployment checks divided by all selected observations, including self-reported stats."
             />
           </h2>
         </CardHeader>
@@ -207,9 +200,6 @@ export function ScoreSummary({
             <p className="score-value">
               {dataTrustScore === null ? "—" : percent(dataTrustScore)}
             </p>
-            {dataTrustScore !== null && (
-              <Badge>{confidenceLevel.replaceAll("_", " ")} confidence</Badge>
-            )}
           </div>
           {dataTrustScore !== null && (
             <meter
@@ -224,7 +214,7 @@ export function ScoreSummary({
             <p className={`text-xs ${muted}`}>
               {dataTrustScore === null
                 ? "No trust ratio is available for this snapshot."
-                : "Share of scored observations from fetched or verified sources."}
+                : "Share of selected observations from fetched data or deployment checks."}
             </p>
           )}
         </div>

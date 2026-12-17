@@ -1,5 +1,7 @@
 import {
   PLATFORM_METADATA,
+  platformCapabilities,
+  platformOwnershipStatus,
   type CandidateDashboardData,
   type CollectionStatusResponse,
   type PlatformAccount,
@@ -96,8 +98,9 @@ export function recommendNextSteps({
   }
 
   const verify = accounts?.filter(
-    ({ platform, isVerified }) =>
-      !isVerified && PLATFORM_METADATA[platform].supportsOwnershipVerification,
+    (account) =>
+      platformOwnershipStatus(account) !== "verified" &&
+      platformCapabilities()[account.platform].ownership !== "unavailable",
   );
   if (verify?.length) {
     items.push({

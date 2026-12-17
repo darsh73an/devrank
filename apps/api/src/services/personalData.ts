@@ -1,3 +1,4 @@
+import { hasDirectOwnership } from "./platformOwnership";
 import {
   ManualPlatformStatsSchema,
   RecruiterApplicationInputSchema,
@@ -72,6 +73,10 @@ const candidateFields = {
       handle: true,
       profileUrl: true,
       isVerified: true,
+      proofId: true,
+      proofSource: true,
+      providerId: true,
+      proofExpiresAt: true,
       verifiedAt: true,
       lastSyncedAt: true,
       collectionMethod: true,
@@ -194,7 +199,12 @@ export async function exportPersonalData(userId: string) {
         demoUrl: publicLink(project.demoUrl),
       })),
       platformAccounts: candidateProfile.platformAccounts.map((platform) => ({
-        ...platform,
+        platform: platform.platform,
+        handle: platform.handle,
+        collectionMethod: platform.collectionMethod,
+        isVerified: hasDirectOwnership(platform),
+        verifiedAt: platform.verifiedAt,
+        lastSyncedAt: platform.lastSyncedAt,
         profileUrl: publicLink(platform.profileUrl),
         manualStats:
           ManualPlatformStatsSchema.safeParse(platform.manualStats).data ??

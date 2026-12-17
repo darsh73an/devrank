@@ -42,7 +42,11 @@ export type VerificationFetchers = {
   profileFields: (
     platform: TokenPlatform,
     handle: string,
-  ) => Promise<readonly (string | null | undefined)[] | null>;
+  ) => Promise<
+    | readonly (string | null | undefined)[]
+    | { fields: readonly (string | null | undefined)[]; providerId?: string }
+    | null
+  >;
   githubLinkSources: (
     handle: string,
     complete?: (sources: readonly (string | null | undefined)[]) => boolean,
@@ -96,14 +100,26 @@ export function createPlatformVerifier(
     return evidence;
   }
 
+  async function readTokenProof(
+    platform: TokenPlatform,
+    handle: string,
+    token: string,
+  ) {
+    const result = await fetchEvidence(platform, "token", () =>
+      fetchers.profileFields(platform, handle),
+    );
+    const fields = "fields" in result ? result.fields : result;
+    return fields.some((field) =>
+      field?.split(/[^a-zA-Z0-9_-]+/).includes(token),
+    )
+      ? { providerId: "fields" in result ? result.providerId : undefined }
+      : null;
+  }
+
   return {
+    readTokenProof,
     async hasToken(platform: TokenPlatform, handle: string, token: string) {
-      const fields = await fetchEvidence(platform, "token", () =>
-        fetchers.profileFields(platform, handle),
-      );
-      return fields.some((field) =>
-        field?.split(/[^a-zA-Z0-9_-]+/).includes(token),
-      );
+      return !!(await readTokenProof(platform, handle, token));
     },
     async findCrossLinks<T extends { platform: Platform; handle: string }>(
       githubHandle: string,
@@ -142,6 +158,7 @@ export function createPlatformVerifier(
 const optionalText = z.string().nullish();
 const githubProfile = z.object({
   login: z.string(),
+  id: z.number().int().positive().optional(),
   name: optionalText,
   bio: optionalText,
   blog: optionalText,
@@ -164,20 +181,6 @@ const codeforcesUsers = z.object({
     )
     .max(1),
 });
-const leetcodeUser = z.object({
-  errors: z.array(z.unknown()).optional(),
-  data: z
-    .object({
-      matchedUser: z
-        .object({
-          username: z.string(),
-          profile: z.object({ realName: optionalText, aboutMe: optionalText }),
-        })
-        .nullable(),
-    })
-    .nullish(),
-});
-
 function requireMatchingHandle(actual: string | undefined, expected: string) {
   if (actual?.toLowerCase() !== expected.toLowerCase()) {
     throw new VerificationReadError({ reason: "invalid_response" });
@@ -380,35 +383,12 @@ export function createVerificationFetchers(
       switch (platform) {
         case "github": {
           const profile = await getGithubProfile(rawHandle, signal);
-          return profile ? [profile.bio, profile.name] : null;
-        }
-        case "leetcode": {
-          const response = await json(
-            platform,
-            signal,
-            leetcodeUser,
-            "https://leetcode.com/graphql/",
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Referer: `https://leetcode.com/u/${encoded}/`,
-              },
-              body: JSON.stringify({
-                query:
-                  "query DevRankVerification($username: String!) { matchedUser(username: $username) { username profile { realName aboutMe } } }",
-                variables: { username: rawHandle },
-              }),
-            },
-          );
-          if (!response) return null;
-          if (response.errors?.length)
-            throw new VerificationReadError({ reason: "graphql_error" });
-          if (!response.data)
-            throw new VerificationReadError({ reason: "invalid_response" });
-          const user = response.data.matchedUser;
-          if (user) requireMatchingHandle(user.username, rawHandle);
-          return user ? [user.profile.realName, user.profile.aboutMe] : null;
+          return profile
+            ? {
+                fields: [profile.bio, profile.name],
+                providerId: profile.id?.toString(),
+              }
+            : null;
         }
         case "codeforces": {
           const response = await json(

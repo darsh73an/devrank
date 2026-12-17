@@ -11,6 +11,10 @@ import {
   PLATFORM_METADATA,
   PLATFORM_VERIFICATION_INSTRUCTIONS,
   PlatformSchema,
+  platformCapabilities,
+  platformOwnershipLabels,
+  platformOwnershipStatus,
+  type PlatformCapabilities,
   type Platform,
   type PlatformAccount,
 } from "@devrank/contracts";
@@ -21,7 +25,7 @@ import {
   unlinkAccount,
   updateManualStats,
   verifyAccount,
-  verifyCrossLinks,
+  checkCrossLinks,
 } from "./actions";
 import { Icon } from "../../../../components/ui/Icon";
 import { manualFields, manualInput } from "./forms";
@@ -148,6 +152,7 @@ export function PlatformSteps({
   onUnlink,
   onManual,
   settings = false,
+  capabilities = platformCapabilities(),
 }: {
   accounts: PlatformAccount[];
   verification: boolean;
@@ -156,6 +161,7 @@ export function PlatformSteps({
   onUnlink: (platform: Platform) => void;
   onManual: (account: PlatformAccount) => void;
   settings?: boolean;
+  capabilities?: PlatformCapabilities;
 }) {
   const [selected, setSelected] = useState<Platform>("github");
   const [handle, setHandle] = useState("");
@@ -194,6 +200,24 @@ export function PlatformSteps({
         ?.querySelector<HTMLButtonElement>(`[data-edit-platform="${editing}"]`)
         ?.focus(),
     );
+  }
+
+  function capabilitySummary(platform: Platform) {
+    const { ownership, automaticMetrics, manualFallback } =
+      capabilities[platform];
+    const proof =
+      ownership === "provider_or_challenge"
+        ? "Provider identity or ownership challenge"
+        : ownership === "challenge"
+          ? "Ownership challenge"
+          : "Ownership verification unavailable";
+    const metrics =
+      automaticMetrics === "authorized_transport"
+        ? "Authorized automatic metrics"
+        : automaticMetrics === "public_api"
+          ? "Automatic public metrics"
+          : "Automatic metrics unavailable";
+    return `${proof} · ${metrics}${manualFallback ? " · Manual stats available" : ""}`;
   }
 
   const linkForm = (
@@ -243,6 +267,7 @@ export function PlatformSteps({
           Platform
           <select
             className={inputClass}
+            name="platform"
             value={selected}
             onChange={(event) =>
               setSelected(PlatformSchema.parse(event.target.value))
@@ -293,6 +318,9 @@ export function PlatformSteps({
           {operation.message.text}
         </Alert>
       )}
+      <p className="basis-full text-xs text-foreground-muted sm:col-span-full">
+        {capabilitySummary(selected)}
+      </p>
     </form>
   );
   const platforms = settings
@@ -307,10 +335,9 @@ export function PlatformSteps({
       {verification ? (
         <p className="text-sm text-foreground-muted">
           For accounts that support a verification token, copy the token to the
-          specified public profile field and run the check. For other linked
-          accounts, add a profile link to your verified GitHub profile or
-          profile README and run the GitHub link check. You can continue while
-          ownership is unverified.
+          specified public profile field and run the check. Links on your GitHub
+          profile or profile README can record cross-references. You can
+          continue with unverified accounts for a private evaluation.
         </p>
       ) : (
         !settings && linkForm
@@ -350,6 +377,9 @@ export function PlatformSteps({
                         {label}
                       </p>
                       <StatusBadge status="disconnected" label="Disconnected" />
+                      <p className="basis-full text-xs text-foreground-muted">
+                        {capabilitySummary(platform)}
+                      </p>
                     </div>
                     <Button
                       type="button"
@@ -366,8 +396,9 @@ export function PlatformSteps({
                   {editing === platform && linkForm}
                 </li>
               );
-            const { isVerified, verificationExpiresAt, verificationToken } =
-              account;
+            const { verificationExpiresAt, verificationToken } = account;
+            const ownership = platformOwnershipStatus(account);
+            const isVerified = ownership === "verified";
             const currentToken =
               verificationToken &&
               verificationExpiresAt &&
@@ -429,8 +460,12 @@ export function PlatformSteps({
                     <Tooltip
                       text={
                         isVerified
-                          ? "Ownership of this linked account has been checked."
-                          : "Verify ownership using the instructions for this platform."
+                          ? "DevRank checked direct control of this account."
+                          : ownership === "cross_referenced"
+                            ? "GitHub lists this profile. Direct ownership remains unverified."
+                            : capabilities[platform].ownership === "unavailable"
+                              ? "This platform has no supported ownership check."
+                              : "Use a supported ownership challenge for this account."
                       }
                     >
                       <span>
@@ -443,13 +478,11 @@ export function PlatformSteps({
                                 : "unverified"
                           }
                           label={
-                            isVerified
-                              ? "Verified"
-                              : currentToken
-                                ? "Challenge pending"
-                                : expired
-                                  ? "Challenge expired"
-                                  : "Unverified"
+                            currentToken && !isVerified
+                              ? "Challenge pending"
+                              : expired && !isVerified
+                                ? "Challenge expired"
+                                : platformOwnershipLabels[ownership]
                           }
                         />
                       </span>
@@ -556,8 +589,8 @@ export function PlatformSteps({
                     </div>
                   ) : (
                     <p className="text-sm text-foreground-muted">
-                      This platform uses verification through a link on your
-                      verified GitHub profile or profile README.
+                      Ownership verification is unavailable. A GitHub profile
+                      link can record a cross-reference.
                     </p>
                   ))}
                 {(!verification || platform !== "github") && (
@@ -623,28 +656,32 @@ export function PlatformSteps({
       )}
       {(verification || settings) &&
         accounts.some(
-          ({ platform, isVerified }) => platform === "github" && isVerified,
+          (account) =>
+            account.platform === "github" &&
+            platformOwnershipStatus(account) === "verified",
         ) &&
         accounts.some(
-          ({ platform, isVerified }) => platform !== "github" && !isVerified,
+          (account) =>
+            account.platform !== "github" &&
+            platformOwnershipStatus(account) !== "verified",
         ) && (
           <Button
             type="button"
             variant="secondary"
             disabled={operation.busy}
             onClick={() =>
-              void operation.execute(verifyCrossLinks, (verified) => {
-                verified.forEach(onAccount);
+              void operation.execute(checkCrossLinks, (references) => {
+                references.forEach(onAccount);
                 setUnavailable((previous) =>
                   previous.filter(
                     (platform) =>
-                      !verified.some(
+                      !references.some(
                         (account) => account.platform === platform,
                       ),
                   ),
                 );
-                return verified.length
-                  ? `Verified ${verified.map(({ platform }) => platformLabel(platform)).join(", ")}.`
+                return references.length
+                  ? `Found profile links for ${references.map(({ platform }) => platformLabel(platform)).join(", ")}. Ownership requires proof on the destination platform.`
                   : "No matching profile links were found. Add the public profile URLs for your linked accounts to your GitHub profile or profile README, then check again.";
               })
             }

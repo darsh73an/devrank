@@ -1,5 +1,7 @@
+import { hasDirectOwnership } from "@devrank/api/platform-ownership";
 import {
   ManualPlatformStatsSchema,
+  platformCapabilities,
   PlatformSnapshotSchema,
   RepositoryEvidenceSchema,
   type Platform,
@@ -39,12 +41,6 @@ type Checkpoint = ReturnType<
   typeof readCollectionState
 >["state"]["checkpoints"][string];
 const maxPlatformRetryDelayMs = 5 * 60_000;
-const autoPlatforms: ReadonlySet<Platform> = new Set([
-  "github",
-  "codeforces",
-  "leetcode",
-]);
-
 function knownIssue(error: unknown) {
   if (
     !(error instanceof CodingRequestError) &&
@@ -77,6 +73,7 @@ async function saveSnapshot(
   scope: RunScope,
   snapshot: PlatformSnapshot,
   revision: string,
+  ownershipProofId?: string,
 ) {
   const data = {
     ...snapshot,
@@ -86,6 +83,7 @@ async function saveSnapshot(
     normalizedMetrics: {
       ...snapshot.normalizedMetrics,
       accountRevision: revision,
+      ...(ownershipProofId && { ownershipProofId }),
     } as Prisma.InputJsonObject,
   };
   await tx.platformSnapshot.createMany({ data: [data], skipDuplicates: true });
@@ -126,10 +124,20 @@ export function createEvidenceCollection(options: {
     collectionMethod: true,
     handle: true,
     manualStats: true,
+    proofSource: true,
+    providerId: true,
+    proofId: true,
+    isVerified: true,
+    verifiedAt: true,
+    proofExpiresAt: true,
   } as const;
   type Account = Prisma.PlatformAccountGetPayload<{
     select: typeof accountSelect;
   }>;
+
+  const capabilities = platformCapabilities(
+    Boolean(transports.authorizedLeetCode),
+  );
 
   function outcome(
     issue: UpstreamIssue | undefined,
@@ -157,13 +165,22 @@ export function createEvidenceCollection(options: {
     if (!shouldCollect(key)) return;
     await state.checkConsent();
     const input = { ...scope, handle };
+    const ownership = hasDirectOwnership(account)
+      ? (account.proofId ?? undefined)
+      : undefined;
     let issues: unknown[] = [];
     let snapshot: PlatformSnapshot | null = null;
     let github:
       Awaited<ReturnType<ReturnType<typeof createGithubCollector>>> | undefined;
-    let fallback = false;
-
-    if (collectionMethod !== "manual_entry" && autoPlatforms.has(platform)) {
+    const automatic = capabilities[platform].automaticMetrics !== "unavailable";
+    let fallback =
+      platform === "leetcode" &&
+      !automatic &&
+      collectionMethod !== "manual_entry";
+    if (
+      automatic &&
+      (collectionMethod !== "manual_entry" || platform === "leetcode")
+    ) {
       const base = { sleep: transport.wait };
       try {
         switch (platform) {
@@ -172,6 +189,7 @@ export function createEvidenceCollection(options: {
               ...base,
               fetch: transport.wrap(platform, transports.github),
               deferRateLimits: true,
+              revalidateProfileIdentity: Boolean(ownership),
               retries: 0,
               onScanStart,
               codeSampleLimits,
@@ -270,7 +288,7 @@ export function createEvidenceCollection(options: {
     }
 
     const issue = pickIssue(issues);
-    if (issue?.retryAt && autoPlatforms.has(platform))
+    if (issue?.retryAt && automatic)
       await transport.rememberLimit(
         platform as AutoPlatform,
         Date.parse(issue.retryAt),
@@ -307,10 +325,41 @@ export function createEvidenceCollection(options: {
         });
         if (!current || accountRevision(current) !== revision)
           throw new Error("Platform account changed during collection");
-        if (snapshot) await saveSnapshot(tx, scope, snapshot, revision);
+        const observedGithub = snapshot?.rawPayload.profile;
+        const githubId =
+          observedGithub &&
+          typeof observedGithub === "object" &&
+          !Array.isArray(observedGithub) &&
+          "id" in observedGithub
+            ? String(observedGithub.id)
+            : undefined;
+        const proofId =
+          ownership &&
+          current.proofId === ownership &&
+          hasDirectOwnership(current) &&
+          snapshot &&
+          current.verifiedAt &&
+          Date.parse(snapshot.fetchedAt) >= current.verifiedAt.getTime() &&
+          (platform !== "github" ||
+            (githubId && githubId === current.providerId))
+            ? ownership
+            : undefined;
+        if (snapshot)
+          await saveSnapshot(tx, scope, snapshot, revision, proofId);
         if (fallbackSnapshot)
           await saveSnapshot(tx, scope, fallbackSnapshot, revision);
         if (!github) return;
+        const repositoryOwners = new Map(
+          (
+            (snapshot?.rawPayload.repositories ?? []) as {
+              owner: { login: string; id?: number };
+              name: string;
+            }[]
+          ).map(({ owner, name }) => [
+            `${owner.login}/${name}`.toLowerCase(),
+            owner.id?.toString(),
+          ]),
+        );
         const repos = github.repositoryScans.flatMap((scan) => {
           const meta = github.repositories.find(
             ({ repoFullName }) => repoFullName === scan.repoFullName,
@@ -343,6 +392,9 @@ export function createEvidenceCollection(options: {
               detectedSignals: {
                 ...evidence.detectedSignals,
                 accountRevision: revision,
+                ...(proofId &&
+                  repositoryOwners.get(scan.repoFullName.toLowerCase()) ===
+                    current.providerId && { ownershipProofId: proofId }),
               } as Prisma.InputJsonObject,
             },
           ];

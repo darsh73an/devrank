@@ -16,6 +16,9 @@ import {
 import {
   DEVELOPER_ROLE_METADATA,
   PLATFORM_METADATA,
+  platformOwnershipLabels,
+  platformOwnershipStatus,
+  type PlatformCapabilities,
   DeveloperRoleSchema,
   EXPERIENCE_LEVEL_METADATA,
   ExperienceLevelSchema,
@@ -108,6 +111,7 @@ const roleDescriptions = {
 export function Wizard({
   profile: initialProfile,
   accounts: initialAccounts,
+  capabilities,
   consents: initialConsents,
   resume,
   evaluation: initialEvaluation,
@@ -115,6 +119,7 @@ export function Wizard({
 }: {
   profile: CandidateProfile;
   accounts: PlatformAccount[];
+  capabilities?: PlatformCapabilities;
   consents: CandidateConsentState;
   resume: ReturnType<typeof ResumeStatusSchema.parse>;
   evaluation: CollectionStatusResponse;
@@ -322,6 +327,7 @@ export function Wizard({
         <>
           <PlatformSteps
             accounts={accounts}
+            capabilities={capabilities}
             verification={section === "verification"}
             operation={operation}
             onAccount={updateAccount}
@@ -518,13 +524,18 @@ export function Wizard({
                   <dd className="text-foreground-muted">
                     {accounts.length ? (
                       <ul className="mt-1 flex flex-wrap gap-2">
-                        {accounts.map(({ platform, handle, isVerified }) => (
+                        {accounts.map((account) => (
                           <li
-                            key={platform}
+                            key={account.platform}
                             className="rounded-md border border-line px-2 py-1 [overflow-wrap:anywhere]"
                           >
-                            {PLATFORM_METADATA[platform].displayName} · {handle}{" "}
-                            · {isVerified ? "Verified" : "Ownership unverified"}
+                            {PLATFORM_METADATA[account.platform].displayName} ·{" "}
+                            {account.handle} ·{" "}
+                            {
+                              platformOwnershipLabels[
+                                platformOwnershipStatus(account)
+                              ]
+                            }
                           </li>
                         ))}
                       </ul>

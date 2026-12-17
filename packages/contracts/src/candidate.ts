@@ -47,6 +47,7 @@ export const PlatformErrorDetailsSchema = z.object({
     "duplicate_account",
     "already_verified",
     "cross_link_required",
+    "ownership_unavailable",
     "github_verification_required",
     "challenge_required",
     "challenge_expired",
@@ -157,7 +158,6 @@ export type LinkPlatformAccount = z.infer<typeof LinkPlatformAccountSchema>;
 
 export const PLATFORM_VERIFICATION_INSTRUCTIONS = {
   github: "Add the token to your public GitHub bio or display name.",
-  leetcode: "Add the token to your public LeetCode About Me or display name.",
   codeforces: "Add the token to your public Codeforces first or last name.",
   codewars: "Add the token to your public Codewars name.",
   atcoder: "Add the token to your public AtCoder affiliation.",
@@ -186,6 +186,15 @@ export type PlatformVerificationChallenge = z.infer<
 /**
  * Platform account DTO aligned with Prisma `PlatformAccount`.
  */
+export const PlatformOwnershipStatusSchema = z.enum([
+  "linked",
+  "cross_referenced",
+  "verified",
+  "expired",
+  "revoked",
+  "reverification_required",
+]);
+
 export const PlatformAccountSchema = z.object({
   id: IdSchema,
   candidateProfileId: IdSchema,
@@ -194,6 +203,9 @@ export const PlatformAccountSchema = z.object({
   handle: PlatformHandleSchema,
   profileUrl: HttpUrlSchema.nullable(),
   isVerified: z.boolean(),
+  ownershipStatus: PlatformOwnershipStatusSchema.optional(),
+  ownershipExpiresAt: IsoDateTimeSchema.nullable().optional(),
+  crossReferencedAt: IsoDateTimeSchema.nullable().optional(),
   verificationToken: NonEmptyStringSchema.nullable(),
   verificationExpiresAt: IsoDateTimeSchema.nullable(),
   verifiedAt: IsoDateTimeSchema.nullable(),
@@ -208,3 +220,25 @@ export const DeletePlatformAccountResponseSchema = z.object({
   deleted: z.literal(true),
   platform: PlatformSchema,
 });
+
+export const platformOwnershipLabels = {
+  linked: "Ownership unverified",
+  cross_referenced: "Cross-referenced",
+  verified: "Ownership verified",
+  expired: "Ownership expired",
+  revoked: "Ownership revoked",
+  reverification_required: "Reverification required",
+} as const;
+
+export function platformOwnershipStatus(account: PlatformAccount) {
+  if (
+    account.ownershipStatus === "verified" &&
+    account.ownershipExpiresAt &&
+    Date.parse(account.ownershipExpiresAt) <= Date.now()
+  )
+    return "expired";
+  return (
+    account.ownershipStatus ??
+    (account.isVerified ? "reverification_required" : "linked")
+  );
+}

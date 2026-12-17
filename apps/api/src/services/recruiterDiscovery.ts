@@ -11,7 +11,6 @@ import {
   type AssessmentEvidenceTrust,
   type CandidateDiscoveryQuery,
   type CandidateReportEvidenceSchema,
-  type ConsentPurpose,
   type DeveloperRole,
   type ExperienceLevel,
   type RecruiterMatchSummary,
@@ -23,16 +22,11 @@ import {
 } from "./candidateReports";
 import { jobNotFound } from "./recruiterJobs";
 
-// All callers bind the candidate through the profile alias.
-export function currentGrant(purpose: ConsentPurpose) {
-  return Prisma.sql`(
-    SELECT consent."granted" FROM "CandidateConsent" consent
-    WHERE consent."candidateProfileId" = profile."id"
-      AND consent."purpose" = CAST(${purpose} AS "ConsentPurpose")
-    ORDER BY consent."updatedAt" DESC, consent."createdAt" DESC, consent."id" DESC
-    LIMIT 1
-  ) IS TRUE`;
-}
+import {
+  assessmentWithheldReason,
+  currentGrant,
+} from "./assessmentEligibility";
+export { currentGrant } from "./assessmentEligibility";
 
 /** Resolve visibility from PostgreSQL, including when rechecking previously selected IDs. */
 export async function findDiscoverableCandidateIds(
@@ -108,7 +102,12 @@ export const latestRoleScore = Prisma.sql`
           SELECT snapshot.* FROM "CandidateScore" snapshot JOIN "CollectionRun" run ON run.id = snapshot."collectionRunId" AND run."candidateProfileId" = profile.id
           WHERE snapshot."candidateProfileId" = profile.id AND snapshot.role = profile."targetRole"
           ORDER BY snapshot."scoredAt" DESC, snapshot.id DESC LIMIT 1
-        ) score ON true
+        ) selected ON true
+        LEFT JOIN LATERAL (
+          SELECT ${assessmentWithheldReason} AS reason
+          FROM "CandidateScore" score WHERE score.id = selected.id
+        ) assessment ON true
+        LEFT JOIN "CandidateScore" score ON score.id = selected.id AND assessment.reason IS NULL
 `;
 export const verifiedSkills = Prisma.sql`
         LEFT JOIN LATERAL (
@@ -118,6 +117,10 @@ export const verifiedSkills = Prisma.sql`
             AND (repo."detectedSignals" -> signal.field) ? signal.value
           WHERE repo."candidateProfileId" = profile.id AND repo."collectionRunId" = score."collectionRunId"
             AND (score."evidenceSummary" #> '{provenance,repositoryEvidenceIds}') ? repo.id
+            AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements(score."evidenceSummary" #> '{ownershipAttribution,bindings}') AS binding
+              WHERE binding->>'platform' = 'github' AND binding->>'proofId' = repo."detectedSignals"->>'ownershipProofId'
+            )
             AND NOT repo."isFork" AND NOT repo."isDuplicate"
             AND repo."detectedSignals" #>> '{provenance,source}' = 'github_rest'
             AND repo."detectedSignals" #>> '{provenance,commitSha}' ~ '^[a-fA-F0-9]{40}$'
@@ -128,6 +131,7 @@ const exportLimit = 500;
 
 type DiscoveryRow = {
   scoreId: string | null;
+  assessmentWithheldReason: string | null;
   id: string;
   name: string | null;
   email: string | null;
@@ -233,6 +237,7 @@ function project(
     email: EmailSchema.safeParse(row.email).data ?? null,
     targetRole: row.targetRole,
     experienceLevel: row.experienceLevel,
+    assessmentWithheldReason: row.assessmentWithheldReason,
     overallScore: row.overallScore,
     dataTrustScore: row.dataTrustScore,
     confidenceLevel:
@@ -324,7 +329,7 @@ export function discoverCandidates(options: {
         { total: number; items: DiscoveryRow[] }[]
       >`
       WITH assessed AS (
-        SELECT ${alias} AS id, score.id AS "scoreId",
+        SELECT ${alias} AS id, score.id AS "scoreId", assessment.reason AS "assessmentWithheldReason",
           ${blind ? Prisma.sql`NULL::text` : Prisma.sql`owner.name`} AS name,
           ${canViewContact ? Prisma.sql`CASE WHEN ${currentGrant("contact_sharing")} THEN owner.email END` : Prisma.sql`NULL::text`} AS email,
           profile."targetRole", profile."experienceLevel",
@@ -332,8 +337,8 @@ export function discoverCandidates(options: {
           CASE WHEN score."evidenceSummary" #> '{feedbackEvidence,dataTrust,score}' = 'null'::jsonb
             THEN NULL ELSE score."dataTrustScore" END AS "dataTrustScore", score."confidenceLevel", score."isInsufficientData", score."scoredAt" AT TIME ZONE 'UTC' AS "scoredAt",
           CASE WHEN score."isInsufficientData" THEN 'Insufficient Data' ELSE score."evidenceSummary"->>'readiness' END AS readiness,
-          CASE WHEN jsonb_typeof(score."evidenceSummary" #> '{feedbackEvidence,dataTrust,verifiedOwnershipPlatforms}') = 'array'
-            THEN score."evidenceSummary" #> '{feedbackEvidence,dataTrust,verifiedOwnershipPlatforms}' ELSE '[]'::jsonb END AS "verifiedPlatforms",
+          CASE WHEN jsonb_typeof(score."evidenceSummary" #> '{ownershipAttribution,bindings}') = 'array'
+            THEN jsonb_path_query_array(score."evidenceSummary", '$.ownershipAttribution.bindings[*].platform') ELSE '[]'::jsonb END AS "verifiedPlatforms",
           jsonb_path_exists(COALESCE(score."componentBreakdown", '[]'::jsonb), '$[*] ? (@.isAvailable == true)') AS "evidenceAvailable",
           COALESCE(derived.skills, ARRAY[]::text[]) AS "topSkills",
           ${blind ? Prisma.sql`false` : currentGrant("recruiter_outreach")} AS "canOutreach",

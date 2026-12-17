@@ -1014,3 +1014,66 @@ three migrations, legacy-proof review/reverification, and live Clerk staging
 checks. Web behavior was exercised in the repository's mocked-provider unit tests;
 API webhook evidence used local HTTP, the installed Svix signer/verifier and real
 disposable Prisma/PostgreSQL persistence. The old 739-test audit is historical.
+
+## R2 audit repair — direct platform ownership and external assessment eligibility
+
+Started from the clean R1 checkout at `b7e475d`. The 739 passing tests from
+`c35550f` are historical. Scope was H1, H2, M6 and M7.
+
+- **H1** — The GitHub cross-link route previously reserved destination
+  handles and logged verification. It now records a dated reference. A
+  supported destination challenge or matching Clerk provider identity is
+  required to reserve a handle. The application serializes claims and
+  enforces unique active handles and stable provider identities in
+  PostgreSQL. Fixtures cover simultaneous claims, expiry and reclamation,
+  account changes during verification, and a renamed provider account.
+- **H2** — Discovery, comparison, exports and sharing previously accepted
+  legacy scores and repository skills without current ownership. External
+  claims now use immutable worker attribution, current proof and applicable
+  consent. The same synthetic candidate kept a private score of 99 throughout.
+  Its unproved snapshot had no rank, filter match, skill claim, CSV score, PDF
+  or new public link. A fresh attributed snapshot fixture earned the score
+  and skills externally. Revocation, account replacement or consent
+  withdrawal withheld the relevant claims again. Blind review and
+  professional profile publishing passed regression checks.
+- **M6** — Setup advertised automatic collection for providers with no
+  collector or default transport. The API and worker now use a shared
+  capability registry. The LeetCode mode checks worker readiness and the
+  configured authorized gateway. Fixture coverage includes manual, authorized,
+  unhealthy and mixed-worker modes. The provider matrix is in the R2 guide.
+- **M7** — Data Trust was rendered as confidence. Owner and recruiter views,
+  PDF and public scorecards now describe source share, ownership and
+  coverage separately. Legacy snapshots without direct attribution show
+  unknown ownership. The Data Trust formula remains unchanged.
+
+Fresh migration and populated R1 upgrade passed on disposable PostgreSQL.
+The populated fixture preserved nine linked accounts, self-reported stats,
+a historical score, its public share pointer and audit events. Three
+substantiated proofs retained exclusivity. Cross-link, ambiguous, expired
+and duplicate stable-ID claims were released. Delivered and pending
+cross-link notification records were corrected. Prisma reported zero schema
+drift on both final databases. PostgreSQL also rejected a duplicate stable
+provider ID through the database index.
+
+The focused HTTP, worker and rendered-view tests used synthetic records,
+local PostgreSQL/Redis and mocked upstreams. A warm-cache regression verifies
+that a recycled GitHub handle does not produce new attributed evidence.
+Existing positive fixtures now supply proof bindings and current consent.
+Legacy fixtures retain their private results and assert external withholding.
+CSV expectations include the withholding-reason column. LeetCode challenge
+tests use a supported destination.
+
+[R2 platform capability matrix, operator deployment and recovery, and R3
+handoff](docs/R2-PLATFORM-OWNERSHIP.md). R3 still needs to calculate the
+attributable subset for mixed evidence, including deployment attribution,
+coverage and readiness. Live provider and authorized gateway checks remain
+pending. The user's existing databases, Next.js output and Git index were
+left untouched.
+
+Final repository verification passed with **768 tests, 0 failures, 0 skips**
+(18 contracts, 151 web, 296 API, 303 worker). Typecheck, lint, format check,
+`git diff --check` and the isolated production build passed. Earlier runs
+caught the warm-cache identity gap and a misplaced Next.js client directive,
+both corrected. The successful build emitted the known ESLint plugin
+detection and webpack serialization warnings. Disposable containers,
+anonymous volumes and the isolated build checkout were removed.

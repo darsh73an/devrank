@@ -1,3 +1,4 @@
+import { attributedGithub } from "./ownershipFixture";
 import { createHash, randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
@@ -17,6 +18,10 @@ import { errorHandler } from "../src/middleware/errorHandler";
 import { requestId } from "../src/middleware/requestId";
 import { createRecruiterRouter } from "../src/routes/recruiter";
 import { createRecruiterResumeRouter } from "../src/routes/candidateResumes";
+import {
+  createAssessmentReportsRouter,
+  publicScorecardRouter,
+} from "../src/routes/assessmentReports";
 import { createCandidateRouter } from "../src/routes/candidate";
 
 const prefix = randomUUID();
@@ -36,6 +41,8 @@ app.use(
   createRecruiterRouter(auth),
 );
 app.use("/api/v1/candidate", createCandidateRouter(auth));
+app.use("/api/v1/report", createAssessmentReportsRouter(auth));
+app.use("/api/v1/public/scorecards", publicScorecardRouter);
 app.use(errorHandler);
 const base = "/api/v1/recruiter";
 const headers = (label = "one") => ({ Authorization: `Bearer ${label}` });
@@ -81,6 +88,7 @@ async function assess(
       metadata: { feedback: secret },
     },
   });
+  const ownershipAttribution = await attributedGithub(candidateProfileId);
   const repository = available
     ? await prisma.repositoryEvidence.create({
         data: {
@@ -91,6 +99,7 @@ async function assess(
           description: secret,
           qualityScore: 40,
           detectedSignals: {
+            ownershipProofId: ownershipAttribution.bindings[0].proofId,
             signals: ["api_routes"],
             frontendFrameworks: ["React", secret],
             provenance: { source: "github_rest", commitSha: sha, treeSha: sha },
@@ -121,6 +130,7 @@ async function assess(
         },
       ],
       evidenceSummary: {
+        ownershipAttribution,
         readiness: ready,
         provenance: {
           repositoryEvidenceIds: repository ? [repository.id] : [],
@@ -165,6 +175,11 @@ beforeAll(async () => {
                   portfolioUrl: "https://private.example.test",
                   consents: {
                     create: [
+                      {
+                        purpose: "data_collection",
+                        granted: true,
+                        policyVersion: "1",
+                      },
                       {
                         purpose: "recruiter_discovery",
                         granted: label !== "hidden",
@@ -498,7 +513,7 @@ describe("recruiter API", () => {
     expect(named.text).toContain('""Candidate""');
     expect(named.text).not.toContain("private@example.test");
     expect(named.text.split("\r\n")[0]).toBe(
-      '"candidateReference","name","role","score","readiness","dataTrust","skills","evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"',
+      '"candidateReference","name","role","score","readiness","dataTrust","skills","assessmentWithheldReason","evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"',
     );
     expect(named.text).toContain(',"Fetched","","","github",""\r\n');
     expect(named.headers["cache-control"]).toBe("no-store");
@@ -575,6 +590,7 @@ async function reviewCandidate(
       },
       consents: {
         create: [
+          { purpose: "data_collection", granted: true, policyVersion: "1" },
           { purpose: "recruiter_discovery", granted: true, policyVersion: "1" },
           { purpose: "recruiter_outreach", granted: true, policyVersion: "1" },
         ],
@@ -594,6 +610,7 @@ async function reviewScore(
     insufficient = false,
     scoredAt = new Date("2026-11-20"),
     repositoryObservedAt,
+    attributed = true,
   }: {
     role?: "full_stack" | "backend";
     policy?: typeof scorePolicy;
@@ -602,11 +619,15 @@ async function reviewScore(
     insufficient?: boolean;
     scoredAt?: Date;
     repositoryObservedAt?: Date;
+    attributed?: boolean;
   } = {},
 ) {
   const run = await prisma.collectionRun.create({
     data: { candidateProfileId, status: "done" },
   });
+  const attribution = attributed
+    ? await attributedGithub(candidateProfileId)
+    : undefined;
   const repo = await prisma.repositoryEvidence.create({
     data: {
       candidateProfileId,
@@ -616,6 +637,9 @@ async function reviewScore(
       qualityScore: 30,
       createdAt: repositoryObservedAt,
       detectedSignals: {
+        ...(attribution && {
+          ownershipProofId: attribution.bindings[0].proofId,
+        }),
         ...(repositoryObservedAt && { scanStatus: "complete" }),
         signals: ["api_routes"],
         frontendFrameworks: ["React", secret],
@@ -648,6 +672,7 @@ async function reviewScore(
       ],
       evidenceSummary: {
         ...policy,
+        ...(attribution && { ownershipAttribution: attribution }),
         readiness: "Ready",
         provenance: {
           repositoryEvidenceIds: status === "observed" ? [repo.id] : [],
@@ -1451,4 +1476,146 @@ describe("Day 25 recruiter review", () => {
       cohorts: [],
     });
   });
+});
+
+it("withholds the same exploratory candidate across ranking, filters, comparison, CSV, PDF and existing public links", async () => {
+  const label = "external-ownership";
+  const profile = await reviewCandidate(label);
+  const prior = await reviewScore(profile.id, 99, { attributed: false });
+  const { id: other } = await reviewCandidate("external-ownership-other");
+  await reviewScore(other, 88);
+  const job = await openJob({ blindReview: false });
+  const query = { jobId: job, blindReview: false };
+  const ownerReport = (scoreId: string) =>
+    request(app).get("/api/v1/report").set(headers(label)).query({ scoreId });
+  const publish = (scoreId: string) =>
+    request(app)
+      .post("/api/v1/candidate/scorecard/share")
+      .set(headers(label))
+      .send({ scoreId });
+  const pdf = (scoreId: string) =>
+    request(app)
+      .get("/api/v1/report/assessment.pdf")
+      .set(headers(label))
+      .query({ scoreId });
+  const lookup = () =>
+    request(app).get(`${candidates}/${profile.id}`).set(headers()).query(query);
+  const csv = () =>
+    request(app).get(`${candidates}/export.csv`).set(headers()).query(query);
+  const unverified = (item: Record<string, unknown>) => {
+    expect(item).toMatchObject({
+      overallScore: null,
+      readiness: null,
+      dataTrustScore: null,
+      confidenceLevel: null,
+      topSkills: [],
+      verifiedPlatforms: [],
+      evidenceAvailable: false,
+      assessmentWithheldReason: expect.stringContaining("fresh evaluation"),
+    });
+  };
+  await consent(label, "scorecard_sharing", true).expect(200);
+  const own = await ownerReport(prior.id).expect(200);
+  expect(own.body.data.latestScore.overallScore).toBe(99);
+  expect(own.body.data.evidence).toMatchObject({
+    verifiedOwnershipPlatforms: [],
+    ownershipAttributionKnown: false,
+  });
+  unverified((await lookup().expect(200)).body.data);
+  unverified(
+    (await compare(job, [profile.id, other]).expect(200)).body.data
+      .candidates[0],
+  );
+  for (const filter of [
+    { minScore: 95 },
+    { minDataTrust: 0.8 },
+    { skills: "API development" },
+    { readiness: "Ready" },
+    { verifiedPlatform: "github" },
+  ]) {
+    const result = await getCandidates({ ...query, ...filter }).expect(200);
+    expect(
+      result.body.data.some(
+        (item: { candidateProfileId: string }) =>
+          item.candidateProfileId === profile.id,
+      ),
+    ).toBe(false);
+  }
+  const before = await csv().expect(200);
+  expect(before.text).toContain("fresh evaluation");
+  expect(before.text).not.toContain('"99"');
+  await shortlist(job, profile.id).expect(201);
+  const pipeline = await request(app)
+    .get(`${pipelinePath(job)}/export.csv`)
+    .set(headers())
+    .expect(200);
+  expect(pipeline.text).toContain("fresh evaluation");
+  await publish(prior.id).expect(409);
+  await pdf(prior.id).expect(409);
+
+  const proof = await attributedGithub(profile.id);
+  unverified((await lookup().expect(200)).body.data);
+  const now = await reviewScore(profile.id, 99, {
+    scoredAt: new Date("2026-12-05"),
+  });
+  const ranked = await getCandidates({ ...query, minScore: 95 }).expect(200);
+  expect(
+    ranked.body.data.map(
+      (item: { candidateProfileId: string }) => item.candidateProfileId,
+    ),
+  ).toContain(profile.id);
+  const proved = (await lookup().expect(200)).body.data;
+  expect(proved).toMatchObject({
+    overallScore: 99,
+    readiness: "Ready",
+    verifiedPlatforms: ["github"],
+    evidenceAvailable: true,
+  });
+  expect(proved.topSkills).toContain("API development");
+  expect((await csv().expect(200)).text).toContain('"99"');
+  const published = (await publish(now.id).expect(201)).body.data.path;
+  await pdf(now.id).expect(200);
+  expect(
+    (await request(app).get(published).expect(200)).body.data,
+  ).toMatchObject({
+    overallScore: 99,
+    verifiedOwnershipPlatforms: ["github"],
+    componentCoverage: { observed: 1, total: 1 },
+  });
+  await publish(prior.id).expect(409);
+
+  await consent(label, "data_collection", false).expect(200);
+  expect(
+    (await lookup().expect(200)).body.data.assessmentWithheldReason,
+  ).toContain("consent");
+  expect(
+    (await request(app).get(published).expect(200)).body.data.overallScore,
+  ).toBeNull();
+  await consent(label, "data_collection", true).expect(200);
+  await prisma.platformAccount.update({
+    where: { id: proof.bindings[0].accountId },
+    data: { isVerified: false, ownershipEndedAt: new Date() },
+  });
+  unverified((await lookup().expect(200)).body.data);
+  await prisma.platformAccount.update({
+    where: { id: proof.bindings[0].accountId },
+    data: {
+      isVerified: true,
+      handle: "another-fixture",
+      proofId: randomUUID(),
+    },
+  });
+  unverified((await lookup().expect(200)).body.data);
+  expect(
+    (await request(app).get(published).expect(200)).body.data,
+  ).toMatchObject({
+    overallScore: null,
+    readiness: null,
+    dataTrustScore: null,
+  });
+  await consent(label, "scorecard_sharing", false).expect(200);
+  await request(app).get(published).expect(404);
+  expect(
+    (await ownerReport(now.id).expect(200)).body.data.latestScore.overallScore,
+  ).toBe(99);
 });

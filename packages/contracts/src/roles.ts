@@ -1,3 +1,4 @@
+import { platformCapabilities } from "./platformCapabilities";
 import { z } from "zod";
 
 /**
@@ -151,59 +152,64 @@ function encodeHandle(handle: string): string {
   return encodeURIComponent(handle.trim());
 }
 
+const defaultCapabilities = platformCapabilities();
+function defaultPlatformSupport(platform: Platform) {
+  const { ownership, automaticMetrics } = defaultCapabilities[platform];
+  return {
+    defaultCollectionMethod:
+      automaticMetrics === "unavailable"
+        ? ("manual_entry" as const)
+        : ("auto_fetched" as const),
+    supportsOwnershipVerification: ownership !== "unavailable",
+  };
+}
+
 export const PLATFORM_METADATA: Record<Platform, PlatformMetadata> = {
   github: {
     platform: "github",
     displayName: "GitHub",
-    defaultCollectionMethod: "auto_fetched",
-    supportsOwnershipVerification: true,
+    ...defaultPlatformSupport("github"),
     buildProfileUrl: (handle) => `https://github.com/${encodeHandle(handle)}`,
   },
   leetcode: {
     platform: "leetcode",
     displayName: "LeetCode",
-    defaultCollectionMethod: "auto_fetched",
-    supportsOwnershipVerification: true,
+    ...defaultPlatformSupport("leetcode"),
     buildProfileUrl: (handle) =>
       `https://leetcode.com/u/${encodeHandle(handle)}`,
   },
   codeforces: {
     platform: "codeforces",
     displayName: "Codeforces",
-    defaultCollectionMethod: "auto_fetched",
-    supportsOwnershipVerification: true,
+    ...defaultPlatformSupport("codeforces"),
     buildProfileUrl: (handle) =>
       `https://codeforces.com/profile/${encodeHandle(handle)}`,
   },
   codewars: {
     platform: "codewars",
     displayName: "Codewars",
-    defaultCollectionMethod: "auto_fetched",
-    supportsOwnershipVerification: true,
+    ...defaultPlatformSupport("codewars"),
     buildProfileUrl: (handle) =>
       `https://www.codewars.com/users/${encodeHandle(handle)}`,
   },
   atcoder: {
     platform: "atcoder",
     displayName: "AtCoder",
-    defaultCollectionMethod: "auto_fetched",
-    supportsOwnershipVerification: true,
+    ...defaultPlatformSupport("atcoder"),
     buildProfileUrl: (handle) =>
       `https://atcoder.jp/users/${encodeHandle(handle)}`,
   },
   gfg: {
     platform: "gfg",
     displayName: "GeeksforGeeks",
-    defaultCollectionMethod: "manual_entry",
-    supportsOwnershipVerification: false,
+    ...defaultPlatformSupport("gfg"),
     buildProfileUrl: (handle) =>
       `https://www.geeksforgeeks.org/user/${encodeHandle(handle)}/`,
   },
   codechef: {
     platform: "codechef",
     displayName: "CodeChef",
-    defaultCollectionMethod: "manual_entry",
-    supportsOwnershipVerification: false,
+    ...defaultPlatformSupport("codechef"),
     buildProfileUrl: (handle) =>
       `https://www.codechef.com/users/${encodeHandle(handle)}`,
   },

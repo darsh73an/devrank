@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ConsentPermissionsMapSchema,
+  platformCapabilities,
   type PlatformAccount,
 } from "@devrank/contracts";
 import * as actions from "./actions";
@@ -15,7 +16,7 @@ vi.mock("./actions", () => ({
   unlinkAccount: vi.fn(),
   issueChallenge: vi.fn(),
   verifyAccount: vi.fn(),
-  verifyCrossLinks: vi.fn(),
+  checkCrossLinks: vi.fn(),
   updateManualStats: vi.fn(),
   uploadResume: vi.fn(),
   removeResume: vi.fn(),
@@ -29,7 +30,7 @@ const account: PlatformAccount = {
   id: "account",
   candidateProfileId: "profile",
   platform: "leetcode",
-  collectionMethod: "auto_fetched",
+  collectionMethod: "manual_entry",
   handle: "developer",
   profileUrl: null,
   isVerified: false,
@@ -175,9 +176,10 @@ describe("candidate evaluation setup", () => {
       targetRole: "sde",
       onboardingStep: "verification",
     };
-    props.accounts = [account];
+    const codingAccount = { ...account, platform: "codeforces" as const };
+    props.accounts = [codingAccount];
     const challenge = {
-      platform: "leetcode" as const,
+      platform: "codeforces" as const,
       handle: account.handle,
       verificationToken: "devrank-browser-fixture",
       expiresAt: new Date(Date.now() + 30_000).toISOString(),
@@ -188,14 +190,19 @@ describe("candidate evaluation setup", () => {
       .mockResolvedValueOnce({
         status: 502,
         error:
-          "DevRank could not read public data from LeetCode. Try again shortly.",
+          "DevRank could not read public data from Codeforces. Try again shortly.",
         platformReason: "upstream_unavailable",
       })
       .mockResolvedValueOnce({
-        data: { ...account, isVerified: true, verifiedAt: timestamp },
+        data: {
+          ...codingAccount,
+          isVerified: true,
+          ownershipStatus: "verified",
+          verifiedAt: timestamp,
+        },
       });
     await render();
-    expect(container.textContent).toContain("Unverified");
+    expect(container.textContent).toContain("Ownership unverified");
     await click("Get verification token");
     expect(container.textContent).toContain(challenge.verificationToken);
     await click("Check public profile");
@@ -206,10 +213,10 @@ describe("candidate evaluation setup", () => {
     expect(button("Enter manual stats")).toBeTruthy();
     await click("Check public profile");
     expect(actions.verifyAccount).toHaveBeenCalledWith(
-      "leetcode",
+      "codeforces",
       challenge.verificationToken,
     );
-    expect(container.textContent).toContain("Verified");
+    expect(container.textContent).toContain("Ownership verified");
     expect(container.textContent).not.toContain(challenge.verificationToken);
   });
 
@@ -269,12 +276,13 @@ describe("candidate evaluation setup", () => {
     props.accounts = [
       {
         ...account,
+        platform: "codeforces",
         verificationToken: "devrank-expired",
         verificationExpiresAt: timestamp,
       },
     ];
     const challenge = {
-      platform: "leetcode" as const,
+      platform: "codeforces" as const,
       handle: account.handle,
       expiresAt: new Date(Date.now() + 30_000).toISOString(),
       instructions: "Fixture",
@@ -305,6 +313,74 @@ describe("candidate evaluation setup", () => {
     expect(container.textContent).toContain("devrank-renewed");
   });
 
+  it("labels capability and distinguishes an old claim from a GitHub cross-reference", async () => {
+    props.profile = {
+      ...props.profile,
+      targetRole: "sde",
+      onboardingStep: "verification",
+    };
+    props.accounts = [
+      {
+        ...account,
+        platform: "github",
+        id: "github",
+        isVerified: true,
+        ownershipStatus: "verified",
+      },
+      { ...account, isVerified: true },
+    ];
+    vi.mocked(actions.checkCrossLinks).mockResolvedValueOnce({
+      data: [
+        {
+          ...account,
+          isVerified: false,
+          ownershipStatus: "cross_referenced",
+          crossReferencedAt: timestamp,
+        },
+      ],
+    });
+    await render();
+    expect(container.textContent).toContain("Reverification required");
+    expect(container.textContent).toContain(
+      "Ownership verification is unavailable",
+    );
+    await click("Check GitHub profile links");
+    expect(container.textContent).toContain("Cross-referenced");
+    expect(container.textContent).toContain(
+      "Ownership requires proof on the destination platform.",
+    );
+    expect(button("Enter manual stats")).toBeTruthy();
+  });
+
+  it.each([false, true])(
+    "shows LeetCode metrics mode before linking (authorized: %s)",
+    async (authorized) => {
+      props.profile = {
+        ...props.profile,
+        targetRole: "sde",
+        onboardingStep: "platforms",
+      };
+      props.capabilities = platformCapabilities(authorized);
+      await render();
+      const select = container.querySelector<HTMLSelectElement>(
+        'select[name="platform"]',
+      )!;
+      await act(() => {
+        select.value = "leetcode";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(container.textContent).toContain(
+        authorized
+          ? "Authorized automatic metrics"
+          : "Automatic metrics unavailable",
+      );
+      expect(container.textContent).toContain(
+        "Ownership verification unavailable",
+      );
+      expect(container.textContent).toContain("Manual stats available");
+    },
+  );
+
   it("keeps manual stats available when a GitHub cross-link check fails", async () => {
     props.profile = {
       ...props.profile,
@@ -312,10 +388,16 @@ describe("candidate evaluation setup", () => {
       onboardingStep: "verification",
     };
     props.accounts = [
-      { ...account, platform: "github", id: "github", isVerified: true },
+      {
+        ...account,
+        platform: "github",
+        id: "github",
+        isVerified: true,
+        ownershipStatus: "verified",
+      },
       { ...account, platform: "gfg", collectionMethod: "manual_entry" },
     ];
-    vi.mocked(actions.verifyCrossLinks).mockResolvedValueOnce({
+    vi.mocked(actions.checkCrossLinks).mockResolvedValueOnce({
       status: 502,
       platformReason: "upstream_unavailable",
       error:

@@ -137,8 +137,7 @@ function CandidateMatchSummary({ candidate }: { candidate: Candidate }) {
       {(gaps.length > 0 ||
         !!missingPlatforms?.length ||
         !!platformShortfall ||
-        !!repositoryShortfall ||
-        candidate.confidenceLevel === "low") && (
+        !!repositoryShortfall) && (
         <ul className="space-y-0.5 text-caution">
           {gapGroups.map(
             ({ label, components }) =>
@@ -159,10 +158,10 @@ function CandidateMatchSummary({ candidate }: { candidate: Candidate }) {
           {!!repositoryShortfall && (
             <li>Repository evidence shortfall of {repositoryShortfall}.</li>
           )}
-          {candidate.confidenceLevel === "low" && (
-            <li>Low assessment confidence.</li>
-          )}
         </ul>
+      )}
+      {candidate.assessmentWithheldReason && (
+        <p className={muted}>{candidate.assessmentWithheldReason}</p>
       )}
       {candidate.scoredAt && !candidate.evidenceAvailable && (
         <p className={muted}>No observed score components.</p>
@@ -447,7 +446,7 @@ export function Dossier({
       <div className="space-y-2 rounded-lg bg-surface-muted p-3 text-sm">
         <h3 className="font-semibold">Evidence coverage</h3>
         <p className={muted}>
-          Confidence: {candidate.confidenceLevel ?? "Unavailable"}.
+          {candidate.assessmentWithheldReason}
           {candidate.isInsufficientData &&
             " This assessment has insufficient data."}
           {!candidate.evidenceAvailable &&
@@ -987,13 +986,10 @@ export function DiscoveryView({
                               : percent(item.dataTrustScore)}
                           </dd>
                         </div>
-                        <div>
-                          <dt className={muted}>Confidence</dt>
-                          <dd className="capitalize">
-                            {item.confidenceLevel ?? "Unavailable"}
-                          </dd>
-                        </div>
                       </dl>
+                      {item.assessmentWithheldReason && (
+                        <p className={muted}>{item.assessmentWithheldReason}</p>
+                      )}
                       <EvidenceTrustBadges trust={item.evidenceTrust} />
                       <details className="rounded-lg border border-line px-3">
                         <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">

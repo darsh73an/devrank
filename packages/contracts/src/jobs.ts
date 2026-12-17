@@ -158,6 +158,7 @@ export const CandidateDiscoveryItemSchema = z.object({
   experienceLevel: ExperienceLevelSchema.nullable(),
   location: z.string().nullable(),
   portfolioUrl: HttpUrlSchema.nullable(),
+  assessmentWithheldReason: z.string().nullable().optional(),
   overallScore: z.number().min(0).max(100).nullable(),
   confidenceLevel: ConfidenceLevelSchema.nullable(),
   dataTrustScore: z.number().min(0).max(1).nullable(),

@@ -2,6 +2,7 @@ import {
   CandidateEvidenceSummarySchema,
   ComparisonCandidateSchema,
   ScoringRevisionSchema,
+  OwnershipAttributionSchema,
   type CompareCandidatesSchema,
 } from "@devrank/contracts";
 import { z } from "zod";
@@ -34,6 +35,7 @@ type ComparisonRow = Pick<
   | "evidenceSummary"
 > & {
   reference: string;
+  assessmentWithheldReason: string | null;
   name: string | null;
   experienceLevel: string | null;
   topSkills: string[];
@@ -55,6 +57,7 @@ function project(row: ComparisonRow, blindReview: boolean, required: string[]) {
     name: row.name?.trim() || null,
     targetRole: row.role,
     experienceLevel: row.experienceLevel,
+    assessmentWithheldReason: row.assessmentWithheldReason,
     overallScore: assessment?.overallScore ?? null,
     readiness: assessment?.readiness ?? null,
     dataTrustScore:
@@ -65,7 +68,10 @@ function project(row: ComparisonRow, blindReview: boolean, required: string[]) {
     isInsufficientData: assessment?.isInsufficientData ?? true,
     scoredAt: assessment?.scoredAt ?? null,
     evidenceAvailable: components.some(({ status }) => status === "observed"),
-    verifiedPlatforms: coverage?.dataTrust?.verifiedOwnershipPlatforms ?? [],
+    verifiedPlatforms:
+      OwnershipAttributionSchema.safeParse(
+        facts?.ownershipAttribution,
+      ).data?.bindings.map(({ platform }) => platform) ?? [],
     deploymentsVerified: row.id ? (facts?.deploymentsVerified ?? null) : null,
     topSkills: row.topSkills,
     canOutreach: row.canOutreach,
@@ -95,7 +101,7 @@ async function readComparison(
       SELECT ${reference} AS reference,
         ${blindReview ? Prisma.sql`NULL::text` : Prisma.sql`owner.name`} AS name,
         profile."targetRole" AS role, profile."experienceLevel",
-        score.id, score."overallScore", score."dataTrustScore", score."confidenceLevel",
+        assessment.reason AS "assessmentWithheldReason", score.id, score."overallScore", score."dataTrustScore", score."confidenceLevel",
         score."isInsufficientData", score."scoredAt", score."componentBreakdown", score."evidenceSummary",
         COALESCE(derived.skills, ARRAY[]::text[]) AS "topSkills",
         ${blindReview ? Prisma.sql`false` : currentGrant("recruiter_outreach")} AS "canOutreach"

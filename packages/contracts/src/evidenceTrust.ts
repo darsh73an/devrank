@@ -43,3 +43,16 @@ export const EVIDENCE_LABELS = {
 } as const;
 
 export type EvidenceLabel = keyof typeof EVIDENCE_LABELS;
+
+export const OwnershipAttributionSchema = z.object({
+  status: z.enum(["attributed", "incomplete"]),
+  bindings: z.array(
+    z.object({
+      accountId: z.string().min(1),
+      platform: PlatformSchema,
+      handle: z.string().min(1),
+      proofId: z.string().min(1),
+    }),
+  ),
+});
+export type OwnershipAttribution = z.infer<typeof OwnershipAttributionSchema>;

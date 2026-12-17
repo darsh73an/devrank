@@ -304,6 +304,10 @@ model RecruiterProfile {
 model PlatformAccount {
   proofSource String?
   providerId String?
+  proofId String?
+  proofExpiresAt DateTime?
+  ownershipEndedAt DateTime?
+  crossReferencedAt DateTime?
   id                    String           @id @default(cuid())
   candidateProfileId    String
   platform              Platform
@@ -321,7 +325,7 @@ model PlatformAccount {
   candidateProfile      CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
 
   @@unique([candidateProfileId, platform])
-  // Verified case-insensitive handle uniqueness is enforced by a partial expression index.
+  // SQL migrations enforce unique active claims by handle and stable provider ID.
   @@index([platform, handle])
 }
 

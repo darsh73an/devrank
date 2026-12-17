@@ -22,6 +22,19 @@ export async function GET(request: Request) {
       `/api/v1/report/assessment.pdf?${query}`,
       token,
     );
+    if (upstream.status === 409) {
+      const result = await upstream.json().catch(() => null);
+      const message = result?.error?.message;
+      return new Response(
+        typeof message === "string"
+          ? message
+          : "Verify ownership and run a fresh evaluation.",
+        {
+          status: 409,
+          headers,
+        },
+      );
+    }
     if (
       !upstream.ok ||
       upstream.headers.get("Content-Type") !== "application/pdf"

@@ -1,3 +1,4 @@
+import { hasDirectOwnership } from "./platformOwnership";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -27,7 +28,16 @@ const profileSelect = {
   user: { select: { name: true } },
   platformAccounts: {
     where: { platform: "github" },
-    select: { handle: true, isVerified: true },
+    select: {
+      handle: true,
+      isVerified: true,
+      platform: true,
+      proofId: true,
+      proofSource: true,
+      proofExpiresAt: true,
+      providerId: true,
+      verifiedAt: true,
+    },
   },
   professionalSkills: {
     select: { id: true, name: true },
@@ -172,7 +182,7 @@ function serializeProfile(profile: SelectedProfile) {
         ? {
             handle,
             url: `https://github.com/${handle}`,
-            isVerified: account.isVerified,
+            isVerified: hasDirectOwnership(account),
           }
         : null,
     skills: profile.professionalSkills.map(serializeProfessionalSkill),

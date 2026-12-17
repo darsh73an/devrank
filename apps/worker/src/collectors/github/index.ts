@@ -119,6 +119,7 @@ export function readGithubPlatformObservation(
 }
 
 type GithubCollectorOptions = Omit<GithubClientOptions, "userToken"> & {
+  revalidateProfileIdentity?: boolean;
   createId?: () => string;
   repositoryScanLimit?: number;
   onScanStart?: () => Promise<void>;
@@ -286,12 +287,17 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
     const client = createGithubClient({ ...options, userToken });
     let revalidatedListing:
       { handle: string; repositories: GithubRepository[] } | undefined;
-    async function collectPlatform(): Promise<PlatformObservation> {
-      const profilePath = `/users/${handle}` as const;
+    const profilePath = `/users/${handle}` as const;
+    async function readProfile() {
       const response = await client.request(profilePath);
       const profile = githubProfileSchema.safeParse(response.data).data;
       if (profile?.login.toLowerCase() !== handle.toLowerCase())
         throw new GithubRequestError(200, "invalid_response");
+      return profile;
+    }
+    let revalidatedProfile: Awaited<ReturnType<typeof readProfile>> | undefined;
+    async function collectPlatform(): Promise<PlatformObservation> {
+      const profile = revalidatedProfile ?? (await readProfile());
 
       const issues: GithubCollectionIssue[] = [];
       const repositoryPath =
@@ -386,6 +392,14 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
     const { profile, repos, metrics, exclusions, fetchedAt } =
       options.platformCache
         ? await options.platformCache(collectPlatform, async (cached) => {
+            if (options.revalidateProfileIdentity) {
+              revalidatedProfile = await readProfile();
+              if (
+                !revalidatedProfile.id ||
+                revalidatedProfile.id !== cached.profile.id
+              )
+                return false;
+            }
             // A repo can become private, move, or change its default branch within the platform TTL.
             const issues: GithubCollectionIssue[] = [];
             const path =
@@ -412,6 +426,7 @@ export function createGithubCollector(options: GithubCollectorOptions = {}) {
               JSON.stringify([
                 repo.id,
                 repo.owner.login,
+                repo.owner.id,
                 repo.name,
                 repo.default_branch,
                 repo.is_template ?? false,

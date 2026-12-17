@@ -1,3 +1,8 @@
+import { announceWorkerCapabilities } from "@devrank/api/collection";
+import {
+  authorizedLeetCodeFromEnv,
+  leetCodeAvailability,
+} from "./collection/leetCodeTransport";
 import { createWorkerDatabaseClient, pool } from "@devrank/api/db";
 import Redis from "ioredis";
 import { createCodeAnalysis } from "./code-analysis/review";
@@ -11,6 +16,7 @@ import { createOpenAIFeedback } from "./scoring/openAIFeedback";
 
 async function main() {
   const config = configFromEnv();
+  const authorizedLeetCode = authorizedLeetCodeFromEnv();
   if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL?.trim())
     throw new Error("REDIS_URL is required in production");
   const url = process.env.REDIS_URL ?? "redis://127.0.0.1:56379";
@@ -47,11 +53,13 @@ async function main() {
     control,
     cacheRedis: cache,
     config,
+    transports: { authorizedLeetCode },
     openAI: createOpenAIFeedback(),
     codeAnalysis: createCodeAnalysis(),
     onError: (code) => console.error(`Collection worker: ${code}.`),
   });
   const closeNotifications = startNotificationDelivery(client);
+  let stopAnnouncing: (() => Promise<void>) | undefined;
   let closing = false;
   async function shutdown() {
     if (closing) return;
@@ -59,6 +67,7 @@ async function main() {
     try {
       await Promise.all([runtime.close(), closeNotifications()]);
       await queue.close();
+      await stopAnnouncing?.();
     } finally {
       connection.disconnect();
       control.disconnect();
@@ -78,7 +87,13 @@ async function main() {
   process.once("SIGTERM", stop);
   try {
     await runtime.worker.waitUntilReady();
-    if (!closing) console.log("Collection worker ready.");
+    if (!closing) {
+      stopAnnouncing = announceWorkerCapabilities(
+        control,
+        leetCodeAvailability(authorizedLeetCode),
+      );
+      console.log("Collection worker ready.");
+    }
   } catch {
     await shutdown();
     throw new Error("Collection worker could not start");

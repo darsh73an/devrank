@@ -5,6 +5,7 @@ import {
 } from "@devrank/contracts";
 
 export const evidenceCsvHeaders = [
+  "assessmentWithheldReason",
   "evidenceProvenance",
   "evidenceFreshness",
   "evidenceAvailability",
@@ -13,11 +14,13 @@ export const evidenceCsvHeaders = [
 ];
 
 export function evidenceCsvCells(item: {
+  assessmentWithheldReason?: string | null;
   evidenceTrust?: AssessmentEvidenceTrust;
   verifiedPlatforms?: Platform[];
 }) {
   const { evidenceTrust, verifiedPlatforms } = item;
   return [
+    item.assessmentWithheldReason,
     evidenceTrust?.provenance
       .map((source) => EVIDENCE_LABELS[source])
       .join(", "),

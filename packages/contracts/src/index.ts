@@ -21,3 +21,5 @@ export * from "./accountSettings";
 
 export * from "./notifications";
 export * from "./candidateDashboard";
+
+export * from "./platformCapabilities";

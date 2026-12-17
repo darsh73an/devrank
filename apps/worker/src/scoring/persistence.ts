@@ -1,3 +1,5 @@
+import { hasDirectOwnership } from "@devrank/api/platform-ownership";
+import { type OwnershipAttribution } from "@devrank/contracts";
 import { randomUUID } from "node:crypto";
 import {
   CandidateScoreSchema,
@@ -90,6 +92,11 @@ export function scoreCollectionRun(
         platform: true,
         handle: true,
         isVerified: true,
+        proofId: true,
+        proofSource: true,
+        proofExpiresAt: true,
+        providerId: true,
+        verifiedAt: true,
         manualStats: true,
         updatedAt: true,
         collectionMethod: true,
@@ -133,6 +140,60 @@ export function scoreCollectionRun(
         data.accountRevision === revisions.get(platform)
       );
     }
+    const platformInputs = platforms.filter((row) =>
+      matchesAccount(row.normalizedMetrics, row.platform),
+    );
+    const repositoryInputs = repos.filter((row) =>
+      matchesAccount(row.detectedSignals, "github"),
+    );
+    const accounts = new Map(
+      platformAccounts.map((account) => [account.platform, account]),
+    );
+    const bindings = new Map<
+      string,
+      OwnershipAttribution["bindings"][number]
+    >();
+    const observations = [
+      ...platformInputs.map((row) => ({
+        platform: row.platform,
+        evidence: row.normalizedMetrics,
+        fetched: row.collectionMethod === "auto_fetched",
+      })),
+      ...repositoryInputs.map((row) => ({
+        platform: "github" as const,
+        evidence: row.detectedSignals,
+        fetched: true,
+      })),
+    ];
+    let incomplete =
+      deploymentUrls.length > 0 ||
+      probes.length > 0 ||
+      platformAccounts.some(({ manualStats }) => manualStats !== null);
+    for (const { platform, evidence, fetched } of observations) {
+      const account = accounts.get(platform);
+      if (
+        !fetched ||
+        !account?.proofId ||
+        !hasDirectOwnership(account) ||
+        !evidence ||
+        typeof evidence !== "object" ||
+        Array.isArray(evidence) ||
+        evidence.ownershipProofId !== account.proofId
+      ) {
+        incomplete = true;
+        continue;
+      }
+      bindings.set(platform, {
+        platform,
+        accountId: account.id,
+        handle: account.handle.toLowerCase(),
+        proofId: account.proofId,
+      });
+    }
+    const ownershipAttribution: OwnershipAttribution = {
+      status: !incomplete && bindings.size ? "attributed" : "incomplete",
+      bindings: [...bindings.values()],
+    };
     const assessment = assessCandidate(
       {
         ...rule,
@@ -141,26 +202,25 @@ export function scoreCollectionRun(
       },
       {
         ...scope,
-        platformAccounts,
+        platformAccounts: platformAccounts.map((account) => ({
+          ...account,
+          isVerified: bindings.has(account.platform),
+        })),
         deploymentUrls,
-        platformSnapshots: platforms
-          .filter((row) => matchesAccount(row.normalizedMetrics, row.platform))
-          .map((row) =>
-            PlatformSnapshotSummarySchema.parse({
-              ...row,
-              fetchedAt: row.fetchedAt.toISOString(),
-              createdAt: row.createdAt.toISOString(),
-            }),
-          ),
-        repositories: repos
-          .filter((row) => matchesAccount(row.detectedSignals, "github"))
-          .map((row) =>
-            RepositoryEvidenceSchema.parse({
-              ...row,
-              lastPushedAt: row.lastPushedAt?.toISOString() ?? null,
-              createdAt: row.createdAt.toISOString(),
-            }),
-          ),
+        platformSnapshots: platformInputs.map((row) =>
+          PlatformSnapshotSummarySchema.parse({
+            ...row,
+            fetchedAt: row.fetchedAt.toISOString(),
+            createdAt: row.createdAt.toISOString(),
+          }),
+        ),
+        repositories: repositoryInputs.map((row) =>
+          RepositoryEvidenceSchema.parse({
+            ...row,
+            lastPushedAt: row.lastPushedAt?.toISOString() ?? null,
+            createdAt: row.createdAt.toISOString(),
+          }),
+        ),
         deployments: probes.map((row) =>
           DeploymentVerificationSchema.parse({
             ...row,
@@ -228,7 +288,11 @@ export function scoreCollectionRun(
       await tx.candidateScore.create({
         data: {
           ...current,
-          evidenceSummary: { ...assessment.evidenceSummary, difference },
+          evidenceSummary: {
+            ...assessment.evidenceSummary,
+            ownershipAttribution,
+            difference,
+          },
         },
       }),
     );

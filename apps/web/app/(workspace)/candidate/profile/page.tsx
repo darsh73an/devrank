@@ -1,3 +1,4 @@
+import { platformOwnershipStatus } from "@devrank/contracts";
 import { PageHeader } from "../../../../components/ui/PageLayout";
 import { DEVELOPER_ROLE_METADATA } from "@devrank/contracts";
 import { Alert } from "../../../../components/ui";
@@ -22,7 +23,9 @@ export default async function CandidateProfilePage() {
       requestApi(`${candidatePath}/platforms`, token, accountsResponse)
         .then((accounts) =>
           accounts
-            .filter(({ isVerified }) => isVerified)
+            .filter(
+              (account) => platformOwnershipStatus(account) === "verified",
+            )
             .map(({ platform }) => platform),
         )
         .catch((error) => {

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ScorecardTokenSchema } from "@devrank/contracts";
+import { PLATFORM_METADATA, ScorecardTokenSchema } from "@devrank/contracts";
 import { ApiClientError, requestApi } from "../../../lib/api";
 import { ScoreSummary } from "../../(workspace)/candidate/dashboard/ScoreSummary";
 import { publicScorecardResponse } from "../../(workspace)/candidate/dashboard/data";
@@ -61,7 +61,39 @@ export default async function PublicScorecardPage({
         title="Shared developer scorecard"
         description="A snapshot of one role assessment shared by the developer."
       />
-      <ScoreSummary score={score} compact />
+      {score.assessmentWithheldReason ? (
+        <Alert variant="warning">{score.assessmentWithheldReason}</Alert>
+      ) : (
+        <>
+          <ScoreSummary score={score} compact />
+          {(score.verifiedOwnershipPlatforms?.length ||
+            score.componentCoverage) && (
+            <dl className="grid gap-3 rounded-lg border border-line bg-surface p-4 text-sm sm:grid-cols-2">
+              {!!score.verifiedOwnershipPlatforms?.length && (
+                <div>
+                  <dt className="font-semibold">Verified account ownership</dt>
+                  <dd>
+                    {score.verifiedOwnershipPlatforms
+                      .map(
+                        (platform) => PLATFORM_METADATA[platform].displayName,
+                      )
+                      .join(", ")}
+                  </dd>
+                </div>
+              )}
+              {score.componentCoverage && (
+                <div>
+                  <dt className="font-semibold">Evidence coverage</dt>
+                  <dd>
+                    {score.componentCoverage.observed} of{" "}
+                    {score.componentCoverage.total} score components observed
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </>
+      )}
       <div
         className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-4 py-3 text-sm ${muted}`}
       >

@@ -13,7 +13,6 @@ const accountActions = {
   "candidate.professional_profile_published": "profile_published",
   "candidate.platform_deleted": "platform_disconnected",
   "candidate.platform_verified": "platform_verified",
-  "candidate.platform_cross_link_verified": "platform_verified",
 } as const;
 const notificationKinds = {
   platformVerified: "platform_verified",
@@ -46,11 +45,7 @@ export async function getCandidateDashboard(userId: string) {
           {
             entityType: "PlatformAccount",
             action: {
-              in: [
-                "candidate.platform_deleted",
-                "candidate.platform_verified",
-                "candidate.platform_cross_link_verified",
-              ],
+              in: ["candidate.platform_deleted", "candidate.platform_verified"],
             },
           },
         ],

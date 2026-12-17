@@ -14,7 +14,7 @@ const sections = [
   ["role-weights", "Role weights"],
   ["evidence-quality", "Evidence sources"],
   ["readiness", "Readiness"],
-  ["data-trust", "Confidence and Data Trust"],
+  ["data-trust", "Data Trust and evidence sources"],
   ["validation-limits", "Validation and limitations"],
 ] as const;
 
@@ -170,25 +170,25 @@ export default function MethodologyPage() {
 
             <section className="ui-card" aria-labelledby="data-trust">
               <SectionHeader id="data-trust">
-                Confidence and Data Trust
+                Data Trust and evidence sources
               </SectionHeader>
               <p>
-                With sufficient evidence, the role’s rules convert Data Trust
-                into a high, medium or low confidence label. A high ratio can
-                come from a small set of fetched observations. Review coverage,
-                freshness and account ownership alongside it.
+                Data Trust describes where the selected observations came from.
+                Even one fetched observation can yield 100%. Review evidence
+                coverage, freshness and direct account ownership separately.
               </p>
               <details className="border-t border-line pt-3">
                 <summary className="cursor-pointer font-semibold text-foreground">
                   What the Data Trust ratio counts
                 </summary>
                 <p className="mt-2">
-                  Data Trust is the share of selected observations from fetched
-                  data or a deployment check across all selected observations,
-                  including self-reported stats. It counts one combined GitHub
-                  observation, one selected observation per coding platform and
-                  one deployment observation when available. Without
-                  observations, the ratio is unavailable.
+                  The numerator counts one combined GitHub observation when a
+                  repository component is observed, each selected fetched
+                  coding-platform observation, and one deployment observation
+                  when the scorer observes a reachability result. The
+                  denominator adds each selected self-reported coding-platform
+                  observation. With no selected observations, Data Trust is
+                  unavailable.
                 </p>
               </details>
             </section>

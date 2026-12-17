@@ -227,6 +227,8 @@ it("renders match strengths, evidence gaps, and trust alongside the existing det
             overallScore: null,
             readiness: null,
             dataTrustScore: null,
+            assessmentWithheldReason:
+              "Verify ownership and run a fresh evaluation.",
             topSkills: [],
             skillOverlap: { matched: [], missing: job.requiredSkills },
           },
@@ -255,7 +257,10 @@ it("renders match strengths, evidence gaps, and trust alongside the existing det
     "86%",
   ])
     expect(rows[0].textContent).toContain(text);
-  expect(rows[1].textContent).toContain("Low assessment confidence.");
+  expect(rows[1].textContent).not.toContain("confidence");
+  expect(rows[2].textContent).toContain(
+    "Verify ownership and run a fresh evaluation.",
+  );
   expect(rows[2].textContent).toContain("No assessment yet.");
   expect(rows[2].textContent).not.toContain("Top score contributions");
   const labels = [

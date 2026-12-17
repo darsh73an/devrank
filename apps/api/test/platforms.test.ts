@@ -75,7 +75,12 @@ const auth = createRequireAuth({
     userId: prefix + label,
     email: `${prefix}${label}@example.test`,
     name: null,
-    ...(label === "oauth" ? { verifiedGithubHandle: githubHandle } : {}),
+    ...(label === "oauth"
+      ? {
+          verifiedGithubHandle: githubHandle,
+          githubProviderId: "fixture-github",
+        }
+      : {}),
   }),
 });
 const app = express();
@@ -284,16 +289,18 @@ describe("candidate platform API", () => {
     );
     await prisma.platformAccount.update({
       where: { id: owner.id },
-      data: { isVerified: true },
+      data: {
+        isVerified: true,
+        verifiedAt: new Date(),
+        proofId: randomUUID(),
+        proofSource: "challenge",
+        proofExpiresAt: new Date(Date.now() + 86_400_000),
+      },
     });
-    const conflict = await link("other", { platform: "leetcode", handle });
-    expectError(conflict, 409, "CONFLICT");
-    expect(conflict.body.error).toMatchObject({
-      message: expect.stringContaining(
-        "already verified on another DevRank profile",
-      ),
-      details: { reason: "duplicate_account" },
-    });
+    expect(
+      accountFrom(await link("other", { platform: "leetcode", handle }))
+        .isVerified,
+    ).toBe(false);
     await expect(
       prisma.platformAccount
         .update({
@@ -336,6 +343,9 @@ describe("candidate platform API", () => {
       data: {
         isVerified: true,
         verifiedAt: now,
+        proofId: randomUUID(),
+        proofSource: "challenge",
+        proofExpiresAt: new Date(Date.now() + 86_400_000),
         verificationToken: "existing-token",
         verificationExpiresAt: now,
         lastSyncedAt: now,
@@ -389,7 +399,7 @@ describe("candidate platform API", () => {
   });
 
   it.each([
-    ["leetcode", "hybrid"],
+    ["leetcode", "manual_entry"],
     ["codechef", "manual_entry"],
   ] as const)(
     "persists %s fallback with collection method %s",

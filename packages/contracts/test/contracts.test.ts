@@ -203,16 +203,16 @@ describe("roles and platform metadata contracts", () => {
       "auto_fetched",
     );
     expect(PLATFORM_METADATA.leetcode.defaultCollectionMethod).toBe(
-      "auto_fetched",
+      "manual_entry",
     );
     expect(PLATFORM_METADATA.codeforces.defaultCollectionMethod).toBe(
       "auto_fetched",
     );
     expect(PLATFORM_METADATA.codewars.defaultCollectionMethod).toBe(
-      "auto_fetched",
+      "manual_entry",
     );
     expect(PLATFORM_METADATA.atcoder.defaultCollectionMethod).toBe(
-      "auto_fetched",
+      "manual_entry",
     );
     expect(PLATFORM_METADATA.gfg.defaultCollectionMethod).toBe("manual_entry");
     expect(PLATFORM_METADATA.codechef.defaultCollectionMethod).toBe(
@@ -220,7 +220,9 @@ describe("roles and platform metadata contracts", () => {
     );
 
     expect(PLATFORM_METADATA.github.supportsOwnershipVerification).toBe(true);
-    expect(PLATFORM_METADATA.leetcode.supportsOwnershipVerification).toBe(true);
+    expect(PLATFORM_METADATA.leetcode.supportsOwnershipVerification).toBe(
+      false,
+    );
     expect(PLATFORM_METADATA.codeforces.supportsOwnershipVerification).toBe(
       true,
     );

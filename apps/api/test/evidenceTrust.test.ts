@@ -175,6 +175,17 @@ it("serializes provenance, freshness, ownership and observed failures independen
         id: "score",
         componentBreakdown: [],
         evidenceSummary: {
+          ownershipAttribution: {
+            status: "incomplete",
+            bindings: [
+              {
+                accountId: "account",
+                platform: "leetcode",
+                handle: "fixture",
+                proofId: "proof",
+              },
+            ],
+          },
           provenance: {
             githubSnapshotId: "github",
             coding: [
@@ -239,6 +250,7 @@ it("serializes provenance, freshness, ownership and observed failures independen
     hasVerifiedDeploymentReachability: true,
   });
   expect(report.verifiedOwnershipPlatforms).toEqual(["leetcode"]);
+  expect(report.ownershipAttributionKnown).toBe(true);
   expect(
     report.platformSnapshots.map(({ id, evidenceTrust }) => [
       id,
@@ -366,8 +378,8 @@ it("appends distinct evidence columns and preserves CSV escaping and blank unkno
       ["br_legacy", null, ...evidenceCsvCells({})],
     ]),
   ).toBe(
-    '"candidateReference","name","evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"\r\n' +
-      `"br_test","' =Example ""Candidate""","Fetched, Self-reported","Stale","Unavailable","leetcode","Verified"\r\n` +
-      '"br_legacy","","","","","",""\r\n',
+    '"candidateReference","name","assessmentWithheldReason","evidenceProvenance","evidenceFreshness","evidenceAvailability","verifiedOwnershipPlatforms","deploymentReachability"\r\n' +
+      `"br_test","' =Example ""Candidate""","","Fetched, Self-reported","Stale","Unavailable","leetcode","Verified"\r\n` +
+      '"br_legacy","","","","","","",""\r\n',
   );
 });

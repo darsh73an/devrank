@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { hasDirectOwnership } from "../services/platformOwnership";
 import { Router } from "express";
 import {
   ApiSuccessResponseSchema,
@@ -38,10 +40,10 @@ const challengeResponse = ApiSuccessResponseSchema(
 const accountResponse = ApiSuccessResponseSchema(PlatformAccountSchema);
 const listResponse = ApiSuccessResponseSchema(PlatformAccountSchema.array());
 
-function crossLinkRequired(platform: Platform) {
+function ownershipUnavailable(platform: Platform) {
   return new PlatformError(
-    "cross_link_required",
-    `${PLATFORM_METADATA[platform].displayName} uses GitHub profile links for verification. Verify GitHub, add your public profile URL to your GitHub profile or profile README, then choose Check GitHub profile links. You can enter self-reported stats in the meantime.`,
+    "ownership_unavailable",
+    `${PLATFORM_METADATA[platform].displayName} has no supported ownership verification. You can link the profile and enter self-reported stats.`,
   );
 }
 
@@ -87,26 +89,37 @@ async function markVerified(
   tx: Prisma.TransactionClient,
   account: PlatformAccount,
   userId: string,
-  action: string,
+  providerId?: string,
 ) {
   await requireAvailablePlatformHandle(
     tx,
     account.candidateProfileId,
     account.platform,
     account.handle,
+    providerId,
   );
+  currentToken(account);
+  const verifiedAt = new Date();
   const updated = await tx.platformAccount.update({
     where: { id: account.id },
     data: {
       isVerified: true,
       proofSource: "challenge",
-      providerId: null,
-      verifiedAt: new Date(),
+      providerId: providerId ?? null,
+      proofId: randomUUID(),
+      proofExpiresAt: new Date(verifiedAt.getTime() + 90 * 86_400_000),
+      ownershipEndedAt: null,
+      verifiedAt,
       verificationToken: null,
       verificationExpiresAt: null,
     },
   });
-  const audit = await auditAccount(tx, userId, updated, action);
+  const audit = await auditAccount(
+    tx,
+    userId,
+    updated,
+    "candidate.platform_verified",
+  );
   await stageNotification(tx, "platformVerified", audit.id, { userId });
   return serializePlatformAccount(updated);
 }
@@ -123,20 +136,13 @@ export function createPlatformVerificationRouter(
       const userId = req.authUser!.id;
       const result = await withCandidateProfile(userId, async (tx) => {
         const account = await linkedAccount(tx, userId, platform);
-        await requireAvailablePlatformHandle(
-          tx,
-          account.candidateProfileId,
-          platform,
-          account.handle,
-        );
-        if (account.isVerified)
+        if (hasDirectOwnership(account))
           throw new PlatformError(
             "already_verified",
             "This account is already linked and verified. Refresh to see its current status.",
           );
-        if (!supportsTokenVerification(platform)) {
-          throw crossLinkRequired(platform);
-        }
+        if (!supportsTokenVerification(platform))
+          throw ownershipUnavailable(platform);
         const challenge = createVerificationChallenge(platform, account.handle);
         await tx.platformAccount.update({
           where: { id: account.id },
@@ -176,13 +182,7 @@ export function createPlatformVerificationRouter(
       const input = parsed.data;
       const userId = req.authUser!.id;
       const account = await linkedAccount(prisma, userId, platform);
-      await requireAvailablePlatformHandle(
-        prisma,
-        account.candidateProfileId,
-        platform,
-        account.handle,
-      );
-      if (account.isVerified) {
+      if (hasDirectOwnership(account)) {
         res.json(
           accountResponse.parse({
             success: true,
@@ -193,7 +193,7 @@ export function createPlatformVerificationRouter(
         return;
       }
       if (!supportsTokenVerification(platform)) {
-        throw crossLinkRequired(platform);
+        throw ownershipUnavailable(platform);
       }
       const token = currentToken(account);
       if (
@@ -205,7 +205,12 @@ export function createPlatformVerificationRouter(
           "This verification token is out of date. Renew the challenge, replace the token on your public profile, and check again.",
         );
       }
-      if (!(await verifier.hasToken(platform, account.handle, token))) {
+      const proof = await verifier.readTokenProof(
+        platform,
+        account.handle,
+        token,
+      );
+      if (!proof) {
         throw new PlatformError(
           "token_not_found",
           `DevRank could not find the token on your public profile. ${PLATFORM_VERIFICATION_INSTRUCTIONS[platform]} Save your changes and check again.`,
@@ -213,24 +218,21 @@ export function createPlatformVerificationRouter(
       }
       const result = await withCandidateProfile(userId, async (tx) => {
         const current = await linkedAccount(tx, userId, platform);
+        const alreadyVerified = hasDirectOwnership(current);
         if (
           !sameAccount(account, current) ||
-          (!current.isVerified && current.verificationToken !== token)
+          (alreadyVerified
+            ? account.verifiedAt?.getTime() !== current.verifiedAt?.getTime()
+            : current.verificationToken !== token)
         ) {
           throw new PlatformError(
             "account_changed",
             "The linked account or challenge changed during the check. Refresh before trying again.",
           );
         }
-        if (!current.isVerified) currentToken(current);
-        const data = current.isVerified
+        const data = alreadyVerified
           ? serializePlatformAccount(current)
-          : await markVerified(
-              tx,
-              current,
-              userId,
-              "candidate.platform_verified",
-            );
+          : await markVerified(tx, current, userId, proof.providerId);
         return accountResponse.parse({
           success: true,
           data,
@@ -247,7 +249,7 @@ export function createPlatformVerificationRouter(
     try {
       const userId = req.authUser!.id;
       const github = await linkedAccount(prisma, userId, "github");
-      if (!github.isVerified)
+      if (!hasDirectOwnership(github))
         throw new PlatformError(
           "github_verification_required",
           "Verify your GitHub account before checking links on your GitHub profile.",
@@ -255,20 +257,22 @@ export function createPlatformVerificationRouter(
       const accounts = await prisma.platformAccount.findMany({
         where: {
           candidateProfileId: github.candidateProfileId,
-          isVerified: false,
           platform: { not: "github" },
         },
         orderBy: { platform: "asc" },
       });
-      const matches = accounts.length
-        ? await verifier.findCrossLinks(github.handle, accounts)
+      const targets = accounts.filter(
+        (account) => !hasDirectOwnership(account),
+      );
+      const matches = targets.length
+        ? await verifier.findCrossLinks(github.handle, targets)
         : [];
       const result = await withCandidateProfile(userId, async (tx) => {
         const source = await linkedAccount(tx, userId, "github");
         if (
-          !source.isVerified ||
+          !hasDirectOwnership(source) ||
           !sameAccount(github, source) ||
-          source.verifiedAt?.getTime() !== github.verifiedAt?.getTime()
+          source.proofId !== github.proofId
         ) {
           throw new PlatformError(
             "account_changed",
@@ -280,15 +284,23 @@ export function createPlatformVerificationRouter(
           const current = await tx.platformAccount.findUnique({
             where: { id: match.id },
           });
-          if (current && !current.isVerified && sameAccount(match, current)) {
-            data.push(
-              await markVerified(
-                tx,
-                current,
-                userId,
-                "candidate.platform_cross_link_verified",
-              ),
+          if (
+            current &&
+            !hasDirectOwnership(current) &&
+            sameAccount(match, current) &&
+            current.updatedAt.getTime() === match.updatedAt.getTime()
+          ) {
+            const referenced = await tx.platformAccount.update({
+              where: { id: current.id },
+              data: { crossReferencedAt: new Date() },
+            });
+            await auditAccount(
+              tx,
+              userId,
+              current,
+              "candidate.platform_cross_referenced",
             );
+            data.push(serializePlatformAccount(referenced));
           }
         }
         return listResponse.parse({

@@ -23,7 +23,6 @@ import {
 
 const tokenPlatforms: TokenPlatform[] = [
   "github",
-  "leetcode",
   "codeforces",
   "codewars",
   "atcoder",
@@ -36,13 +35,6 @@ describe("public profile fetchers", () => {
       "github",
       "https://api.github.com/users/dev",
       Response.json({ login: "dev", bio: token }),
-    ],
-    [
-      "leetcode",
-      "https://leetcode.com/graphql/",
-      Response.json({
-        data: { matchedUser: { username: "dev", profile: { aboutMe: token } } },
-      }),
     ],
     [
       "codeforces",
@@ -78,12 +70,6 @@ describe("public profile fetchers", () => {
         url,
         expect.objectContaining({ redirect: "error" }),
       );
-      if (platform === "leetcode") {
-        const init = fetchHttp.mock.calls[0][1];
-        expect(JSON.parse(String(init?.body)).variables).toEqual({
-          username: "dev",
-        });
-      }
     },
   );
 
@@ -112,18 +98,8 @@ describe("public profile fetchers", () => {
       "profile_unavailable",
     ],
     [
-      "leetcode",
-      () => Response.json({ data: { matchedUser: null } }),
-      "profile_unavailable",
-    ],
-    [
       "github",
       () => new Response("Bearer private-provider-token", { status: 429 }),
-      "upstream_unavailable",
-    ],
-    [
-      "leetcode",
-      () => Response.json({ secret: "private-provider-token" }),
       "upstream_unavailable",
     ],
   ] as const)(
@@ -150,15 +126,6 @@ describe("public profile fetchers", () => {
       "http_error",
     ],
     ["github", () => new Response("{private-payload"), "invalid_response"],
-    [
-      "leetcode",
-      () =>
-        Response.json({
-          data: { matchedUser: null },
-          errors: [{ message: "private-payload" }],
-        }),
-      "graphql_error",
-    ],
     [
       "codeforces",
       () =>
@@ -283,7 +250,7 @@ describe("public profile fetchers", () => {
     },
   );
 
-  it("skips GitHub link sources once the profile proves all requested accounts", async () => {
+  it("skips GitHub link sources once the profile references all requested accounts", async () => {
     const fetchHttp = vi.fn<typeof fetch>().mockResolvedValue(
       Response.json({
         login: "dev",
@@ -374,7 +341,7 @@ const auth = createRequireAuth({
     email: `${handle(label)}@example.test`,
     name: null,
     ...(labelGithub.includes(label)
-      ? { verifiedGithubHandle: handle(label) }
+      ? { verifiedGithubHandle: handle(label), githubProviderId: label }
       : {}),
   }),
 });
@@ -533,10 +500,10 @@ describe("candidate verification API", () => {
   );
 
   it("gives actionable verification errors, preserves the challenge on failure, and supports renewal", async () => {
-    const initial = accountData(await link("invalid", "leetcode"));
+    const initial = accountData(await link("invalid", "codeforces"));
     expect(
       expectError(
-        await post("invalid", "leetcode/verify"),
+        await post("invalid", "codeforces/verify"),
         400,
         "VALIDATION_ERROR",
       ),
@@ -544,8 +511,8 @@ describe("candidate verification API", () => {
       details: { reason: "challenge_required" },
       message: expect.stringContaining("Get a verification token"),
     });
-    const challenge = await issue("invalid", "leetcode");
-    const mismatch = await post("invalid", "leetcode/verify", {
+    const challenge = await issue("invalid", "codeforces");
+    const mismatch = await post("invalid", "codeforces/verify", {
       verificationToken: "incorrect-private-token",
     });
     expect(expectError(mismatch, 400, "VALIDATION_ERROR")).toMatchObject({
@@ -559,20 +526,18 @@ describe("candidate verification API", () => {
     ]);
     expect(
       expectError(
-        await post("invalid", "leetcode/verify"),
+        await post("invalid", "codeforces/verify"),
         400,
         "VALIDATION_ERROR",
       ),
     ).toMatchObject({
       details: { reason: "token_not_found" },
-      message: expect.stringContaining(
-        "public LeetCode About Me or display name",
-      ),
+      message: expect.stringContaining("public Codeforces first or last name"),
     });
     profileFields.mockRejectedValueOnce(
       new Error("Bearer private-provider-token"),
     );
-    const upstream = await post("invalid", "leetcode/verify");
+    const upstream = await post("invalid", "codeforces/verify");
     expect(expectError(upstream, 502, "EXTERNAL_SERVICE_ERROR")).toMatchObject({
       details: {
         reason: "upstream_unavailable",
@@ -583,7 +548,7 @@ describe("candidate verification API", () => {
     expect(upstream.text).not.toContain("private-provider-token");
     profileFields.mockResolvedValueOnce(null);
     expect(
-      expectError(await post("invalid", "leetcode/verify"), 404, "NOT_FOUND"),
+      expectError(await post("invalid", "codeforces/verify"), 404, "NOT_FOUND"),
     ).toMatchObject({
       details: { reason: "profile_unavailable", upstreamReason: "not_found" },
       message: expect.stringContaining("Check that the linked handle"),
@@ -600,20 +565,24 @@ describe("candidate verification API", () => {
       where: { id: initial.id },
       data: { verificationExpiresAt: new Date(0) },
     });
-    const expired = await post("invalid", "leetcode/verify");
+    const expired = await post("invalid", "codeforces/verify");
     expect(expectError(expired, 400, "VALIDATION_ERROR")).toMatchObject({
       details: { reason: "challenge_expired" },
       message: expect.stringContaining("replace the old token"),
     });
     expect(expired.text).not.toContain(challenge.verificationToken);
-    const renewed = await issue("invalid", "leetcode");
+    const renewed = await issue("invalid", "codeforces");
     expect(renewed.verificationToken).not.toBe(challenge.verificationToken);
     profileFields.mockResolvedValueOnce([renewed.verificationToken]);
     expect(
-      accountData(await post("invalid", "leetcode/verify")).isVerified,
+      accountData(await post("invalid", "codeforces/verify")).isVerified,
     ).toBe(true);
     expect(
-      expectError(await post("invalid", "leetcode/challenge"), 409, "CONFLICT"),
+      expectError(
+        await post("invalid", "codeforces/challenge"),
+        409,
+        "CONFLICT",
+      ),
     ).toMatchObject({
       details: { reason: "already_verified" },
       message: expect.stringContaining("already linked and verified"),
@@ -636,12 +605,12 @@ describe("candidate verification API", () => {
         "VALIDATION_ERROR",
       ),
     ).toMatchObject({
-      details: { reason: "cross_link_required" },
+      details: { reason: "ownership_unavailable" },
       message: expect.stringContaining("enter self-reported stats"),
     });
   });
 
-  it("verifies all six matching GitHub cross-links and ignores off-domain or mismatched links", async () => {
+  it("records all six one-sided GitHub cross-links and ignores off-domain or mismatched links", async () => {
     const linkedPlatforms: Platform[] = [
       "leetcode",
       "codeforces",
@@ -654,7 +623,7 @@ describe("candidate verification API", () => {
     expect(accountData(await link("cross", "github")).isVerified).toBe(true);
     for (const platform of linkedPlatforms)
       accountData(await link("cross", platform));
-    const challenge = await issue("cross", "leetcode");
+    const challenge = await issue("cross", "codeforces");
 
     githubLinkSources.mockRejectedValueOnce(
       new Error("private-github-details"),
@@ -696,60 +665,108 @@ describe("candidate verification API", () => {
     expect(
       data.every(
         (account) =>
-          account.isVerified &&
-          account.verifiedAt &&
-          !account.verificationToken &&
-          !account.verificationExpiresAt,
+          !account.isVerified &&
+          account.ownershipStatus === "cross_referenced" &&
+          account.crossReferencedAt &&
+          !account.verifiedAt,
       ),
     ).toBe(true);
     expect(
       await prisma.platformAccount.findFirst({
         where: { verificationToken: challenge.verificationToken },
       }),
-    ).toBeNull();
+    ).not.toBeNull();
     expect(
       await prisma.auditLog.count({
         where: {
           entityId: { in: data.map(({ id }) => id) },
-          action: "candidate.platform_cross_link_verified",
+          action: "candidate.platform_cross_referenced",
         },
       }),
     ).toBe(6);
-    expect(
-      listResponse.parse((await post("cross", "github/cross-links")).body).data,
-    ).toEqual([]);
   });
 
-  it("rejects a duplicate verified account from either verification method", async () => {
-    const owner = accountData(await link("owner", "leetcode"));
-    await link("duplicate", "leetcode", owner.handle.toUpperCase()).expect(200);
-    await link("conflict-cross", "github").expect(200);
-    await link("conflict-cross", "leetcode", owner.handle).expect(200);
-    const match = accountData(await link("conflict-cross", "codeforces"));
-    await issue("duplicate", "leetcode");
-    await prisma.platformAccount.update({
-      where: { id: owner.id },
-      data: { isVerified: true },
-    });
-    expectError(await post("duplicate", "leetcode/verify"), 409, "CONFLICT");
-    expectError(await post("duplicate", "leetcode/challenge"), 409, "CONFLICT");
-    githubLinkSources.mockResolvedValueOnce([
-      PLATFORM_METADATA.codeforces.buildProfileUrl(match.handle),
-      PLATFORM_METADATA.leetcode.buildProfileUrl(owner.handle),
-    ]);
-    expectError(
-      await post("conflict-cross", "github/cross-links"),
-      409,
-      "CONFLICT",
+  it("allows references and simultaneous challenges but grants only one case-insensitive claim", async () => {
+    const owner = accountData(await link("owner", "codeforces"));
+    const other = accountData(
+      await link("duplicate", "codeforces", owner.handle.toUpperCase()),
     );
+    await link("conflict-cross", "github").expect(200);
+    await link("conflict-cross", "codeforces", owner.handle).expect(200);
+    githubLinkSources.mockResolvedValueOnce([
+      PLATFORM_METADATA.codeforces.buildProfileUrl(owner.handle),
+    ]);
+    const reference = listResponse.parse(
+      (await post("conflict-cross", "github/cross-links").expect(200)).body,
+    ).data[0];
+    expect(reference).toMatchObject({
+      isVerified: false,
+      ownershipStatus: "cross_referenced",
+    });
+    const first = await issue("owner", "codeforces");
+    const second = await issue("duplicate", "codeforces");
+    profileFields.mockImplementation(async (_platform, linked) => [
+      linked === owner.handle
+        ? first.verificationToken
+        : second.verificationToken,
+    ]);
+    const results = await Promise.all([
+      post("owner", "codeforces/verify"),
+      post("duplicate", "codeforces/verify"),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
     expect(
-      (
-        await prisma.platformAccount.findUniqueOrThrow({
-          where: { id: match.id },
-        })
-      ).isVerified,
-    ).toBe(false);
+      results.find(({ status }) => status === 409)?.body.error.details.reason,
+    ).toBe("duplicate_account");
+    const winner = results[0].status === 200 ? owner : other;
+    const challenger = results[0].status === 200 ? "duplicate" : "owner";
+    const challenge = results[0].status === 200 ? second : first;
+    await prisma.platformAccount.update({
+      where: { id: winner.id },
+      data: { proofExpiresAt: new Date(0) },
+    });
+    const expired = await request(app)
+      .get(path)
+      .set(...authorization(results[0].status === 200 ? "owner" : "duplicate"))
+      .expect(200);
+    expect(expired.body.data[0]).toMatchObject({
+      isVerified: false,
+      ownershipStatus: "expired",
+    });
+    profileFields.mockResolvedValueOnce([challenge.verificationToken]);
+    await post(challenger, "codeforces/verify").expect(200);
+    expect(
+      await prisma.platformAccount.count({
+        where: {
+          platform: "codeforces",
+          handle: { equals: owner.handle, mode: "insensitive" },
+          isVerified: true,
+        },
+      }),
+    ).toBe(1);
+    profileFields.mockReset();
   });
+
+  it.each(["leetcode", "gfg", "codechef"] as const)(
+    "offers linking but no challenge for %s",
+    async (platform) => {
+      expect(accountData(await link("unverified", platform))).toMatchObject({
+        ownershipStatus: "linked",
+        collectionMethod: "manual_entry",
+      });
+      const checks = profileFields.mock.calls.length;
+      for (const action of ["challenge", "verify"]) {
+        expect(
+          expectError(
+            await post("unverified", `${platform}/${action}`),
+            400,
+            "VALIDATION_ERROR",
+          ),
+        ).toMatchObject({ details: { reason: "ownership_unavailable" } });
+      }
+      expect(profileFields.mock.calls).toHaveLength(checks);
+    },
+  );
 
   it("rejects stale GitHub evidence if the verified source changes during the scan", async () => {
     await link("stale-cross", "github").expect(200);

@@ -1,3 +1,4 @@
+import { PlatformCapabilitiesSchema } from "@devrank/contracts";
 import {
   ApiSuccessResponseSchema,
   CandidateConsentStateSchema,
@@ -32,3 +33,7 @@ export const unlinkResponse = ApiSuccessResponseSchema(
 );
 export const collectResponse = ApiSuccessResponseSchema(CollectionRunSchema);
 export const uploadResponse = ApiSuccessResponseSchema(ResumeUploadSchema);
+
+export const capabilitiesResponse = ApiSuccessResponseSchema(
+  PlatformCapabilitiesSchema,
+);

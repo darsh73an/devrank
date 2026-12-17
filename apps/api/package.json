@@ -27,6 +27,11 @@
       "types": "./src/generated/prisma/client.ts",
       "default": "./dist/generated/prisma/client.js"
     },
+    "./platform-ownership": {
+      "types": "./src/services/platformOwnership.ts",
+      "development": "./src/services/platformOwnership.ts",
+      "default": "./dist/services/platformOwnership.js"
+    },
     "./notifications": {
       "types": "./src/services/notifications.ts",
       "development": "./src/services/notifications.ts",

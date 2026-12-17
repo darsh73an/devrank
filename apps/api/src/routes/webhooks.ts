@@ -1,3 +1,4 @@
+import { PlatformError } from "../services/platformErrors";
 import { Router } from "express";
 import { Webhook } from "svix";
 import { ApiSuccessResponseSchema } from "@devrank/contracts";
@@ -204,7 +205,7 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
                 where: { id: existing.id },
                 data: {
                   isVerified: false,
-                  verifiedAt: null,
+                  ownershipEndedAt: new Date(),
                   lastSyncedAt: null,
                 },
               });
@@ -216,13 +217,22 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
               github?.provider_user_id &&
               (!existing || existing.proofSource === "clerk")
             ) {
-              await linkPlatformAccount(
-                tx,
-                profile.id,
-                { platform: "github", handle: githubHandle },
-                githubHandle,
-                github.provider_user_id,
-              );
+              try {
+                await linkPlatformAccount(
+                  tx,
+                  profile.id,
+                  { platform: "github", handle: githubHandle },
+                  githubHandle,
+                  github.provider_user_id,
+                );
+              } catch (error) {
+                // Keep the previous proof revoked even if the new handle is claimed.
+                if (
+                  !(error instanceof PlatformError) ||
+                  error.reason !== "duplicate_account"
+                )
+                  throw error;
+              }
             }
           }
         });

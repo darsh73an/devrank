@@ -301,7 +301,11 @@ describe("auth onboarding routes", () => {
       "candidate",
       `candidate-${suffix}@example.test`,
     );
-    const app = routeApp({ ...authUser, verifiedGithubHandle: "octocat" });
+    const app = routeApp({
+      ...authUser,
+      verifiedGithubHandle: "octocat",
+      githubProviderId: "fixture-octocat",
+    });
     const before = await request(app).get("/api/v1/auth/me");
     expect(before.status).toBe(200);
     expect(before.body).toMatchObject({
@@ -328,6 +332,45 @@ describe("auth onboarding routes", () => {
     expect(duplicate.body.data.candidateProfile.id).toBe(
       onboarded.body.data.candidateProfile.id,
     );
+  });
+
+  it("finishes onboarding when another profile has the same stable GitHub identity under an earlier handle", async () => {
+    const first = await newUser(
+      "first-github",
+      `first-github-${suffix}@example.test`,
+    );
+    const second = await newUser(
+      "second-github",
+      `second-github-${suffix}@example.test`,
+    );
+    const verifiedGithubHandle = "claimed-fixture";
+    await request(
+      routeApp({
+        ...first,
+        verifiedGithubHandle,
+        githubProviderId: "fixture-first",
+      }),
+    )
+      .post("/api/v1/auth/developer")
+      .expect(200);
+    await request(
+      routeApp({
+        ...second,
+        verifiedGithubHandle: "renamed-fixture",
+        githubProviderId: "fixture-first",
+      }),
+    )
+      .post("/api/v1/auth/developer")
+      .expect(200);
+    expect(
+      await prisma.platformAccount.findFirstOrThrow({
+        where: { candidateProfile: { userId: second.id }, platform: "github" },
+      }),
+    ).toMatchObject({
+      handle: "renamed-fixture",
+      isVerified: false,
+      proofId: null,
+    });
   });
 
   it("accepts a matching recruiter invitation once and rejects invalid, expired, or reused invitations", async () => {

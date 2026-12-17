@@ -16,12 +16,14 @@ export function accountRevision(account: {
   handle: string;
   updatedAt: Date;
   collectionMethod: string;
+  proofId?: string | null;
 }) {
   return digest(
     account.id,
     account.handle.toLowerCase(),
     account.updatedAt.toISOString(),
     account.collectionMethod,
+    ...(account.proofId ? [account.proofId] : []),
   );
 }
 

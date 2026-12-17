@@ -122,7 +122,7 @@ export async function createAssessmentPdf(report: Report, name: string | null) {
   );
   write(`Interview readiness: ${score.readiness ?? "Unavailable"}`);
   write(
-    `Evidence confidence: ${score.dataTrustScore === null ? "Unavailable" : score.confidenceLevel.replaceAll("_", " ") + " (" + Math.round(score.dataTrustScore * 100) + "% data trust)"}`,
+    `Data Trust (fetched or deployment-check share): ${score.dataTrustScore === null ? "Unavailable" : Math.round(score.dataTrustScore * 100) + "%"}`,
   );
 
   heading("Component scores");

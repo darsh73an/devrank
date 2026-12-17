@@ -6,6 +6,7 @@ import { getSessionToken, requireRole } from "../../../../lib/session";
 import { Wizard } from "./Wizard";
 import {
   accountsResponse,
+  capabilitiesResponse,
   candidatePath,
   consentResponse,
   profileResponse,
@@ -24,17 +25,31 @@ export default async function CandidateOnboardingPage({
   const token = await getSessionToken();
   const { step } = await searchParams;
   try {
-    const [profile, accounts, consents, resume, evaluation] = await Promise.all(
-      [
+    const [profile, accounts, consents, resume, evaluation, capabilities] =
+      await Promise.all([
         requestApi(`${candidatePath}/profile`, token, profileResponse),
         requestApi(`${candidatePath}/platforms`, token, accountsResponse),
         requestApi(`${candidatePath}/consents`, token, consentResponse),
         requestApi(`${candidatePath}/resume/status`, token, resumeResponse),
         requestApi(`${candidatePath}/status`, token, statusResponse),
-      ],
-    );
+        requestApi(
+          `${candidatePath}/platforms/capabilities`,
+          token,
+          capabilitiesResponse,
+        ),
+      ]);
     return (
-      <Wizard {...{ profile, accounts, consents, resume, evaluation, step }} />
+      <Wizard
+        {...{
+          profile,
+          accounts,
+          consents,
+          resume,
+          evaluation,
+          capabilities,
+          step,
+        }}
+      />
     );
   } catch (error) {
     if (!(error instanceof ApiClientError)) throw error;

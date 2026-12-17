@@ -236,6 +236,7 @@ function githubProject(
     currentCommit?: () => string;
     isPrivate?: () => boolean;
     secret?: string;
+    providerId?: () => number;
   } = {},
 ) {
   const source = Buffer.from(
@@ -249,13 +250,17 @@ function githubProject(
   return vi.fn<typeof fetch>(async (url) => {
     const path = new URL(String(url)).pathname;
     if (path === "/users/dev")
-      return Response.json({ ...githubProfile, name: options.secret ?? null });
+      return Response.json({
+        ...githubProfile,
+        id: options.providerId?.(),
+        name: options.secret ?? null,
+      });
     if (path === "/users/dev/repos")
       return Response.json([
         {
           id: 1,
           name: "project",
-          owner: { login: "dev" },
+          owner: { login: "dev", id: options.providerId?.() },
           size: 40,
           private: options.isPrivate?.() ?? false,
           fork: false,
@@ -333,6 +338,81 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
       ],
     });
   }
+
+  it("captures direct ownership during collection, without backfilling old scores or crediting a recycled GitHub handle", async () => {
+    let providerId = 123;
+    const github = githubProject({
+      commitAvailable: true,
+      providerId: () => providerId,
+    });
+    const runtime = await setup({ github });
+    await runtime.start();
+    const candidateProfileId = await candidate({
+      platformAccounts: [githubAccount],
+    });
+    async function collect() {
+      const run = await createRun(candidateProfileId);
+      await runtime.enqueue(run.id);
+      const result = await terminal(run.id);
+      const score = await prisma.candidateScore.findUniqueOrThrow({
+        where: { id: result.state.scoreId! },
+      });
+      const repo = await prisma.repositoryEvidence.findFirstOrThrow({
+        where: { collectionRunId: run.id },
+      });
+      return { score, repo };
+    }
+    const original = await collect();
+    expect(original.score.evidenceSummary).toMatchObject({
+      ownershipAttribution: { status: "incomplete", bindings: [] },
+    });
+    expect(original.repo.detectedSignals).not.toHaveProperty(
+      "ownershipProofId",
+    );
+
+    const proofId = randomUUID();
+    const account = await prisma.platformAccount.update({
+      where: {
+        candidateProfileId_platform: { candidateProfileId, platform: "github" },
+      },
+      data: {
+        isVerified: true,
+        verifiedAt: new Date(),
+        proofSource: "clerk",
+        providerId: String(providerId),
+        proofId,
+      },
+    });
+    const verified = await collect();
+    expect(verified.score.overallScore).toBe(original.score.overallScore);
+    expect(verified.repo.detectedSignals).toMatchObject({
+      ownershipProofId: proofId,
+    });
+    expect(verified.score.evidenceSummary).toMatchObject({
+      ownershipAttribution: {
+        status: "attributed",
+        bindings: [
+          { platform: "github", accountId: account.id, handle: "dev", proofId },
+        ],
+      },
+    });
+    expect(
+      (
+        await prisma.candidateScore.findUnique({
+          where: { id: original.score.id },
+        })
+      )?.evidenceSummary,
+    ).toEqual(original.score.evidenceSummary);
+
+    providerId++;
+    const recycled = await collect();
+    expect(recycled.repo.detectedSignals).not.toHaveProperty(
+      "ownershipProofId",
+    );
+    expect(recycled.score.evidenceSummary).toMatchObject({
+      ownershipAttribution: { status: "incomplete", bindings: [] },
+    });
+  });
 
   it("stores commit-pinned advisory findings and scopes code analysis reuse to candidate and commit", async () => {
     let commit = "b".repeat(40);

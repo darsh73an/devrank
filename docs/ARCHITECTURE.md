@@ -31,7 +31,7 @@ The Next.js candidate workspace renders profile completeness and actions, assess
 | `GET /api/v1/candidate/dashboard`                  | Headline and completeness, up to one cached platform observation per current handle, and the latest 12 projected activity events.                                    |
 | `GET /api/v1/report?role=&scoreId=`                | Existing assessment and up to 20 score snapshots for the selected role. History includes stored methodology versions and an optional compatible comparison baseline. |
 | `GET /api/v1/candidate/status`                     | Existing status and sanitized worker stage events. Active evaluations continue when the browser closes.                                                              |
-| `GET /api/v1/report/assessment.pdf?role=&scoreId=` | Private attachment generated from the authorized assessment snapshot. Next.js streams it through `/candidate/dashboard/assessment.pdf`.                              |
+| `GET /api/v1/report/assessment.pdf?role=&scoreId=` | Attachment available when the owner’s selected assessment passes the external eligibility check. Next.js streams it through `/candidate/dashboard/assessment.pdf`.   |
 
 A score comparison requires the same candidate and role, distinct runs, sufficient data, matching stored methodology and scoring rules, and compatible component definitions. A recorded baseline outside the 20-item window is revalidated before display. The chart plots the selected scoring configuration and the history list identifies other versions and withheld scores.
 
@@ -151,15 +151,15 @@ Every operation scopes the query to the account derived from the verified sessio
 
 ### Event coverage
 
-| Recipient                        | Committed source                                                                                                                           | Preference                       |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| Candidate                        | Worker evaluation completion or terminal failure after evaluation starts, including terminal infrastructure failures before startup        | Evaluation completion or failure |
-| Candidate                        | Platform verification by token, GitHub links or Clerk OAuth, and removal of verification when a verified handle changes or is disconnected | Platform verification updates    |
-| Candidate or recruiter applicant | Approval, rejection, and original or reissued invitation availability                                                                      | Recruiter application updates    |
-| Recruiter                        | A stage transition in the recruiter's owned hiring pipeline                                                                                | Recruitment activity             |
-| Ticket owner                     | Staff replies and actual status changes                                                                                                    | Support ticket replies           |
-| Admin                            | A ticket owner replies on an active request                                                                                                | Support ticket replies           |
-| Admin                            | New recruiter applications, new support tickets, and terminal evaluation worker errors or stalls                                           | Staff work items                 |
+| Recipient                        | Committed source                                                                                                                          | Preference                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Candidate                        | Worker evaluation completion or terminal failure after evaluation starts, including terminal infrastructure failures before startup       | Evaluation completion or failure |
+| Candidate                        | Platform ownership by destination challenge or Clerk OAuth, and removal of verification when a verified handle changes or is disconnected | Platform verification updates    |
+| Candidate or recruiter applicant | Approval, rejection, and original or reissued invitation availability                                                                     | Recruiter application updates    |
+| Recruiter                        | A stage transition in the recruiter's owned hiring pipeline                                                                               | Recruitment activity             |
+| Ticket owner                     | Staff replies and actual status changes                                                                                                   | Support ticket replies           |
+| Admin                            | A ticket owner replies on an active request                                                                                               | Support ticket replies           |
+| Admin                            | New recruiter applications, new support tickets, and terminal evaluation worker errors or stalls                                          | Staff work items                 |
 
 The current hiring pipeline has no candidate-visible outreach event. Its stage transitions, scores, ratings and feedback stay in the recruiter workspace. The candidate recruitment activity preference remains available for future candidate-facing sources. Invitations still use the existing private sharing and acceptance flow. Account security communications are handled separately through the existing Clerk and support channels.
 
@@ -182,7 +182,7 @@ The report, evidence, and `GET /api/v1/report/assessment.pdf` endpoints accept `
 
 Candidates set `scorecard_sharing` through `PUT /api/v1/candidate/consents`. `POST /api/v1/candidate/scorecard/share` accepts optional `scoreId` and `expiresInSeconds` fields and returns the token, public path, and expiry. The URL pins one immutable snapshot. Each candidate has one active link. Creating a new link rotates the token. `DELETE /api/v1/candidate/scorecard/share` and withdrawal of `scorecard_sharing` each revoke it. Restoring consent requires creating a new link.
 
-`GET /api/v1/public/scorecards/:token` accepts the bearer URL without a session. It exposes only role, score, readiness, assessment timestamp, data trust, confidence, insufficient-data status, and expiry. Missing, invalid, expired, and revoked tokens return 404. PostgreSQL stores an indexed SHA-256 digest of a 256-bit random token. The API returns the raw token at creation and uses no-store and no-referrer headers on public reads. Configure proxy and access logs to redact public scorecard paths, which contain bearer tokens. Recipients may retain a copy after revocation. [.env.example](../.env.example)
+`GET /api/v1/public/scorecards/:token` accepts the bearer URL without a session. It exposes role, eligible assessment values, an aggregate coverage count, verified platform names, timestamps, insufficient-data status, and expiry. The API rechecks collection consent, sharing consent, captured attribution and current direct proof. A previously published snapshot with ineligible evidence carries a withholding reason and null assessment values. Missing, invalid, expired, and revoked tokens return 404. PostgreSQL stores an indexed SHA-256 digest of a 256-bit random token. The API returns the raw token at creation and uses no-store and no-referrer headers on public reads. Configure proxy and access logs to redact public scorecard paths, which contain bearer tokens. Recipients may retain a copy after revocation. [.env.example](../.env.example)
 
 ## Private PDF resumes
 
@@ -240,6 +240,8 @@ Stages progress from shortlisted to screening, interview, offer, and hired. Any 
 Blind review uses job-scoped references and suppresses identifying fields and private text. Recruiter resumes require active discovery and resume-sharing consent on an open, owned, named pipeline. The pipeline APIs expose no contact fields. Named discovery detail continues to enforce contact-sharing consent independently. Pipeline CSV excludes private notes and interview feedback and uses the discovery CSV escaping rules. Consent changes apply on subsequent requests. Previously issued downloads and technical signals that can be correlated externally remain privacy limits.
 
 ## Identity and release verification
+
+[R2 platform ownership, external assessment eligibility and deployment steps](R2-PLATFORM-OWNERSHIP.md)
 
 The API looks up local users by Clerk subject and only uses verified primary email for email-dependent flows. Email conflicts require operator review of the Clerk identity and local account ownership. Invitation acceptance locks the PostgreSQL user row before checking the role, verified email, application ownership, expiry and single-use state. The Next.js server forwards bearer tokens to the API. The API requires a session ID in the verified token and rejects Clerk sessions with pending tasks. Express sends no cross-origin access headers and uses no-store and no-sniff response headers.
 

@@ -15,6 +15,7 @@ const errorResponses = {
   account_not_linked: [404, "NOT_FOUND"],
   duplicate_account: [409, "CONFLICT"],
   already_verified: [409, "CONFLICT"],
+  ownership_unavailable: [400, "VALIDATION_ERROR"],
   cross_link_required: [400, "VALIDATION_ERROR"],
   github_verification_required: [403, "FORBIDDEN"],
   challenge_required: [400, "VALIDATION_ERROR"],

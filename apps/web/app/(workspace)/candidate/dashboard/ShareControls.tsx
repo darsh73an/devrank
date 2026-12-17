@@ -19,11 +19,13 @@ import { linkStyle, muted, reportDate } from "./score-format";
 
 export function ShareControls({
   scoreId,
+  assessmentWithheldReason,
   allowed,
   initialStatus,
   settings = false,
 }: {
   scoreId?: string;
+  assessmentWithheldReason?: string | null;
   settings?: boolean;
   allowed: boolean;
   initialStatus: ShareStatus;
@@ -89,6 +91,9 @@ export function ShareControls({
           and data trust. The link expires and can be revoked.
           {settings && " Turning off sharing also revokes the active link."}
         </p>
+        {assessmentWithheldReason && (
+          <Alert variant="warning">{assessmentWithheldReason}</Alert>
+        )}
         {activeLink && (
           <p className={`text-xs ${muted}`}>
             {scoreId &&
@@ -118,7 +123,7 @@ export function ShareControls({
           >
             {permission ? "Disable public sharing" : "Enable public sharing"}
           </ConfirmAction>
-          {permission && scoreId && (
+          {permission && scoreId && !assessmentWithheldReason && (
             <ConfirmAction
               title="Replace active link?"
               consequence={

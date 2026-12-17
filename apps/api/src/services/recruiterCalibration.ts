@@ -1,3 +1,4 @@
+import { assessmentWithheldReason } from "./assessmentEligibility";
 import { RecruiterCalibrationSchema } from "@devrank/contracts";
 import { prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
@@ -45,6 +46,7 @@ export async function getRecruiterCalibration(recruiterProfileId: string) {
         AND owner.role = 'candidate' AND ${currentGrant("recruiter_discovery")}
         AND ((entry.stage = 'hired' AND entry."hiredOutcome" IS TRUE)
           OR (entry.stage = 'rejected' AND entry."hiredOutcome" IS FALSE))
+        AND (${assessmentWithheldReason}) IS NULL
         AND NOT score."isInsufficientData" AND score."scoredAt" <= entry."createdAt"
         AND EXISTS (
           SELECT 1 FROM "AuditLog" audit

@@ -14,6 +14,7 @@ export const githubHandleSchema = z
 
 export const githubProfileSchema = z.object({
   login: githubHandleSchema,
+  id: count.positive().optional(),
   name: z.string().nullable(),
   public_repos: count,
   followers: count,
@@ -27,7 +28,10 @@ export const githubRepositorySchema = z.object({
     .string()
     .regex(/^[a-z0-9_.-]+$/i)
     .refine((name) => name !== "." && name !== ".."),
-  owner: z.object({ login: githubHandleSchema }),
+  owner: z.object({
+    login: githubHandleSchema,
+    id: count.positive().optional(),
+  }),
   private: z.boolean(),
   visibility: z.enum(["public", "private", "internal"]).optional(),
   fork: z.boolean(),

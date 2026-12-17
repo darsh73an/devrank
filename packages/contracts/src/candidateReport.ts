@@ -67,6 +67,15 @@ const assessmentFields = CandidateScoreSchema.pick({
 });
 
 export const PublicScorecardSchema = assessmentFields.extend({
+  confidenceLevel: assessmentFields.shape.confidenceLevel.nullable(),
+  assessmentWithheldReason: z.string().nullable().optional(),
+  verifiedOwnershipPlatforms: z.array(PlatformSchema).optional(),
+  componentCoverage: z
+    .object({
+      observed: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+    })
+    .optional(),
   expiresAt: IsoDateTimeSchema,
 });
 export const ScorecardTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -204,6 +213,7 @@ export const CandidateReportEvidenceSchema = z.object({
   platformShortfall: count.nullable(),
   repositoryShortfall: count.nullable(),
   verifiedOwnershipPlatforms: z.array(PlatformSchema),
+  ownershipAttributionKnown: z.boolean().optional(),
   platformSnapshots: z.array(
     PlatformSnapshotSummarySchema.pick({
       id: true,
@@ -211,7 +221,7 @@ export const CandidateReportEvidenceSchema = z.object({
       collectionMethod: true,
     }).extend({
       fetchedAt: PlatformSnapshotSummarySchema.shape.fetchedAt.nullish(),
-      origin: z.enum(["fetched", "self_reported"]),
+      origin: z.enum(["fetched", "self_reported"]).nullable(),
       metrics: ReportPlatformMetricsSchema,
       evidenceTrust: EvidenceTrustSchema.optional(),
     }),
@@ -265,6 +275,7 @@ export const CandidateReportSchema = CandidateAssessmentReportSchema.pick({
   candidateProfileId: true,
   targetRole: true,
 }).extend({
+  assessmentWithheldReason: z.string().nullable().optional(),
   latestScore: ReportScoreSchema.nullable(),
   difference: CandidateScoreDifferenceSchema.nullable(),
   history: z.array(ScoreHistoryItemSchema),
@@ -282,6 +293,7 @@ export const CandidateReportSchema = CandidateAssessmentReportSchema.pick({
 export const CANDIDATE_REPORT_EXPORT_SCHEMA_VERSION = 1;
 
 export const CandidateReportExportDataSchema = CandidateReportSchema.pick({
+  assessmentWithheldReason: true,
   targetRole: true,
   difference: true,
   history: true,

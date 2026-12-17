@@ -1,3 +1,4 @@
+import { assessmentEligibility } from "./assessmentEligibility";
 import {
   PipelineStageSchema,
   RecruiterDecisionKindSchema,
@@ -439,7 +440,15 @@ export function listPipeline(options: {
             candidateProfileId,
           ]),
         );
-        const evidence = await loadAssessmentEvidence(tx, scopedScores);
+        const eligibility = await assessmentEligibility(
+          tx,
+          scopedScores.map(({ id }) => id),
+          "recruiter_discovery",
+        );
+        const evidence = await loadAssessmentEvidence(
+          tx,
+          scopedScores.filter(({ id }) => eligibility.get(id) === null),
+        );
         const emptyEvidence = evidence.empty().evidence;
         await tx.auditLog.create({
           data: {
@@ -469,6 +478,9 @@ export function listPipeline(options: {
             return {
               ...project(entry, candidate, blind),
               history: [],
+              assessmentWithheldReason: entry.candidateScoreId
+                ? eligibility.get(entry.candidateScoreId)
+                : null,
               verifiedPlatforms: assessment.verifiedOwnershipPlatforms,
               evidenceTrust: assessment.evidenceTrust,
             };

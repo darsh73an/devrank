@@ -1,4 +1,8 @@
 import {
+  assessmentEligibility,
+  requireEligibleAssessment,
+} from "./assessmentEligibility";
+import {
   CandidateEvidenceSummarySchema,
   CandidateReportEvidenceSchema,
   CandidateReportQuerySchema,
@@ -11,6 +15,7 @@ import {
   FeedbackReportSchema,
   IdSchema,
   PlatformSchema,
+  OwnershipAttributionSchema,
   ReportPlatformMetricsSchema,
   ReportRepositoryProvenanceSchema,
   ReportRepositoryQualityExclusionSchema,
@@ -426,6 +431,9 @@ function presentEvidence(
         ReportRepositoryQualityExclusionSchema.safeParse(entry).data;
       return exclusion ? [exclusion] : [];
     });
+  const attribution = OwnershipAttributionSchema.safeParse(
+    summary.ownershipAttribution,
+  ).data;
   const evidence = CandidateReportEvidenceSchema.parse({
     scoreId: score?.id ?? null,
     collectionRunId: score?.collectionRunId ?? null,
@@ -434,12 +442,17 @@ function presentEvidence(
     missingPlatforms: coverage?.missingPlatforms ?? [],
     platformShortfall: coverage?.platformShortfall ?? null,
     repositoryShortfall: coverage?.repositoryShortfall ?? null,
+    ownershipAttributionKnown: Boolean(attribution),
     verifiedOwnershipPlatforms:
-      coverage?.dataTrust?.verifiedOwnershipPlatforms ?? [],
+      attribution?.bindings.map(({ platform }) => platform) ?? [],
     platformSnapshots: platforms.map(
       ({ id, platform, collectionMethod, normalizedMetrics, fetchedAt }) => {
         const origin =
-          collectionMethod === "manual_entry" ? "self_reported" : "fetched";
+          collectionMethod === "manual_entry"
+            ? "self_reported"
+            : collectionMethod === "auto_fetched"
+              ? "fetched"
+              : null;
         const observedMetrics = coverage?.coding.find(
           (observation) =>
             observation.platform === platform && observation.source === origin,
@@ -752,6 +765,7 @@ export function getAssessmentPdfData(userId: string, query: ReportQuery) {
   return withCandidateProfile(userId, async (tx, candidateProfileId) => {
     const score = await findReportScore(tx, candidateProfileId, query);
     if (!score) throw scoreNotFound();
+    await requireEligibleAssessment(tx, score.id);
     const evidence = await loadEvidence(tx, score);
     return assessmentPdfData.parse({
       latestScore: reportScore(score, evidence),
@@ -861,7 +875,11 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
       return [{ ...report, advisory: true }];
     });
 
+    const eligibility = score
+      ? await assessmentEligibility(tx, [score.id])
+      : undefined;
     return CandidateReportSchema.parse({
+      assessmentWithheldReason: score ? eligibility?.get(score.id) : null,
       candidateProfileId,
       targetRole,
       latestScore:

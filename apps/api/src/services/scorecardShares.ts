@@ -1,6 +1,13 @@
+import {
+  assessmentEligibility,
+  requireEligibleAssessment,
+} from "./assessmentEligibility";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  CandidateEvidenceSummarySchema,
+  CandidateScoreSchema,
   CreateScorecardShareSchema,
+  OwnershipAttributionSchema,
   PublicScorecardSchema,
   ScorecardShareSchema,
   ScorecardTokenSchema,
@@ -47,6 +54,7 @@ export function publishScorecard(
       scoreId: input.scoreId,
     });
     if (!score) throw notFound();
+    await requireEligibleAssessment(tx, score.id, "scorecard_sharing");
     const token = randomBytes(32).toString("base64url");
     const createdAt = new Date();
     const expiresAt = new Date(
@@ -159,8 +167,43 @@ export async function getPublicScorecard(value: unknown) {
       scoreId: link.candidateScoreId,
     });
     if (!score || link.expiresAt.getTime() <= Date.now()) throw notFound();
+    const eligibility = await assessmentEligibility(
+      tx,
+      [score.id],
+      "scorecard_sharing",
+    );
+    const reason = eligibility.get(score.id);
+    if (reason === undefined) throw notFound();
+    const summary = CandidateEvidenceSummarySchema.safeParse(
+      score.evidenceSummary,
+    ).data;
+    const attribution = OwnershipAttributionSchema.safeParse(
+      summary?.ownershipAttribution,
+    ).data;
+    const components = CandidateScoreSchema.shape.componentBreakdown.safeParse(
+      score.componentBreakdown,
+    ).data;
     return PublicScorecardSchema.parse({
       ...presentScore(score),
+      assessmentWithheldReason: reason,
+      ...(reason
+        ? {
+            overallScore: null,
+            dataTrustScore: null,
+            confidenceLevel: null,
+            readiness: null,
+            isInsufficientData: true,
+          }
+        : {
+            verifiedOwnershipPlatforms: attribution?.bindings.map(
+              ({ platform }) => platform,
+            ),
+            componentCoverage: components && {
+              observed: components.filter(({ isAvailable }) => isAvailable)
+                .length,
+              total: components.length,
+            },
+          }),
       expiresAt: link.expiresAt.toISOString(),
     });
   });

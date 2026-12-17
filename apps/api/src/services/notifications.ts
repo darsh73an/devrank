@@ -47,6 +47,15 @@ const templates = {
     message: "DevRank confirmed ownership of a linked platform account.",
     destination: "/settings/connected-accounts",
   },
+  platformCrossReferenced: {
+    roles: ["candidate"],
+    preference: "platformVerificationUpdates",
+    category: "verification",
+    title: "Platform link found",
+    message:
+      "DevRank found a profile link on GitHub. Destination ownership requires direct proof.",
+    destination: "/settings/connected-accounts",
+  },
   platformVerificationRemoved: {
     roles: ["candidate"],
     preference: "platformVerificationUpdates",

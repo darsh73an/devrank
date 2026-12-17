@@ -46,7 +46,7 @@ vi.mock("../onboarding/actions", () => ({
   linkAccount: vi.fn(),
   unlinkAccount: vi.fn(),
   verifyAccount: vi.fn(),
-  verifyCrossLinks: vi.fn(),
+  checkCrossLinks: vi.fn(),
 }));
 vi.mock("./actions", () => ({
   createScorecardLink: vi.fn(),

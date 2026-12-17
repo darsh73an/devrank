@@ -520,7 +520,13 @@ describe("professional profile publication", () => {
     expect((await getPreview().expect(200)).body.data.github).toBeNull();
     await prisma.platformAccount.update({
       where: { id: github.id },
-      data: { isVerified: true },
+      data: {
+        isVerified: true,
+        verifiedAt: new Date(0),
+        proofId: randomUUID(),
+        proofSource: "clerk",
+        providerId: "fixture-github",
+      },
     });
 
     await owner("put", "", "public")
