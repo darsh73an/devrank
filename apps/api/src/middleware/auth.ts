@@ -10,6 +10,8 @@ export type ClerkIdentity = {
   name: string | null;
   imageUrl?: string;
   verifiedGithubHandle?: string;
+  githubProviderId?: string;
+  updatedAtMs?: number;
 };
 export type AuthDependencies = {
   resolveToken: (token: string) => Promise<ClerkIdentity>;
@@ -32,7 +34,23 @@ async function resolveClerkToken(token: string): Promise<ClerkIdentity> {
     throw Object.assign(new Error("Invalid bearer token"), { status: 401 });
   const user = await createClerkClient({
     secretKey: process.env.CLERK_SECRET_KEY,
-  }).users.getUser(userId);
+  })
+    .users.getUser(userId)
+    .catch((error: unknown) => {
+      const missing =
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        error.status === 404;
+      throw Object.assign(
+        new Error(
+          missing
+            ? "Invalid bearer token"
+            : "Authentication service unavailable",
+        ),
+        { status: missing ? 401 : 503 },
+      );
+    });
   const primary =
     user.emailAddresses.find(
       (email) =>
@@ -47,56 +65,76 @@ async function resolveClerkToken(token: string): Promise<ClerkIdentity> {
   const username = github?.username;
   return {
     userId,
+    updatedAtMs: user.updatedAt,
     email: primary,
     name: [user.firstName, user.lastName].filter(Boolean).join(" ") || null,
     imageUrl: user.imageUrl,
-    ...(username ? { verifiedGithubHandle: username } : {}),
+    ...(username && github?.providerUserId
+      ? {
+          verifiedGithubHandle: username,
+          githubProviderId: github.providerUserId,
+        }
+      : {}),
   };
 }
 
 async function syncIdentity(
   identity: ClerkIdentity,
 ): Promise<AuthenticatedUser> {
-  const email = identity.email?.toLowerCase() ?? null;
-  const include = { candidateProfile: true, recruiterProfile: true };
-  let user = await prisma.user.findUnique({
-    where: { clerkUserId: identity.userId },
-    include,
-  });
-  if (!user) {
-    const current = await prisma.user.upsert({
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${identity.userId}, 0))`;
+    const tombstone = await tx.clerkSyncState.findUnique({
+      where: { subject: identity.userId },
+    });
+    if (tombstone?.deleted)
+      throw Object.assign(new Error("Account deleted"), { status: 401 });
+    const email = identity.email?.toLowerCase() ?? null;
+    const include = { candidateProfile: true, recruiterProfile: true };
+    let user = await tx.user.findUnique({
       where: { clerkUserId: identity.userId },
-      create: { clerkUserId: identity.userId, email, name: identity.name },
-      update: { email, name: identity.name },
-    });
-    user = await prisma.user.findUniqueOrThrow({
-      where: { id: current.id },
       include,
     });
-  } else if (user.email !== email || user.name !== identity.name) {
-    user = await prisma.user.update({
-      where: { id: user.id },
-      data: { email, name: identity.name },
-      include,
-    });
-  }
-  return {
-    id: user.id,
-    clerkUserId: user.clerkUserId,
-    email: user.email,
-    name: user.name,
-    ...(identity.imageUrl ? { imageUrl: identity.imageUrl } : {}),
-    role: user.role,
-    onboardingComplete:
-      user.role === "candidate"
-        ? Boolean(user.candidateProfile)
-        : user.role === "recruiter"
-          ? Boolean(user.recruiterProfile)
-          : true,
-    ...(identity.verifiedGithubHandle
-      ? { verifiedGithubHandle: identity.verifiedGithubHandle }
-      : {}),
-  };
+    if (!user) {
+      const current = await tx.user.upsert({
+        where: { clerkUserId: identity.userId },
+        create: { clerkUserId: identity.userId, email, name: identity.name },
+        update: { email, name: identity.name },
+      });
+      user = await tx.user.findUniqueOrThrow({
+        where: { id: current.id },
+        include,
+      });
+    } else if (
+      (!tombstone ||
+        (identity.updatedAtMs !== undefined &&
+          BigInt(identity.updatedAtMs) > tombstone.updatedAtMs)) &&
+      (user.email !== email || user.name !== identity.name)
+    ) {
+      user = await tx.user.update({
+        where: { id: user.id },
+        data: { email, name: identity.name },
+        include,
+      });
+    }
+    return {
+      githubProviderId: identity.githubProviderId,
+      id: user.id,
+      clerkUserId: user.clerkUserId,
+      email: user.email,
+      name: user.name,
+      ...(identity.imageUrl ? { imageUrl: identity.imageUrl } : {}),
+      role: user.role,
+      onboardingComplete:
+        user.role === "candidate"
+          ? Boolean(user.candidateProfile)
+          : user.role === "recruiter"
+            ? Boolean(user.recruiterProfile)
+            : true,
+      ...(identity.verifiedGithubHandle
+        ? { verifiedGithubHandle: identity.verifiedGithubHandle }
+        : {}),
+    };
+  });
 }
 
 export function createRequireAuth(
@@ -111,7 +149,37 @@ export function createRequireAuth(
           status: 401,
         });
       identity = await deps.resolveToken(match[1]);
-    } catch {
+    } catch (error) {
+      const reason =
+        error && typeof error === "object" && "reason" in error
+          ? error.reason
+          : undefined;
+      const status =
+        error && typeof error === "object" && "status" in error
+          ? error.status
+          : undefined;
+      const invalid =
+        status === 401 ||
+        status === 404 ||
+        (typeof reason === "string" &&
+          [
+            "token-expired",
+            "token-invalid",
+            "token-invalid-algorithm",
+            "token-invalid-authorized-parties",
+            "token-invalid-signature",
+            "token-not-active-yet",
+            "token-iat-in-the-future",
+          ].includes(reason));
+      if (!invalid)
+        return next(
+          Object.assign(
+            new Error(
+              "Authentication is temporarily unavailable. Try again shortly.",
+            ),
+            { status: 503 },
+          ),
+        );
       return next(
         Object.assign(new Error("Invalid or expired bearer token"), {
           status: 401,

@@ -16,6 +16,7 @@ export class ApiClientError extends Error {
     message: string,
     public readonly retryAt?: string,
     public readonly platformReason?: PlatformErrorReason,
+    public readonly requestId?: string,
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -88,7 +89,13 @@ export async function requestApi<T>(
           platformReason === "upstream_unavailable"
         )
       ) {
-        throw new ApiClientError(response.status, fallback);
+        throw new ApiClientError(
+          response.status,
+          fallback,
+          undefined,
+          undefined,
+          result.data.error.requestId,
+        );
       }
       const retryAt =
         details && typeof details === "object" && "retryAt" in details
@@ -99,6 +106,7 @@ export async function requestApi<T>(
         message,
         retryAt,
         platformReason,
+        result.data.error.requestId,
       );
     }
   }

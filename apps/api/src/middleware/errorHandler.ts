@@ -34,7 +34,12 @@ export const errorHandler: ErrorRequestHandler = (
     code = "VALIDATION_ERROR";
     message = "Request validation failed";
     details = error.issues;
-  } else if (error.code === "P1001") {
+  } else if (
+    error.code === "P1001" ||
+    error.status === 503 ||
+    error.statusCode === 503
+  ) {
+    res.set("Retry-After", "5");
     status = 503;
     code = "SERVICE_UNAVAILABLE";
     message = "DevRank is temporarily unavailable. Try again shortly.";

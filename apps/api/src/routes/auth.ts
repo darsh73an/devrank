@@ -173,6 +173,7 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
               handle: authUser.verifiedGithubHandle,
             },
             authUser.verifiedGithubHandle,
+            authUser.githubProviderId,
           );
         await tx.auditLog.create({
           data: {

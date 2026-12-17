@@ -928,3 +928,89 @@ Example response from `GET /api/v1/admin/metrics/failed-runs`:
 - Added contact intake, account ticket tracking and admin support management.
   Verified the additive support migration on disposable data and applied it to
   the local development database.
+
+## R1 audit repair — partial, not accepted
+
+Inspected the clean checkout at c35550f on 18 December. The previously recorded
+739-test result is historical. Installed svix 2.11.1 delegates verification with
+jsonParse disabled and returns undefined. The webhook incorrectly treated that
+return value as an event. Removed that cast, require the captured raw payload,
+parse separately after authentication, and validate identity fields before writes.
+
+New installed-SDK contract tests: 5 passed, 0 failed, 0 skipped. These cover the
+undefined return and tampering, missing headers, expired signatures and malformed
+signed data. They deliberately mock database access, not the verifier; they do
+not establish persisted-state acceptance. Repository typecheck passed.
+
+R1 remains incomplete: reproduce the original HTTP 500 and signed update/delete
+success through the default application on disposable PostgreSQL/Redis; implement
+transactional delivery ordering and deletion tombstones; persist provider proof
+and explicit unlink intent with R2-compatible metadata; distinguish provider
+outages in API/web sessions. Complete lifecycle, rollback, concurrency and stale
+event regression tests, migration upgrade/drift checks if needed, the full suite
+and isolated production build. No databases were written and no migration was
+added. Live Clerk delivery remains a separate staging check. No deployment,
+commit or staging was performed.
+
+## R1 continuation — implementation and acceptance checkpoint
+
+Preserved the prior webhook work and existing tsbuildinfo modification. Used
+`/home/darshan/Projects/devrank`; no repository AGENTS.md was found. Disposable
+PostgreSQL/Redis ran only on 58432/58379, with database/user and Redis connectivity
+verified before writes. No live Clerk calls, existing database writes, environment
+file changes, staging, commits or deployment.
+
+C1: mounted the default webhook before JSON parsing; authenticate raw UTF-8 bytes,
+then validate. Added transactional delivery receipts, subject locks, ordered
+versions (object timestamp plus event timestamp tie-breaker), and permanent
+subject deletion tombstones shared with sign-in synchronization. Equal version
+pairs are ambiguous and acknowledged without mutation. Failed transactions remain
+retryable. An isolated pre-fix copy reproduced HTTP 500 with the installed signer;
+the repaired default app returns 200 and persists signed updates/deletions. Real
+PostgreSQL tests cover concurrent duplicates, rollback/retry, stale updates,
+post-deletion updates, invalid/missing/expired/tampered signatures, malformed signed
+JSON/fields and unrelated JSON parsing. No verifier/database mock in those tests.
+
+H3: persist Clerk/challenge proof source and stable provider IDs, preserve
+independent proofs, handle provider removal and changes, and retain explicit
+GitHub disconnect intent on the candidate profile after account deletion. Missing
+provider fields are partial observations. Explicit link clears disconnect intent
+with verified proof. Tests exercise actual link/unlink routes, later webhook
+requests, missing fields, stable-ID/handle change, stale updates and independent
+proof preservation. Account revision changes invalidate worker cache keys;
+historical scores/snapshots are unchanged. Legacy unknown-source proofs are not
+misclassified by migration; operator review/reverification remains necessary.
+
+M3: distinguish rejected credentials from dependency failures; 503 responses are
+sanitized with request IDs and Retry-After. Provider lookup configuration failures
+also stay out of the user reauthentication path. Web outage handling fails closed,
+retains API request IDs and avoids sign-in redirects. Safe explicit return paths
+are retained. Tests cover pending/expired credentials, rate limits/outages,
+no-access/no-secret responses, role rules and recovery after failure.
+
+Three additive migrations were applied to disposable stores. A populated baseline
+upgrade preserved a synthetic user, candidate profile and verified legacy account;
+unknown proof metadata remains null. Schema drift check: no difference detected.
+Operator steps and ordering/legacy-proof limitations are in
+`docs/R1-CLERK-SYNCHRONIZATION.md`. Apply migrations and regenerate clients before
+releasing matching code; no migration was applied to the user's database.
+
+The first broad run found two test-double failures: untyped invalid-credential
+errors now correctly represent unknown service failures, and the DB-unavailable
+fixture needed to target the new transaction boundary. Updated those fixtures
+without changing their intended 401/503 expectations. Subsequent runs passed.
+Final verification and temporary-resource cleanup are recorded below.
+
+Final R1 local verification: **759 passed, 0 failed, 0 skipped** (18 contracts,
+147 web, 295 API, 299 worker). Repository typecheck, lint, format check and
+`git diff --check` passed. Production workspace build passed in an isolated copy
+with environment files excluded; existing Next.js output was not touched. Next
+reported its existing ESLint-plugin detection/cache warnings. The temporary
+PostgreSQL/Redis containers and isolated copies were removed; existing services
+were left running. No screenshots or live identities were used.
+
+**Local R1 implementation complete.** Production acceptance remains pending the
+three migrations, legacy-proof review/reverification, and live Clerk staging
+checks. Web behavior was exercised in the repository's mocked-provider unit tests;
+API webhook evidence used local HTTP, the installed Svix signer/verifier and real
+disposable Prisma/PostgreSQL persistence. The old 739-test audit is historical.

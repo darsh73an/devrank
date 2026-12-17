@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import type { AuthMeResponse } from "@devrank/contracts";
 import { redirect } from "next/navigation";
@@ -8,31 +9,44 @@ import { clerkConfigured, clerkRoutes } from "./auth-config";
 export type WorkspaceRole = "candidate" | "recruiter";
 
 export function signInPath(returnTo?: string) {
-  return returnTo
+  return returnTo &&
+    returnTo.startsWith("/") &&
+    !returnTo.startsWith("//") &&
+    !returnTo.includes("\\")
     ? clerkRoutes.signInUrl + "?redirect_url=" + encodeURIComponent(returnTo)
     : clerkRoutes.signInUrl;
 }
 
-export const getSessionToken = cache(
-  async (returnTo?: "/become-a-recruiter" | "/contact/tickets") => {
-    if (!clerkConfigured) redirect(signInPath(returnTo));
-    const session = await auth();
-    const token = session.userId && (await session.getToken());
-    if (!token) {
-      if (returnTo) redirect(signInPath(returnTo));
-      return session.redirectToSignIn();
-    }
-    return token;
-  },
-);
+export const getSessionToken = cache(async (returnTo?: string) => {
+  if (!clerkConfigured) redirect(signInPath(returnTo));
+  let session: Awaited<ReturnType<typeof auth>>;
+  let token: string | null;
+  try {
+    session = await auth();
+    token = session.userId ? await session.getToken() : null;
+  } catch {
+    throw new ApiClientError(
+      503,
+      "Authentication is temporarily unavailable. Try again shortly.",
+      undefined,
+      undefined,
+      randomUUID(),
+    );
+  }
+  if (!token) {
+    if (returnTo) redirect(signInPath(returnTo));
+    return session.redirectToSignIn();
+  }
+  return token;
+});
 
-export const getAccount = cache(async () => {
-  const token = await getSessionToken();
+export const getAccount = cache(async (returnTo?: string) => {
+  const token = await getSessionToken(returnTo);
   try {
     return await fetchMe(token);
   } catch (error) {
     if (error instanceof ApiClientError && error.status === 401)
-      redirect(clerkRoutes.signInUrl);
+      redirect(signInPath(returnTo));
     throw error;
   }
 });

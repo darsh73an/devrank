@@ -195,6 +195,7 @@ enum CandidateAvailability {
 }
 
 model CandidateProfile {
+  githubDisconnected Boolean @default(false)
   id                      String                     @id @default(cuid())
   userId                  String                     @unique
   onboardingStep          CandidateOnboardingStep    @default(role)
@@ -301,6 +302,8 @@ model RecruiterProfile {
 }
 
 model PlatformAccount {
+  proofSource String?
+  providerId String?
   id                    String           @id @default(cuid())
   candidateProfileId    String
   platform              Platform
@@ -645,4 +648,17 @@ model SupportReply {
   createdAt     DateTime      @default(now())
 
   @@index([reference, createdAt])
+}
+
+// Independent of User: deletion tombstones must survive cascade deletion.
+model ClerkSyncState {
+  subject String @id
+  updatedAtMs BigInt @default(0)
+  eventAtMs BigInt @default(0)
+  deleted Boolean @default(false)
+}
+
+model ClerkDelivery {
+  id String @id
+  receivedAt DateTime @default(now())
 }

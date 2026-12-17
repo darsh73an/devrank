@@ -57,6 +57,7 @@ export async function linkPlatformAccount(
   candidateProfileId: string,
   input: LinkPlatformAccount,
   verifiedGithubHandle?: string,
+  githubProviderId?: string,
 ) {
   const { platform } = input;
   const { handle, profileUrl } = normalizePlatformAccount(
@@ -82,6 +83,10 @@ export async function linkPlatformAccount(
   const manualStats =
     input.manualStats ?? (sameHandle ? undefined : Prisma.DbNull);
   const state = {
+    ...(oauthVerified && {
+      proofSource: "clerk",
+      providerId: githubProviderId ?? null,
+    }),
     handle,
     profileUrl,
     manualStats,

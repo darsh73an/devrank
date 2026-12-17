@@ -54,6 +54,11 @@ app.use((_req, res, next) => {
   next();
 });
 app.use(
+  "/api/v1/webhooks",
+  express.raw({ type: "application/json", inflate: false }),
+  webhooksRouter,
+);
+app.use(
   express.json({
     verify: (req, _res, buffer) => {
       (req as typeof req & { rawBody?: string }).rawBody =
@@ -74,7 +79,7 @@ app.use("/api/v1/recruiter-applications", createApplicantRouter());
 app.use("/api/v1/support", createSupportRouter());
 app.use("/api/v1/admin/support", createSupportRouter(undefined, true));
 app.use("/api/v1/admin", adminRouter);
-app.use("/api/v1/webhooks", webhooksRouter);
+
 app.get("/health", (_request, response) => {
   response.json({ status: "ok" });
 });

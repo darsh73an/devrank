@@ -99,6 +99,8 @@ async function markVerified(
     where: { id: account.id },
     data: {
       isVerified: true,
+      proofSource: "challenge",
+      providerId: null,
       verifiedAt: new Date(),
       verificationToken: null,
       verificationExpiresAt: null,

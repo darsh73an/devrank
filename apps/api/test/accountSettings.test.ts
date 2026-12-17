@@ -17,7 +17,8 @@ const identity = (label: string) => ({
 });
 const auth = createRequireAuth({
   resolveToken: async (token) => {
-    if (token === "invalid") throw new Error("Invalid session");
+    if (token === "invalid")
+      throw Object.assign(new Error("Invalid session"), { status: 401 });
     return identity(token);
   },
 });

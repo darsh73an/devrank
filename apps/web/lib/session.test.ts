@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import type { AuthMeResponse } from "@devrank/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError, fetchMe } from "./api";
-import { requireRole } from "./session";
+import { requireRole, getAccount, signInPath } from "./session";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 vi.mock("./auth-config", () => ({
@@ -114,4 +114,31 @@ describe("workspace access", () => {
     vi.mocked(fetchMe).mockRejectedValue(new Error("API unavailable"));
     await expect(requireRole("candidate")).rejects.toThrow("API unavailable");
   });
+});
+
+it("keeps provider failures out of sign-in and recovers on the next request", async () => {
+  vi.mocked(auth).mockRejectedValueOnce(new Error("secret provider detail"));
+  await expect(requireRole("candidate")).rejects.toThrow(
+    "Authentication is temporarily unavailable",
+  );
+  expect(fetchMe).not.toHaveBeenCalled();
+  vi.mocked(fetchMe).mockResolvedValue(candidate);
+  await expect(requireRole("candidate")).resolves.toBe(candidate);
+});
+
+it("preserves safe return destinations only for reauthentication", async () => {
+  vi.mocked(fetchMe).mockRejectedValueOnce(new ApiClientError(401, "Expired"));
+  await expect(getAccount("/contact/tickets")).rejects.toThrow(
+    "/sign-in?redirect_url=%2Fcontact%2Ftickets",
+  );
+  expect(signInPath("//example.test")).toBe("/sign-in");
+  const outage = new ApiClientError(
+    503,
+    "Try again",
+    undefined,
+    undefined,
+    "synthetic-request",
+  );
+  vi.mocked(fetchMe).mockRejectedValueOnce(outage);
+  await expect(getAccount("/contact/tickets")).rejects.toBe(outage);
 });

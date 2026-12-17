@@ -19,6 +19,7 @@ export type AuthenticatedUser = {
   role: "candidate" | "recruiter" | "admin";
   onboardingComplete: boolean;
   verifiedGithubHandle?: string;
+  githubProviderId?: string;
 };
 
 export function requestId(req: Request, res: Response, next: NextFunction) {

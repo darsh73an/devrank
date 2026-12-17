@@ -59,7 +59,8 @@ const appWithAuth = (
 
 describe("auth middleware", () => {
   const resolver = vi.fn(async (token: string) => {
-    if (token !== "valid") throw new Error("bad token");
+    if (token !== "valid")
+      throw Object.assign(new Error("bad token"), { status: 401 });
     return { userId: "clerk_1", email: "dev@example.test", name: "Dev" };
   });
 
@@ -85,7 +86,7 @@ describe("auth middleware", () => {
 
   it("reports an unreachable account database as a sanitized, traceable 503", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const lookup = vi.spyOn(prisma.user, "findUnique").mockRejectedValueOnce(
+    const lookup = vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(
       Object.assign(new Error("private database connection details"), {
         code: "P1001",
       }),
@@ -414,8 +415,10 @@ describe("auth onboarding routes", () => {
     process.env.CLERK_WEBHOOK_SECRET = "whsec_test";
     const updated = await request(app)
       .post("/api/v1/webhooks/clerk")
+      .set("svix-id", `update-${suffix}`)
       .send({
         type: "user.updated",
+        timestamp: Date.now(),
         data: {
           id: authUser.clerkUserId,
           first_name: "Webhook",
@@ -431,6 +434,7 @@ describe("auth onboarding routes", () => {
           external_accounts: [
             {
               provider: "oauth_github",
+              provider_user_id: "synthetic-github-id",
               username: "verified-octocat",
               verification: { status: "verified" },
             },
@@ -460,7 +464,12 @@ describe("auth onboarding routes", () => {
 
     const deleted = await request(app)
       .post("/api/v1/webhooks/clerk")
-      .send({ type: "user.deleted", data: { id: authUser.clerkUserId } });
+      .set("svix-id", `delete-${suffix}`)
+      .send({
+        type: "user.deleted",
+        timestamp: Date.now(),
+        data: { id: authUser.clerkUserId },
+      });
     expect(deleted.status).toBe(200);
     expect(
       await prisma.user.findUnique({ where: { id: authUser.id } }),
@@ -472,3 +481,21 @@ describe("auth onboarding routes", () => {
     ).not.toBeNull();
   });
 });
+
+it.each([429, 500, 503])(
+  "denies access with retry guidance during provider failure %s",
+  async (status) => {
+    const app = appWithAuth(async () => {
+      throw Object.assign(new Error("secret provider detail"), { status });
+    });
+    const response = await request(app)
+      .get("/protected")
+      .set("Authorization", "Bearer synthetic");
+    expect(response.status).toBe(503);
+    expect(response.headers["retry-after"]).toBe("5");
+    expect(response.body.error.requestId).toBeTruthy();
+    expect(JSON.stringify(response.body)).not.toContain(
+      "secret provider detail",
+    );
+  },
+);

@@ -1,0 +1,9 @@
+CREATE TABLE "ClerkSyncState" (
+  "subject" TEXT NOT NULL PRIMARY KEY,
+  "updatedAtMs" BIGINT NOT NULL DEFAULT 0,
+  "deleted" BOOLEAN NOT NULL DEFAULT false
+);
+CREATE TABLE "ClerkDelivery" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "receivedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

@@ -84,7 +84,13 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
             profileId,
             input,
             req.authUser!.verifiedGithubHandle,
+            req.authUser!.githubProviderId,
           );
+          if (input.platform === "github" && account.isVerified)
+            await tx.candidateProfile.update({
+              where: { id: profileId },
+              data: { githubDisconnected: false },
+            });
           await auditAccount(tx, userId, account, "candidate.platform_linked");
           return accountResponse.parse({
             success: true,
@@ -160,6 +166,11 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
             select: { id: true, platform: true, isVerified: true },
           });
           if (!account) throw accountNotLinked(platform);
+          if (platform === "github")
+            await tx.candidateProfile.update({
+              where: { id: profileId },
+              data: { githubDisconnected: true },
+            });
           await tx.platformAccount.delete({ where });
           const audit = await auditAccount(
             tx,
