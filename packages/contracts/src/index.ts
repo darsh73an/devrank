@@ -23,3 +23,5 @@ export * from "./notifications";
 export * from "./candidateDashboard";
 
 export * from "./platformCapabilities";
+
+export * from "./jobSkills";

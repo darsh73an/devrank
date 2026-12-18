@@ -32,12 +32,14 @@ export function ContactForm({
   name,
   email,
   signedIn,
+  assessment,
   privacyRequest = false,
   subject,
 }: {
   name: string;
   email: string;
   signedIn: boolean;
+  assessment?: { id: string; components: { key: string; label: string }[] };
   privacyRequest?: boolean;
   subject?: string;
 }) {
@@ -117,23 +119,48 @@ export function ContactForm({
         </p>
       </header>
       <fieldset inert={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <label className="sm:col-span-2">
-          Support category
-          <select
-            name="category"
-            defaultValue={
-              privacyRequest ? "Privacy and data requests" : "General enquiries"
-            }
-          >
-            {Object.entries(topicGroups).map(([group, categories]) => (
-              <optgroup key={group} label={group}>
-                {categories.map((category) => (
-                  <option key={category}>{category}</option>
+        {assessment && (
+          <>
+            <input type="hidden" name="scoreId" value={assessment.id} />
+            <label className="sm:col-span-2">
+              Assessment component
+              <select name="component" required>
+                {assessment.components.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.label}
+                  </option>
                 ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+              </select>
+            </label>
+          </>
+        )}
+        {assessment ? (
+          <input
+            type="hidden"
+            name="category"
+            value="Developer evaluation and scoring"
+          />
+        ) : (
+          <label className="sm:col-span-2">
+            Support category
+            <select
+              name="category"
+              defaultValue={
+                privacyRequest
+                  ? "Privacy and data requests"
+                  : "General enquiries"
+              }
+            >
+              {Object.entries(topicGroups).map(([group, categories]) => (
+                <optgroup key={group} label={group}>
+                  {categories.map((category) => (
+                    <option key={category}>{category}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="sm:col-span-2">
           Subject
           <input

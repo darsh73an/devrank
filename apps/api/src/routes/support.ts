@@ -59,9 +59,25 @@ export function createSupportRouter(
       "/",
       limitSupportWrites,
       route(async (req, res) => {
-        const { submissionKey, name, email, subject, category, message } =
-          supportSubmission.parse(req.body);
-        const fields = { name, email, subject, category, message };
+        const {
+          submissionKey,
+          name,
+          email,
+          subject,
+          category,
+          message,
+          scoreId,
+          component,
+        } = supportSubmission.parse(req.body);
+        const fields = {
+          name,
+          email,
+          subject,
+          category: scoreId ? "Developer evaluation and scoring" : category,
+          message: scoreId
+            ? `Snapshot ${scoreId} · Component ${component}\n${message}`
+            : message,
+        };
         const user = req.authUser;
         if (user && !user.email)
           throw fail(
@@ -77,6 +93,33 @@ export function createSupportRouter(
           .update(JSON.stringify([submissionKey, data]))
           .digest("hex");
         const ticket = await prisma.$transaction(async (tx) => {
+          if (scoreId && component) {
+            const score =
+              user &&
+              (await tx.candidateScore.findFirst({
+                where: {
+                  id: scoreId,
+                  candidateProfile: { userId: user.id },
+                  collectionRun: { status: "done" },
+                },
+                select: { componentBreakdown: true },
+              }));
+            if (
+              !score ||
+              !Array.isArray(score.componentBreakdown) ||
+              !score.componentBreakdown.some(
+                (item) =>
+                  item &&
+                  typeof item === "object" &&
+                  !Array.isArray(item) &&
+                  item.key === component,
+              )
+            )
+              throw fail(
+                404,
+                "Assessment component unavailable. Reload your report.",
+              );
+          }
           const [created] = await tx.supportTicket.createManyAndReturn({
             data: { ...data, submissionKey: key },
             skipDuplicates: true,

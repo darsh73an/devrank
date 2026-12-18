@@ -13,7 +13,10 @@ import type { RecruiterApplication } from "../generated/prisma/client";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { limitRecruiterWrites } from "../middleware/recruiterRateLimit";
 import { stageNotification } from "../services/notifications";
-import { issueInvitation } from "../services/recruiterInvitations";
+import {
+  issueInvitation,
+  cancelApplications,
+} from "../services/recruiterInvitations";
 
 const entityType = "RecruiterApplication";
 function fail(status: number, message: string): never {
@@ -25,6 +28,7 @@ function summary(row: RecruiterApplication) {
   );
   return ApplicationSummarySchema.parse({
     ...row,
+    cancelled: row.status === "Rejected" && !row.reviewedAt,
     companyName,
     fullName,
     createdAt: row.createdAt.toISOString(),
@@ -40,16 +44,59 @@ export function createApplicantRouter(auth: RequestHandler = requireAuth) {
       const row = await prisma.recruiterApplication.findFirst({
         where: { userId: req.authUser!.id },
         orderBy: { createdAt: "desc" },
+        include: {
+          invitation: { select: { acceptedAt: true, expiresAt: true } },
+        },
       });
       res.json({
         success: true,
-        data: row ? summary(row) : null,
+        data: row
+          ? {
+              ...summary(row),
+              ...(row.status === "Approved" && {
+                invitationState: row.invitation?.acceptedAt
+                  ? "accepted"
+                  : !row.invitation
+                    ? "revoked"
+                    : row.invitation.expiresAt <= new Date()
+                      ? "expired"
+                      : "active",
+              }),
+            }
+          : null,
         requestId: req.requestId,
       });
     } catch (error) {
       next(error);
     }
   });
+  router.post(
+    "/:id/cancel",
+    requireRole("candidate"),
+    limitRecruiterWrites,
+    async (req, res, next) => {
+      try {
+        const id = IdSchema.parse(req.params.id),
+          userId = req.authUser!.id;
+        const row = await prisma.$transaction(async (tx) => {
+          const [owner] =
+            (await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} AND role='candidate' FOR UPDATE`) as {
+              id: string;
+            }[];
+          if (!owner || !(await cancelApplications(tx, userId, id)))
+            fail(404, "Active application not found.");
+          return tx.recruiterApplication.findUniqueOrThrow({ where: { id } });
+        });
+        res.json({
+          success: true,
+          data: summary(row),
+          requestId: req.requestId,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
   router.post(
     "/",
     requireRole("candidate"),
@@ -190,6 +237,15 @@ export function createApplicationReviewRouter() {
           where: { id },
         });
         if (decision.status === "Approved") {
+          const owner = await tx.user.findFirst({
+            where: { id: row.userId, role: "candidate", email: row.email },
+            select: { id: true },
+          });
+          if (!owner)
+            fail(
+              409,
+              "The applicant must reapply with a current verified email.",
+            );
           const { companyName } = RecruiterApplicationInputSchema.parse(
             row.details,
           );

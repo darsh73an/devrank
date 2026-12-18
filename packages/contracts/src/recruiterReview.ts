@@ -60,7 +60,10 @@ export const ShortlistCandidateSchema = CreatePipelineEntrySchema.pick({
   candidateProfileId: true,
   notes: true,
 })
-  .extend({ blindReview: z.boolean().optional() })
+  .extend({
+    blindReview: z.boolean().optional(),
+    overridePreferences: z.boolean().optional(),
+  })
   .strict();
 
 export const UpdateRecruiterPipelineSchema = UpdatePipelineEntrySchema.omit({
@@ -70,6 +73,7 @@ export const UpdateRecruiterPipelineSchema = UpdatePipelineEntrySchema.omit({
     interviewFeedback: privateFeedback,
     blindReview: z.boolean().optional(),
     expectedStage: PipelineStageSchema.optional(),
+    expectedUpdatedAt: IsoDateTimeSchema.optional(),
   })
   .strict()
   .refine(({ stage, notes, recruiterRating, interviewFeedback }) =>
@@ -92,12 +96,15 @@ export const RecruiterDecisionSchema = z.strictObject({
   interviewFeedback: privateFeedback,
   blindReview: z.boolean().optional(),
   expectedStage: PipelineStageSchema.optional(),
+  expectedUpdatedAt: IsoDateTimeSchema.optional(),
 });
 
 export const RecruiterPipelineEntrySchema = PipelineEntrySchema.extend({
   name: z.string().nullable(),
   blindReview: z.boolean(),
   interviewFeedback: z.string().nullable(),
+  roleChanged: z.boolean().optional(),
+  pinnedAssessment: z.enum(["none", "eligible", "withheld"]).optional(),
   availableStages: z.array(PipelineStageSchema),
   canEditInterviewFeedback: z.boolean(),
   history: z.array(

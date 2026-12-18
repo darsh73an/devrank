@@ -1,3 +1,4 @@
+import { ContactForm } from "../../../contact/Form";
 import {
   PageHeader,
   SectionHeader,
@@ -291,7 +292,32 @@ export default async function CandidateDashboard({
           Detailed assessment breakdown
         </SectionHeader>
         {score && report ? (
-          <ReportView report={report} section="details" pdfInToolbar />
+          <>
+            <ReportView report={report} section="details" pdfInToolbar />
+            {score.componentBreakdown.length > 0 && (
+              <details key={score.id}>
+                <summary className="cursor-pointer py-3">
+                  Report a suspected assessment error
+                </summary>
+                <p className="text-sm">
+                  Support can review this snapshot and explain the resolution in
+                  your ticket. The original assessment stays unchanged.
+                </p>
+                <ContactForm
+                  signedIn
+                  name={account.name ?? ""}
+                  email={account.email ?? ""}
+                  subject="Assessment review request"
+                  assessment={{
+                    id: score.id,
+                    components: score.componentBreakdown.map(
+                      ({ key, label }) => ({ key, label }),
+                    ),
+                  }}
+                />
+              </details>
+            )}
+          </>
         ) : (
           <p className={`text-sm ${muted}`}>
             Component details and exports appear here when a snapshot is

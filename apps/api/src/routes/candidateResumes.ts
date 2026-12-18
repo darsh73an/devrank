@@ -1,3 +1,4 @@
+import { recordOnFinish } from "../services/disclosures";
 import { Router, raw, type RequestHandler, type Response } from "express";
 import {
   ApiSuccessResponseSchema,
@@ -119,10 +120,9 @@ export function createRecruiterResumeRouter(
           .parse(req.query);
         if (!id || query.blindReview)
           throw Object.assign(new Error("Resume not found"), { status: 404 });
-        sendPdf(
-          res,
-          await getRecruiterResume(req.authUser!.id, id, query.jobId),
-        );
+        const pdf = await getRecruiterResume(req.authUser!.id, id, query.jobId);
+        recordOnFinish(res, "disclosure.resume_sent", [id]);
+        sendPdf(res, pdf);
       } catch (error) {
         next(error);
       }

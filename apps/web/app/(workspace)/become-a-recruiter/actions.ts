@@ -21,3 +21,15 @@ export async function redeemInvitation(invitation: string, title: string) {
     acceptInvitation(token, { token: invitation, ...(title && { title }) }),
   );
 }
+
+export async function cancelApplication(id: string) {
+  return runAuthenticatedAction((token) =>
+    requestApi(
+      "/api/v1/recruiter-applications/" + encodeURIComponent(id) + "/cancel",
+      token,
+      ApiSuccessResponseSchema(ApplicationSummarySchema),
+      "POST",
+      {},
+    ),
+  );
+}

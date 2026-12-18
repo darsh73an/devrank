@@ -1,6 +1,10 @@
 "use server";
 
-import { UpdateNotificationPreferencesSchema } from "@devrank/contracts";
+import {
+  ApiSuccessResponseSchema,
+  DeleteCandidateProfileResponseSchema,
+  UpdateNotificationPreferencesSchema,
+} from "@devrank/contracts";
 import {
   accountSettingsApi,
   notificationResponse,
@@ -22,6 +26,17 @@ export async function saveNotificationPreferences(input: unknown) {
       notificationResponse,
       "PATCH",
       parsed.data,
+    ),
+  );
+}
+
+export async function removeDeveloperHistory() {
+  return runAuthenticatedAction((token) =>
+    requestApi(
+      "/api/v1/candidate/profile",
+      token,
+      ApiSuccessResponseSchema(DeleteCandidateProfileResponseSchema),
+      "DELETE",
     ),
   );
 }

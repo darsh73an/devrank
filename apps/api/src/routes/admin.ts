@@ -140,9 +140,17 @@ export function createAdminRouter(
           await tx.$queryRaw`SELECT id FROM "RecruiterApplication" WHERE id = ${applicationId} FOR UPDATE`;
           const row = await tx.recruiterApplication.findUnique({
             where: { id: applicationId },
-            include: { invitation: true },
+            include: {
+              invitation: true,
+              user: { select: { email: true, role: true } },
+            },
           });
-          if (!row || row.status !== "Approved")
+          if (
+            !row ||
+            row.status !== "Approved" ||
+            row.user.role !== "candidate" ||
+            row.user.email !== row.email
+          )
             throw Object.assign(
               new Error("An approved application is required."),
               { status: 409 },

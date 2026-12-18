@@ -1,3 +1,4 @@
+import { technicalSignals, normalizeSkill } from "@devrank/contracts";
 import { discoveryFreshness } from "./evidenceFreshness";
 import { prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
@@ -47,32 +48,6 @@ export async function findDiscoverableCandidateIds(
   `;
   return rows.map(({ id }) => id);
 }
-
-const technicalSignals = [
-  ["API development", "signals", "api_routes"],
-  ["Database design", "signals", "database_schema"],
-  ["Database migrations", "signals", "database_migrations"],
-  ["Unit testing", "signals", "unit_tests"],
-  ["Integration testing", "signals", "integration_tests"],
-  ["Docker", "signals", "dockerfile"],
-  ["CI/CD", "signals", "ci_cd"],
-  ["Architecture", "signals", "architecture_layout"],
-  ...["React", "Next.js", "Vue", "Angular"].map((skill) => [
-    skill,
-    "frontendFrameworks",
-    skill,
-  ]),
-  ...["Express", "NestJS", "FastAPI", "Django", "Spring"].map((skill) => [
-    skill,
-    "backendFrameworks",
-    skill,
-  ]),
-  ...["PostgreSQL", "MySQL", "SQLite", "MongoDB", "Prisma"].map((skill) => [
-    skill,
-    "databases",
-    skill,
-  ]),
-] as const;
 
 export const componentKeys = new Set([
   "codingProfile",
@@ -246,8 +221,12 @@ function project(
     canOutreach: row.canOutreach,
     canViewContact: row.canViewContact,
     skillOverlap: {
-      matched: required.filter((skill) => skills.has(skill.toLowerCase())),
-      missing: required.filter((skill) => !skills.has(skill.toLowerCase())),
+      matched: required.filter((skill) =>
+        skills.has(normalizeSkill(skill).toLowerCase()),
+      ),
+      missing: required.filter(
+        (skill) => !skills.has(normalizeSkill(skill).toLowerCase()),
+      ),
     },
     components: projectComponents(
       row.components,
@@ -287,7 +266,10 @@ export function discoverCandidates(options: {
       const offset = exportCsv || candidateId ? 0 : (query.page - 1) * limit;
       const now = Date.now();
       const filters = [Prisma.sql`true`];
-      for (const level of [query.experienceLevel, job?.experienceLevel])
+      for (const level of [
+        query.experienceLevel,
+        query.includeExceptions ? undefined : job?.experienceLevel,
+      ])
         if (level) filters.push(Prisma.sql`"experienceLevel"::text = ${level}`);
       const minScore = Math.max(query.minScore ?? -1, job?.minScore ?? -1);
       if (minScore >= 0)
@@ -296,7 +278,7 @@ export function discoverCandidates(options: {
         filters.push(Prisma.sql`"dataTrustScore" >= ${query.minDataTrust}`);
       if (query.readiness)
         filters.push(Prisma.sql`readiness = ${query.readiness}`);
-      if (job?.acceptedReadiness.length)
+      if (!query.includeExceptions && job?.acceptedReadiness.length)
         filters.push(
           Prisma.sql`readiness IN (${Prisma.join(job.acceptedReadiness)})`,
         );
@@ -310,7 +292,7 @@ export function discoverCandidates(options: {
         );
       for (const skill of query.skills ?? [])
         filters.push(
-          Prisma.sql`${skill.toLowerCase()} = ANY (ARRAY(SELECT lower(s) FROM unnest("topSkills") AS s))`,
+          Prisma.sql`${normalizeSkill(skill).toLowerCase()} = ANY (ARRAY(SELECT lower(s) FROM unnest("topSkills") AS s))`,
         );
       if (query.search)
         filters.push(

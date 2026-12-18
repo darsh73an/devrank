@@ -1,3 +1,4 @@
+import { normalizeSkill } from "@devrank/contracts";
 import {
   CandidateEvidenceSummarySchema,
   ComparisonCandidateSchema,
@@ -80,8 +81,12 @@ function project(row: ComparisonRow, blindReview: boolean, required: string[]) {
     topSkills: row.topSkills,
     canOutreach: row.canOutreach,
     skillOverlap: {
-      matched: required.filter((skill) => skills.has(skill.toLowerCase())),
-      missing: required.filter((skill) => !skills.has(skill.toLowerCase())),
+      matched: required.filter((skill) =>
+        skills.has(normalizeSkill(skill).toLowerCase()),
+      ),
+      missing: required.filter(
+        (skill) => !skills.has(normalizeSkill(skill).toLowerCase()),
+      ),
     },
     components,
     scoringRevision,
@@ -96,7 +101,12 @@ async function readComparison(
     async (tx) => {
       const job = await tx.jobPosting.findUnique({
         where: { id: input.jobId, recruiterProfileId },
-        select: { targetRole: true, blindReview: true, requiredSkills: true },
+        select: {
+          targetRole: true,
+          blindReview: true,
+          requiredSkills: true,
+          minScore: true,
+        },
       });
       if (!job) throw jobNotFound();
       const blindReview = job.blindReview || !!input.blindReview;
@@ -115,6 +125,7 @@ async function readComparison(
       ${latestRoleScore}
       ${verifiedSkills}
       WHERE owner.role = 'candidate' AND ${currentGrant("recruiter_discovery")}
+        ${job.minScore === null ? Prisma.empty : Prisma.sql`AND NOT score."isInsufficientData" AND score."overallScore">=${job.minScore}`}
         AND ${reference} IN (${Prisma.join(input.candidateIds)})
     `;
       if (rows.length !== input.candidateIds.length)

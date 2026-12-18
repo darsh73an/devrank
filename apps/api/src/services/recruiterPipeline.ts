@@ -1,8 +1,10 @@
 import {
+  latestRoleScore,
   assessmentEligibility,
   readSupportedScores,
 } from "./assessmentEligibility";
 import {
+  preferenceExceptions,
   PipelineStageSchema,
   RecruiterDecisionKindSchema,
   RecruiterPipelineEntrySchema,
@@ -48,6 +50,7 @@ const requiresOutreach = (stage: PipelineStage) =>
   stage === "interview" || stage === "offer";
 
 interface CandidateRow {
+  roleChanged: boolean;
   id: string;
   reference: string;
   name: string | null;
@@ -66,12 +69,12 @@ async function resolveCandidate(
   reference: string,
   blind: boolean,
 ) {
-  const [candidate] = await tx.$queryRaw<CandidateRow[]>`
+  const [candidate] = await tx.$queryRaw<Omit<CandidateRow, "roleChanged">[]>`
     SELECT ${candidateProjection(job.id, blind)}
     FROM "CandidateProfile" profile
     JOIN "User" owner ON owner.id = profile."userId"
     JOIN "RecruiterProfile" viewer ON viewer.id = ${job.recruiterProfileId}
-    WHERE owner.role = 'candidate' AND profile."targetRole" = CAST(${job.targetRole} AS "DeveloperRole")
+    WHERE owner.role = 'candidate'
       AND ${candidateReference(job.id, blind)} = ${reference}
   `;
   if (!candidate || !(await lockCandidateProfileForSharing(tx, candidate.id)))
@@ -79,10 +82,9 @@ async function resolveCandidate(
   const eligible = await tx.candidateProfile.findFirst({
     where: {
       id: candidate.id,
-      targetRole: job.targetRole,
       user: { role: "candidate" },
     },
-    select: { id: true },
+    select: { id: true, targetRole: true },
   });
   if (
     !eligible ||
@@ -91,6 +93,7 @@ async function resolveCandidate(
     throw candidateNotFound();
   return {
     ...candidate,
+    roleChanged: eligible.targetRole !== job.targetRole,
     canOutreach:
       !blind &&
       (await candidateConsentGranted(tx, candidate.id, "recruiter_outreach")),
@@ -107,6 +110,7 @@ function project(
     jobPostingId: entry.jobPostingId,
     candidateProfileId: candidate.reference,
     name: candidate.name,
+    roleChanged: candidate.roleChanged,
     blindReview,
     stage: entry.stage,
     notes: blindReview ? null : entry.notes,
@@ -125,6 +129,13 @@ async function presentEntries(
   blind: boolean,
   canUpdate = true,
 ) {
+  const eligibility = await assessmentEligibility(
+    tx,
+    entries.flatMap((entry) =>
+      entry.candidateScoreId ? [entry.candidateScoreId] : [],
+    ),
+    "recruiter_discovery",
+  );
   const events = await tx.auditLog.findMany({
     where: {
       entityType: "PipelineEntry",
@@ -149,6 +160,11 @@ async function presentEntries(
     const stages = history.get(entry.id) ?? [];
     return RecruiterPipelineEntrySchema.parse({
       ...project(entry, entry.candidate, blind),
+      pinnedAssessment: !entry.candidateScoreId
+        ? "none"
+        : eligibility.get(entry.candidateScoreId) === null
+          ? "eligible"
+          : "withheld",
       history: stages,
       availableStages: canUpdate
         ? nextStages[entry.stage].filter(
@@ -242,6 +258,34 @@ export function shortlistCandidate(
     input.blindReview,
     async (tx, job, candidate, blind, existing) => {
       requireNamedText(blind, input.notes);
+      let exceptions: string[] = [];
+      if (!existing) {
+        if (candidate.roleChanged) throw candidateNotFound();
+        const [published] = await tx.$queryRaw<
+          {
+            overallScore: number | null;
+            experienceLevel: string | null;
+            readiness: string | null;
+          }[]
+        >`
+        SELECT profile."experienceLevel",
+          CASE WHEN NOT score."isInsufficientData" THEN score."overallScore" END AS "overallScore",
+          CASE WHEN score."isInsufficientData" THEN 'Insufficient Data' ELSE score."evidenceSummary"->>'readiness' END AS readiness
+        FROM "CandidateProfile" profile ${latestRoleScore} WHERE profile.id=${candidate.id}`;
+        if (
+          job.minScore !== null &&
+          (published.overallScore === null ||
+            published.overallScore < job.minScore)
+        )
+          throw conflict(
+            "A published score meeting the job minimum is required.",
+          );
+        exceptions = preferenceExceptions(job, published);
+        if (exceptions.length && !input.overridePreferences)
+          throw conflict(
+            "Review and explicitly override the listing preferences to shortlist.",
+          );
+      }
       const score = existing
         ? null
         : await findReportScore(tx, candidate.id, { role: job.targetRole });
@@ -256,6 +300,16 @@ export function shortlistCandidate(
             notes: input.notes,
           },
         }));
+      if (exceptions.length)
+        await tx.auditLog.create({
+          data: {
+            actorUserId,
+            entityType: "PipelineEntry",
+            entityId: entry.id,
+            action: "recruiter.preference_override",
+            metadata: { exceptions },
+          },
+        });
       if (!existing) await auditStage(tx, actorUserId, entry, null);
       const [data] = await presentEntries(tx, [{ ...entry, candidate }], blind);
       return { data, created: !existing };
@@ -280,6 +334,18 @@ export function updatePipeline(
       if (!existing) throw candidateNotFound();
       requireNamedText(blind, input.notes, input.interviewFeedback);
 
+      const privateEdit = [
+        input.notes,
+        input.recruiterRating,
+        input.interviewFeedback,
+      ].some((field) => field !== undefined);
+      if (
+        (privateEdit || input.expectedUpdatedAt) &&
+        input.expectedUpdatedAt !== existing.updatedAt.toISOString()
+      )
+        throw conflict(
+          "Review changed. Reload the pipeline to see the latest version.",
+        );
       const stage = input.stage ?? existing.stage;
       const moved = stage !== existing.stage;
       const notesChanged =
@@ -328,6 +394,9 @@ export function updatePipeline(
         where: { id: existing.id },
         data: {
           stage,
+          updatedAt: new Date(
+            Math.max(Date.now(), existing.updatedAt.getTime() + 1),
+          ),
           notes: input.notes,
           interviewFeedback: input.interviewFeedback,
           recruiterRating: input.recruiterRating,
@@ -395,13 +464,12 @@ export function listPipeline(options: {
         { total: number; items: (CandidateRow & { entryId: string })[] }[]
       >`
       WITH eligible AS (
-        SELECT ${candidateProjection(jobId, blind)}, entry.id AS "entryId", entry."createdAt"
+        SELECT ${candidateProjection(jobId, blind)},profile."targetRole" IS DISTINCT FROM CAST(${job.targetRole} AS "DeveloperRole") AS "roleChanged", entry.id AS "entryId", entry."createdAt"
         FROM "PipelineEntry" entry
         JOIN "CandidateProfile" profile ON profile.id = entry."candidateProfileId"
         JOIN "User" owner ON owner.id = profile."userId"
         JOIN "RecruiterProfile" viewer ON viewer.id = ${recruiterProfileId}
         WHERE entry."jobPostingId" = ${jobId} AND owner.role = 'candidate'
-          AND profile."targetRole" = CAST(${job.targetRole} AS "DeveloperRole")
           AND ${currentGrant("recruiter_discovery")}
       )
       SELECT (SELECT count(*)::int FROM eligible) AS total,

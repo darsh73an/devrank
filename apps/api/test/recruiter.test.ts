@@ -1,3 +1,4 @@
+import { exportPersonalData } from "../src/services/personalData";
 import { seedScoringRules } from "../prisma/seed";
 import { scoreCollectionRun } from "../../worker/src/scoring/persistence";
 import { attributedGithub } from "./ownershipFixture";
@@ -328,7 +329,7 @@ describe("recruiter API", () => {
       (await getCandidates({ page: 999 }).expect(200)).body.meta.total,
     ).toBe(2);
     const filtered = await getCandidates({
-      skills: "react,API development",
+      skills: "react.js,API development",
       readiness: "Ready",
       minScore: 80,
       minDataTrust: 0.8,
@@ -431,8 +432,8 @@ describe("recruiter API", () => {
       .set(headers("alpha"))
       .send({
         consents: [
-          { purpose: "contact_sharing", granted: true },
-          { purpose: "resume_sharing", granted: true },
+          { purpose: "contact_sharing", granted: true, policyVersion: "1.0.0" },
+          { purpose: "resume_sharing", granted: true, policyVersion: "1.0.0" },
         ],
       })
       .expect(200);
@@ -445,6 +446,13 @@ describe("recruiter API", () => {
           .expect(200)
       ).body.data.email,
     ).toBe("private@example.test");
+    await vi.waitFor(async () =>
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: owner.id, action: "disclosure.contact_sent" },
+        }),
+      ).toBe(1),
+    );
     expect(
       (
         await getCandidates({ blindReview: false, readiness: "Ready" }).expect(
@@ -575,7 +583,7 @@ const consent = (label: string, purpose: string, granted: boolean) =>
   request(app)
     .put(consentPath)
     .set(headers(label))
-    .send({ consents: [{ purpose, granted }] });
+    .send({ consents: [{ purpose, granted, policyVersion: "1.0.0" }] });
 
 async function reviewCandidate(
   label: string,
@@ -988,10 +996,11 @@ describe("Day 25 recruiter review", () => {
     await consent("stages-a", "recruiter_outreach", false).expect(200);
     await decision(job, a.id, "interview").expect(403);
     await consent("stages-a", "recruiter_outreach", true).expect(200);
-    await decision(job, a.id, "interview", {
+    const interview = await decision(job, a.id, "interview", {
       expectedStage: "screening",
     }).expect(200);
     await update(job, a.id, "offer", {
+      expectedUpdatedAt: interview.body.data.updatedAt,
       interviewFeedback: "Explained trade-offs",
       recruiterRating: 4,
     }).expect(200);
@@ -1062,6 +1071,76 @@ describe("Day 25 recruiter review", () => {
     ).toEqual(original);
   });
 
+  it("preserves the original role pin, restricts admission and rejects competing edits", async () => {
+    const person = await reviewCandidate("r4-review");
+    const score = await reviewScore(person.id, 78);
+    await shortlist(await openJob({ minScore: 79 }), person.id, {
+      overridePreferences: true,
+    }).expect(409);
+    const job = await openJob({
+      experienceLevel: "senior",
+      minScore: 78,
+      requiredSkills: ["React.js", "Postgres", "Coaching"],
+    });
+    expect(
+      (await prisma.jobPosting.findUniqueOrThrow({ where: { id: job } }))
+        .requiredSkills,
+    ).toEqual(["React", "PostgreSQL", "Coaching"]);
+    await shortlist(job, person.id).expect(409);
+    const entry = (
+      await shortlist(job, person.id, { overridePreferences: true }).expect(201)
+    ).body.data;
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: entry.id, action: "recruiter.preference_override" },
+      }),
+    ).toBe(1);
+    await prisma.candidateProfile.update({
+      where: { id: person.id },
+      data: { targetRole: "backend" },
+    });
+    const rows = () =>
+      request(app)
+        .get(pipelinePath(job))
+        .set(headers())
+        .query({ blindReview: true });
+    expect((await rows()).body.data[0]).toMatchObject({
+      roleChanged: true,
+      pinnedAssessment: "eligible",
+      name: null,
+      notes: null,
+    });
+    await consent("r4-review", "data_collection", false).expect(200);
+    expect((await rows()).body.data[0].pinnedAssessment).toBe("withheld");
+    const edits = await Promise.all(
+      ["left", "right"].map((notes) =>
+        update(job, person.id, "shortlisted", {
+          notes,
+          expectedUpdatedAt: entry.updatedAt,
+        }),
+      ),
+    );
+    expect(edits.map((e) => e.status).sort()).toEqual([200, 409]);
+    await update(job, person.id, "shortlisted", { recruiterRating: 3 }).expect(
+      409,
+    );
+    expect(
+      (
+        await prisma.pipelineEntry.findUniqueOrThrow({
+          where: { id: entry.id },
+        })
+      ).candidateScoreId,
+    ).toBe(score.id);
+    await update(job, person.id, "screening").expect(200);
+    const race = await Promise.all(
+      ["interview", "reject"].map((kind) =>
+        decision(job, person.id, kind, { expectedStage: "screening" }),
+      ),
+    );
+    expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+    await consent("r4-review", "recruiter_discovery", false).expect(200);
+    expect((await rows()).body.data).toEqual([]);
+  });
   it("projects only the current permitted pipeline actions for an owned, consented entry", async () => {
     const user = await reviewCandidate("day29-capabilities");
     const job = await openJob();
@@ -1264,7 +1343,7 @@ describe("Day 25 recruiter review", () => {
       readiness: "Insufficient Data",
       dataTrustScore: 0.9,
       components: [],
-      skillOverlap: { matched: ["react"], missing: ["Docker"] },
+      skillOverlap: { matched: ["React"], missing: ["Docker"] },
       evidenceTrust: {
         provenance: ["fetched"],
         hasStaleEvidence: true,
@@ -1293,7 +1372,7 @@ describe("Day 25 recruiter review", () => {
     expect(unassessedRow).toMatchObject({
       readiness: null,
       dataTrustScore: null,
-      skillOverlap: { matched: [], missing: ["react", "Docker"] },
+      skillOverlap: { matched: [], missing: ["React", "Docker"] },
     });
     expect(unassessedRow).not.toHaveProperty("matchSummary");
     for (const privateValue of [
@@ -1351,6 +1430,21 @@ describe("Day 25 recruiter review", () => {
     await resume().expect(404);
     await consent("pipeline-isolation", "resume_sharing", true).expect(200);
     await resume().expect(200);
+    await vi.waitFor(async () => {
+      const { userId } = await prisma.candidateProfile.findUniqueOrThrow({
+        where: { id: a.id },
+      });
+      const activity = (await exportPersonalData(userId)).candidateProfile
+        ?.sharingActivity;
+      expect(activity).toContainEqual({
+        action: "disclosure.export_included",
+        createdAt: expect.any(Date),
+      });
+      expect(activity).toContainEqual({
+        action: "disclosure.resume_sent",
+        createdAt: expect.any(Date),
+      });
+    });
     await consent("pipeline-isolation", "resume_sharing", false).expect(200);
     await resume().expect(404);
     await request(app).get(pipelinePath(job)).set(headers("two")).expect(404);
@@ -1389,7 +1483,14 @@ describe("Day 25 recruiter review", () => {
         job,
         person.id,
         hired ? "hired" : "rejected",
-        { interviewFeedback: secret },
+        {
+          interviewFeedback: secret,
+          expectedUpdatedAt: (
+            await prisma.pipelineEntry.findFirstOrThrow({
+              where: { jobPostingId: job, candidateProfileId: person.id },
+            })
+          ).updatedAt.toISOString(),
+        },
         "two",
       ).expect(200);
       if (index === 3)
@@ -1836,6 +1937,11 @@ it("uses only supported fields in mixed-source discovery, filters, CSV, comparis
       (item: { overallScore: number }) => item.overallScore,
     ),
   ).toEqual([84.71, 84.71]);
+  const restricted = await openJob({ minScore: 85 });
+  await shortlist(restricted, max.id, { overridePreferences: true }).expect(
+    409,
+  );
+  await compare(restricted, [max.id, control.id]).expect(404);
   const query = { jobId: job, blindReview: false, minScore: 85 };
   const csv = await request(app)
     .get(candidates + "/export.csv")

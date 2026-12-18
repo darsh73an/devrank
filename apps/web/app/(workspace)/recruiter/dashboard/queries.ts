@@ -36,6 +36,7 @@ const getString = (raw: SearchParams, key: string) => {
 };
 
 const discoveryFields = [
+  "includeExceptions",
   "targetRole",
   "experienceLevel",
   "search",

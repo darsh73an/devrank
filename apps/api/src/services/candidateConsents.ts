@@ -66,6 +66,28 @@ export async function updateCandidateConsents(
   const now = new Date();
   for (const update of updates) {
     const { purpose, granted } = update;
+    if (granted && update.policyVersion !== CONSENT_POLICY_VERSION)
+      throw Object.assign(
+        new Error(
+          "Consent policy changed. Reload this page, review the current terms and grant again.",
+        ),
+        { status: 409 },
+      );
+    if (!granted && purpose === "data_collection") {
+      const stopped = await tx.collectionRun.updateMany({
+        where: { candidateProfileId, status: { notIn: ["done", "failed"] } },
+        data: {
+          status: "failed",
+          completedAt: now,
+          errorMessage: "consent_required",
+        },
+      });
+      if (stopped.count)
+        await tx.candidateProfile.update({
+          where: { id: candidateProfileId },
+          data: { collectionStatus: "failed" },
+        });
+    }
     const where = { candidateProfileId, purpose };
     if (purpose === "scorecard_sharing" && !granted)
       await tx.scorecardShare.deleteMany({ where: { candidateProfileId } });
@@ -73,7 +95,7 @@ export async function updateCandidateConsents(
       where,
       orderBy: latestConsentFirst,
     });
-    const policyVersion = update.policyVersion ?? CONSENT_POLICY_VERSION;
+    const policyVersion = CONSENT_POLICY_VERSION;
     if (
       previous?.granted === granted &&
       previous.policyVersion === policyVersion

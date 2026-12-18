@@ -505,6 +505,43 @@ describe("auth onboarding routes", () => {
       isVerified: true,
     });
 
+    const ticket = await prisma.supportTicket.create({
+      data: {
+        ownerId: authUser.id,
+        submissionKey: suffix,
+        name: "Fixture",
+        email: "test@example.test",
+        category: "privacy",
+        subject: "private",
+        message: "private",
+        replies: { create: { administrator: true, message: "private" } },
+      },
+    });
+    const recipient = await newUser(
+      "recipient",
+      `recipient-${suffix}@example.test`,
+    );
+    const event = {
+      userId: recipient.id,
+      eventKey: "ticketOpened:" + ticket.reference,
+    };
+    await prisma.notification.create({
+      data: {
+        ...event,
+        category: "support",
+        title: "New request",
+        message: "Request",
+        destination: "/workspace/support?ticket=" + ticket.reference,
+      },
+    });
+    const staged = {
+      createdAt: new Date(),
+      ...event,
+      kind: "ticketOpened",
+      reference: ticket.reference,
+    };
+    await prisma.notificationOutbox.create({ data: staged });
+    await prisma.notificationRecovery.create({ data: staged });
     const deleted = await request(app)
       .post("/api/v1/webhooks/clerk")
       .set("svix-id", `delete-${suffix}`)
@@ -514,12 +551,41 @@ describe("auth onboarding routes", () => {
         data: { id: authUser.clerkUserId },
       });
     expect(deleted.status).toBe(200);
+    const replay = await request(app)
+      .post("/api/v1/webhooks/clerk")
+      .set("svix-id", `repeat-${suffix}`)
+      .send({
+        type: "user.deleted",
+        timestamp: Date.now(),
+        data: { id: authUser.clerkUserId },
+      });
+    expect(replay.status).toBe(200);
+    expect(await prisma.notification.count({ where: event })).toBe(0);
+    expect(await prisma.notificationOutbox.count({ where: event })).toBe(0);
+    expect(await prisma.notificationRecovery.count({ where: event })).toBe(0);
     expect(
       await prisma.user.findUnique({ where: { id: authUser.id } }),
     ).toBeNull();
     expect(
+      await prisma.supportTicket.findUnique({
+        where: { reference: ticket.reference },
+      }),
+    ).toBeNull();
+    expect(
+      await prisma.supportReply.count({
+        where: { reference: ticket.reference },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.auditLog.count({ where: { entityId: authUser.id } }),
+    ).toBe(0);
+    expect(
       await prisma.auditLog.findFirst({
-        where: { entityId: authUser.id, action: "auth.user_deleted" },
+        where: {
+          entityId: "removed",
+          action: "auth.user_deleted",
+          actorUserId: null,
+        },
       }),
     ).not.toBeNull();
   });

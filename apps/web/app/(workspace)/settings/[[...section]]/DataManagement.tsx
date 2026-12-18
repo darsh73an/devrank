@@ -1,12 +1,22 @@
 "use client";
 
+import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
+import { removeDeveloperHistory } from "./actions";
+import { useRouter } from "next/navigation";
 import Link from "../../../../components/nav/GuardedLink";
 import { Alert, Button } from "../../../../components/ui";
 import { personalDataFilename } from "../../../../lib/account-settings";
 import { useOperation } from "../../../../lib/use-operation";
 import { SettingsCard } from "./SettingsCard";
 
-export function DataManagement({ hasResume }: { hasResume: boolean }) {
+export function DataManagement({
+  hasResume,
+  retainedProfile,
+}: {
+  hasResume: boolean;
+  retainedProfile?: boolean;
+}) {
+  const router = useRouter();
   const operation = useOperation();
 
   async function exportData() {
@@ -33,6 +43,10 @@ export function DataManagement({ hasResume }: { hasResume: boolean }) {
           preferences, and the information tied to your role. This can include
           profile and consent records, linked platforms, assessment summaries,
           recruiter applications, job postings, and your support submissions.
+          Developer records include available sharing activity for named
+          reviews. Contact and resume events indicate a completed API response.
+          Export events mean inclusion in a CSV. These records cannot confirm
+          that a person opened or saved the data.
         </p>
         <p className="text-sm text-foreground-muted">
           DevRank stores profile details you enter and assessment data collected
@@ -65,10 +79,32 @@ export function DataManagement({ hasResume }: { hasResume: boolean }) {
           )}
         </div>
       </SettingsCard>
+      {retainedProfile && (
+        <SettingsCard title="Retained developer data">
+          <ConfirmAction
+            title="Delete developer history?"
+            consequence="This permanently deletes your developer profile, assessments, linked platforms, resume and associated shortlist entries. Your recruiter workspace and support tickets remain."
+            confirmLabel="Delete history"
+            variant="secondary"
+            run={() =>
+              operation.execute(removeDeveloperHistory, () => {
+                router.refresh();
+                return "Developer history deleted.";
+              })
+            }
+          >
+            Delete developer history
+          </ConfirmAction>
+        </SettingsCard>
+      )}
       <SettingsCard title="Account deletion and privacy requests">
         <p className="text-sm text-foreground-muted">
           Support reviews account deletion requests and follows up through your
-          ticket. Submitting a request starts a review.
+          ticket. Submitting a request starts a review. Confirmed account
+          deletion removes your profile, owned tickets and replies. Guest
+          tickets require separate review. A deletion marker prevents account
+          recreation. Previously downloaded copies are outside DevRank’s
+          control.
         </p>
         <div className="flex flex-wrap gap-2">
           <Link

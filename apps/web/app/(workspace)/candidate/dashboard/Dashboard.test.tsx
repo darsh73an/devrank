@@ -805,7 +805,9 @@ it("starts with independent sharing consent and grants permission without publis
   expect(container.textContent).not.toContain("Create link");
   await click("Enable public sharing");
   expect(saveConsents).toHaveBeenCalledWith({
-    consents: [{ purpose: "scorecard_sharing", granted: true }],
+    consents: [
+      { purpose: "scorecard_sharing", granted: true, policyVersion: "1.0.0" },
+    ],
   });
   expect(container.textContent).toContain("Create link");
   expect(createScorecardLink).not.toHaveBeenCalled();

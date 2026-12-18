@@ -76,7 +76,20 @@ export function createCollectionState(
   async function checkConsent(db: Prisma.TransactionClient = client) {
     await assertActive?.();
     const consent = await db.candidateConsent.findFirst({
-      where: { candidateProfileId, purpose: "data_collection" },
+      where: {
+        candidateProfileId,
+        purpose: "data_collection",
+        candidateProfile: {
+          user: { role: "candidate" },
+          targetRole: { not: null },
+          collectionRuns: {
+            some: {
+              id: collectionRunId,
+              status: { notIn: ["done", "failed"] },
+            },
+          },
+        },
+      },
       orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       select: { granted: true },
     });

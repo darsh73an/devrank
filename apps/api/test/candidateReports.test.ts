@@ -68,7 +68,7 @@ const consent = (label: string, purpose: string, granted = true) =>
   browse()
     .put("/api/v1/candidate/consents")
     .set(headers(label))
-    .send({ consents: [{ purpose, granted }] });
+    .send({ consents: [{ purpose, granted, policyVersion: "1.0.0" }] });
 const share = (
   label: string,
   input: { scoreId?: string; expiresInSeconds?: number } = {},

@@ -149,3 +149,42 @@ it("uses separate guest buckets only for addresses supplied by a trusted proxy p
   await submit(`2001:db8::99, ${prefix}::1`).expect(429);
   await submit(`${prefix}::2`).expect(201);
 });
+
+it("checks the snapshot owner and component before opening a review ticket", async () => {
+  const profile = await prisma.candidateProfile.create({
+    data: { user: { create: { clerkUserId: prefix + "review" } } },
+  });
+  const run = await prisma.collectionRun.create({
+    data: { candidateProfileId: profile.id, status: "done" },
+  });
+  const score = await prisma.candidateScore.create({
+    data: {
+      candidateProfileId: profile.id,
+      collectionRunId: run.id,
+      role: "sde",
+      overallScore: 64,
+      confidenceLevel: "medium",
+      dataTrustScore: 65,
+      componentBreakdown: [{ key: "apiProjects" }],
+      evidenceSummary: {},
+    },
+  });
+  const report = (actor: string, component = "apiProjects") =>
+    request(app)
+      .post("/support")
+      .set("Authorization", "Bearer " + actor)
+      .send({ ...input, scoreId: score.id, component });
+  await report("other").expect(404);
+  await report("review", "unknown").expect(404);
+  const response = await report("review").expect(201);
+  expect(
+    (
+      await prisma.supportTicket.findUniqueOrThrow({
+        where: { reference: response.body.data.reference },
+      })
+    ).message,
+  ).toContain(score.id);
+  expect(
+    await prisma.candidateScore.findUnique({ where: { id: score.id } }),
+  ).toEqual(score);
+});

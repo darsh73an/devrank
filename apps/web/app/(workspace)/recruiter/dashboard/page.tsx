@@ -153,7 +153,7 @@ async function Contents({ raw, token }: { raw: SearchParams; token: string }) {
     if (candidate) {
       try {
         detail = await requestApi(
-          `${recruiterApi}/candidates/${candidate}?${searchString({ jobId, blindReview: effectiveBlind })}`,
+          `${recruiterApi}/candidates/${candidate}?${searchString({ jobId, includeExceptions: filters.includeExceptions, blindReview: effectiveBlind })}`,
           token,
           candidateResponse,
         );

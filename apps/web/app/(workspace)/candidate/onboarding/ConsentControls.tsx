@@ -1,4 +1,5 @@
 "use client";
+import { CONSENT_POLICY_VERSION } from "@devrank/contracts";
 
 import {
   ConsentPurposeSchema,
@@ -48,7 +49,9 @@ export function ConsentControls({
           >
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <p className="text-sm font-semibold">{info.label}</p>
+                <p className="text-sm font-semibold">
+                  {info.label} · Policy {CONSENT_POLICY_VERSION}
+                </p>
                 <Badge variant={granted ? "success" : "default"}>
                   {granted ? "Granted" : "Off"}
                 </Badge>
@@ -77,7 +80,15 @@ export function ConsentControls({
                 operation.execute(
                   () =>
                     saveConsents({
-                      consents: [{ purpose, granted: !granted }],
+                      consents: [
+                        {
+                          purpose,
+                          ...(!granted && {
+                            policyVersion: CONSENT_POLICY_VERSION,
+                          }),
+                          granted: !granted,
+                        },
+                      ],
                     }),
                   (updated) => {
                     onChange(updated);

@@ -119,6 +119,8 @@ Only GitHub verification is present in the anonymous allowlist. The candidate's 
 
 ## Account settings
 
+See [R4 privacy, retention, recruiter decisions and rollout](R4-PRIVACY.md) for conversion, deletion, policy renewal, invitation recovery and review conflicts.
+
 Authenticated candidates, recruiters and admins can open `/settings` from the Clerk account menu. Clerk owns profile identity, the verified primary email and available sign-in controls. DevRank displays the current app role from its authenticated account API. The Security link opens the Clerk Security panel with the sign-in and device controls available to that identity. Clerk's Account panel manages identity and connected sign-in providers. Candidate settings use the existing candidate API for each of the six data permissions, professional profile visibility and scorecard sharing. Scorecard links can be revoked in settings, and candidates choose the snapshot to share in their evaluations. The existing platform API handles linking, replacing a handle, unlinking and ownership checks. Settings display the stored last successful synchronization time when one is present.
 
 Notification preferences are opt-in and scoped to the authenticated DevRank user. Candidates see all six event types. Recruiters see application updates, support replies and recruitment activity. Admins can opt into support replies and status changes. The shared `NotificationPreferencesSchema`, `UpdateNotificationPreferencesSchema` and `NOTIFICATION_EVENTS_BY_ROLE` govern in-app delivery. Theme choices use the existing browser-local `devrank-theme` preference and system appearance resolution.

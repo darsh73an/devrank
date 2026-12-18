@@ -1,4 +1,5 @@
 "use client";
+import { detectableSkills, normalizeSkill } from "@devrank/contracts";
 import { useFormChanges } from "../../../../lib/unsaved";
 import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
 
@@ -68,6 +69,11 @@ export function JobEditor({
 }) {
   const router = useRouter();
   const [job, setJob] = useState(initial);
+  const [skills, setSkills] = useState(
+    initial?.requiredSkills.join(", ") ?? "",
+  );
+  const selected = skills.split(",").map(normalizeSkill).filter(Boolean);
+  const manual = selected.filter((label) => !detectableSkills.includes(label));
   const [fieldError, setFieldError] = useState<{
     name: string;
     text: string;
@@ -287,7 +293,8 @@ export function JobEditor({
                 }
                 className={input}
                 maxLength={1220}
-                defaultValue={job?.requiredSkills.join(", ")}
+                value={skills}
+                onChange={(event) => setSkills(event.target.value)}
               />
               {fieldError?.name === "requiredSkills" && (
                 <span
@@ -300,6 +307,29 @@ export function JobEditor({
               )}
             </Field>
           </div>
+          <details className="text-sm">
+            <summary>Suggest skills from repository signals</summary>
+            <div className="flex flex-wrap gap-2 py-2">
+              {detectableSkills.map((label) => (
+                <Button
+                  key={label}
+                  type="button"
+                  size="sm"
+                  disabled={selected.includes(label) || selected.length >= 20}
+                  onClick={() => setSkills([...selected, label].join(", "))}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </details>
+          <p className="text-sm break-words">
+            Skills require human review.{" "}
+            {manual.length > 0 &&
+              "No automatic detection for " + manual.join(", ") + ". "}
+            Experience and readiness guide discovery and may be overridden. Role
+            and minimum published score are required for new shortlists.
+          </p>
           <fieldset className="space-y-1">
             <legend className="text-xs font-medium">
               Accepted readiness · experimental

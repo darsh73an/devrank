@@ -98,7 +98,9 @@ export default async function ApplicationsPage({
                     </p>
                   </th>
                   <td className="p-3">
-                    <StatusBadge status={item.status} />
+                    <StatusBadge
+                      status={item.cancelled ? "Cancelled" : item.status}
+                    />
                   </td>
                   <td className="p-3">
                     <time dateTime={item.createdAt}>

@@ -36,7 +36,14 @@ async function lockConsentingCandidate(
   if (!profile) throw new Error("Candidate profile not found");
 
   const consent = await tx.candidateConsent.findFirst({
-    where: { candidateProfileId, purpose: "data_collection" },
+    where: {
+      candidateProfileId,
+      purpose: "data_collection",
+      candidateProfile: {
+        user: { role: "candidate" },
+        targetRole: { not: null },
+      },
+    },
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     select: { granted: true },
   });

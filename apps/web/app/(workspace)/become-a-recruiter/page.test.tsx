@@ -15,7 +15,10 @@ vi.mock("../../../components/nav/PublicNav", () => ({ PublicNav: () => null }));
 vi.mock("./ApplicationForm", () => ({
   ApplicationForm: () => "Application form",
 }));
-vi.mock("./AcceptForm", () => ({ AcceptForm: () => "Accept invitation" }));
+vi.mock("./AcceptForm", () => ({
+  AcceptForm: () => "Accept invitation",
+  CancelApplication: () => "Cancel application",
+}));
 vi.mock("next/navigation", () => ({
   redirect(path: string) {
     throw new Error(path);
@@ -134,5 +137,20 @@ it.each(["offline", "internal error", "forbidden"])(
     );
     expect(page).not.toContain("private");
     expect(page).not.toContain("Application form");
+  },
+);
+
+it.each(["expired", "revoked"])(
+  "explains recovery for an %s invitation",
+  async (invitationState) => {
+    request
+      .mockResolvedValueOnce(success(candidate))
+      .mockResolvedValueOnce(
+        success({ ...pending, status: "Approved", invitationState }),
+      );
+    const page = await render();
+    expect(page).toContain("Invitation " + invitationState);
+    expect(page).toContain("Cancel application");
+    expect(page).not.toContain("Accept invitation");
   },
 );

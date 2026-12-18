@@ -1,3 +1,5 @@
+import { cancelApplications } from "../services/recruiterInvitations";
+import { deletionKey, eraseAccount } from "../services/accountDeletion";
 import { PlatformError } from "../services/platformErrors";
 import { Router } from "express";
 import { Webhook } from "svix";
@@ -104,8 +106,9 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
             })
           )
             return;
-          const state = await tx.clerkSyncState.findUnique({
-            where: { subject: data.id },
+          const state = await tx.clerkSyncState.findFirst({
+            where: { subject: { in: [data.id, deletionKey(data.id)] } },
+            orderBy: { deleted: "desc" },
           });
           if (
             !state?.deleted &&
@@ -119,12 +122,19 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
             await tx.clerkSyncState.upsert({
               where: { subject: data.id },
               create: {
-                subject: data.id,
+                subject:
+                  event.type === "user.deleted"
+                    ? deletionKey(data.id)
+                    : data.id,
                 updatedAtMs: BigInt(version),
                 eventAtMs: BigInt(event.timestamp ?? 0),
                 deleted: event.type === "user.deleted",
               },
               update: {
+                subject:
+                  event.type === "user.deleted"
+                    ? deletionKey(data.id)
+                    : data.id,
                 updatedAtMs: BigInt(version),
                 eventAtMs: BigInt(event.timestamp ?? 0),
                 deleted: event.type === "user.deleted",
@@ -165,7 +175,16 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
                 data.last_name !== undefined) && { name }),
             },
           });
-          if (data.external_accounts !== undefined) {
+          if (
+            user.role === "candidate" &&
+            data.email_addresses !== undefined &&
+            user.email !== (email?.toLowerCase() ?? null)
+          )
+            await cancelApplications(tx, user.id);
+          if (
+            user.role === "candidate" &&
+            data.external_accounts !== undefined
+          ) {
             const providerAccount = data.external_accounts.find((account) =>
               ["github", "oauth_github"].includes(
                 account.provider.toLowerCase(),
@@ -238,19 +257,7 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
         });
       } else if (event.type === "user.deleted" && data.id) {
         await transaction(async (tx) => {
-          const user = await tx.user.findUnique({
-            where: { clerkUserId: data.id },
-          });
-          if (!user) return;
-          await tx.auditLog.create({
-            data: {
-              action: "auth.user_deleted",
-              entityType: "User",
-              entityId: user.id,
-              metadata: { clerkUserId: data.id },
-            },
-          });
-          await tx.user.delete({ where: { id: user.id } });
+          await eraseAccount(tx, data.id);
         });
       }
       res.status(200).json(

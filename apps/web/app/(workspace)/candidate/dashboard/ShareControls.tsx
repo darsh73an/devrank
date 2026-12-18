@@ -1,4 +1,5 @@
 "use client";
+import { CONSENT_POLICY_VERSION } from "@devrank/contracts";
 import { notify } from "../../../../components/ui/Toast";
 import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
 
@@ -54,7 +55,13 @@ export function ShareControls({
     const result = await operation.execute(
       () =>
         saveConsents({
-          consents: [{ purpose: "scorecard_sharing", granted: !permission }],
+          consents: [
+            {
+              purpose: "scorecard_sharing",
+              policyVersion: CONSENT_POLICY_VERSION,
+              granted: !permission,
+            },
+          ],
         }),
       (state) => {
         const granted = state.permissions.scorecard_sharing;
@@ -81,7 +88,9 @@ export function ShareControls({
     <Card as="section">
       <CardContent className="space-y-3 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Public scorecard</h2>
+          <h2 className="text-sm font-semibold">
+            Public scorecard · Policy {CONSENT_POLICY_VERSION}
+          </h2>
           <Badge variant={activeLink ? "success" : "default"}>
             {activeLink ? "Link active" : "No active link"}
           </Badge>

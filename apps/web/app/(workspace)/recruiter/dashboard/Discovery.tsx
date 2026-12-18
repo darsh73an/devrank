@@ -1,4 +1,5 @@
 "use client";
+import { preferenceExceptions } from "@devrank/contracts";
 
 import Form from "next/form";
 import { EmptyState } from "../../../../components/ui";
@@ -242,6 +243,20 @@ function DiscoveryFilters({
           Filters and sorting
         </summary>
         <div className="grid gap-3 pb-4 sm:grid-cols-2 lg:grid-cols-3">
+          {job && (
+            <label className="text-sm">
+              Listing preferences
+              <select
+                className={input}
+                name="includeExceptions"
+                defaultValue={value("includeExceptions") || "false"}
+              >
+                <option value="false">Match experience and readiness</option>
+                <option value="true">Include exceptions</option>
+              </select>{" "}
+              Role and minimum published score remain required.
+            </label>
+          )}
           <Field name="Sort by">
             <select
               className={input}
@@ -413,6 +428,7 @@ export function Dossier({
 }) {
   const operation = useOperation();
   const [available, setAvailable] = useState(true);
+  const exceptions = job ? preferenceExceptions(job, candidate) : [];
   if (!available)
     return (
       <Alert variant="warning">
@@ -538,6 +554,12 @@ export function Dossier({
       </div>
       {job?.status === "open" && (
         <div className="flex flex-wrap items-center gap-2">
+          {exceptions.length > 0 && (
+            <p className="w-full text-sm">
+              Outside listing preferences for {exceptions.join(" and ")}.
+              Shortlisting records this override.
+            </p>
+          )}
           <Button
             type="button"
             size="sm"
@@ -546,6 +568,9 @@ export function Dossier({
               const result = await operation.execute(
                 () =>
                   shortlist(job.id, {
+                    ...(exceptions.length > 0 && {
+                      overridePreferences: true,
+                    }),
                     candidateProfileId: candidate.candidateProfileId,
                     blindReview: candidate.blindReview,
                   }),
@@ -559,7 +584,9 @@ export function Dossier({
                 setAvailable(false);
             }}
           >
-            Shortlist candidate
+            {exceptions.length
+              ? "Override and shortlist"
+              : "Shortlist candidate"}
           </Button>
           <Link
             prefetch={false}

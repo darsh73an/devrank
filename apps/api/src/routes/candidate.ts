@@ -174,40 +174,67 @@ export function createCandidateRouter(
     }
   });
 
-  router.delete("/profile", ...guards, async (req, res, next) => {
-    try {
-      const userId = req.authUser!.id;
-      const id = await prisma.$transaction(async (tx) => {
-        const profile = await tx.candidateProfile
-          .delete({
-            where: { userId },
-            select: { id: true },
-          })
-          .catch((error: { code?: string }) => {
-            if (error.code === "P2025") throw profileNotFound();
-            throw error;
+  router.delete(
+    "/profile",
+    auth,
+    requireOnboardingComplete,
+    requireRole("candidate", "recruiter"),
+    async (req, res, next) => {
+      try {
+        const userId = req.authUser!.id;
+        const id = await prisma.$transaction(async (tx) => {
+          if (
+            req.authUser!.role === "recruiter" &&
+            !(await tx.auditLog.findFirst({
+              where: {
+                actorUserId: userId,
+                entityId: userId,
+                entityType: "User",
+                action: "auth.recruiter_invitation_accepted",
+              },
+            }))
+          )
+            throw Object.assign(new Error("Developer history required"), {
+              status: 403,
+            });
+          const profile = await tx.candidateProfile
+            .delete({
+              where: { userId },
+              select: { id: true },
+            })
+            .catch((error: { code?: string }) => {
+              if (error.code === "P2025") throw profileNotFound();
+              throw error;
+            });
+          await tx.auditLog.deleteMany({
+            where: {
+              entityType: "CandidateProfile",
+              entityId: profile.id,
+              action: { startsWith: "disclosure." },
+            },
           });
-        await tx.auditLog.create({
-          data: {
-            actorUserId: userId,
-            action: "candidate.profile_deleted",
-            entityType: "CandidateProfile",
-            entityId: profile.id,
-          },
+          await tx.auditLog.create({
+            data: {
+              actorUserId: userId,
+              action: "candidate.profile_deleted",
+              entityType: "CandidateProfile",
+              entityId: profile.id,
+            },
+          });
+          return profile.id;
         });
-        return profile.id;
-      });
-      res.json(
-        deleteResponse.parse({
-          success: true,
-          data: { deleted: true, id },
-          requestId: req.requestId,
-        }),
-      );
-    } catch (error) {
-      next(error);
-    }
-  });
+        res.json(
+          deleteResponse.parse({
+            success: true,
+            data: { deleted: true, id },
+            requestId: req.requestId,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   router.use("/consents", ...guards, candidateConsentsRouter);
   router.use(

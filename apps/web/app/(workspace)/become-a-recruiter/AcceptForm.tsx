@@ -2,7 +2,8 @@
 import { useRouter } from "next/navigation";
 import { Alert, Button } from "../../../components/ui";
 import { useOperation } from "../../../lib/use-operation";
-import { redeemInvitation } from "./actions";
+import { ConfirmAction } from "../../../components/ui/ConfirmAction";
+import { redeemInvitation, cancelApplication } from "./actions";
 export function AcceptForm({ approved = false }: { approved?: boolean }) {
   const router = useRouter(),
     operation = useOperation();
@@ -33,6 +34,14 @@ export function AcceptForm({ approved = false }: { approved?: boolean }) {
           Sign in with the verified email the invitation was issued to. Enter
           the token your administrator shared privately.
         </p>
+        <p className="text-sm">
+          Activation replaces your developer workspace. Evaluations stop, all
+          candidate permissions are withdrawn and public links and recruiter
+          visibility end. Past assessments, profile and resume data are
+          retained. Use Settings → Data management to export personal data,
+          delete developer history or request account deletion. You cannot
+          switch back here.
+        </p>
         <label className="block">
           Professional title
           <input
@@ -61,5 +70,33 @@ export function AcceptForm({ approved = false }: { approved?: boolean }) {
         </Button>
       </form>
     </details>
+  );
+}
+
+export function CancelApplication({ id }: { id: string }) {
+  const operation = useOperation(),
+    router = useRouter();
+  return (
+    <>
+      <ConfirmAction
+        title="Cancel application?"
+        confirmLabel="Confirm cancellation"
+        consequence="This invalidates any invitation. You can apply again for a new review."
+        loading={operation.busy}
+        run={() =>
+          operation.execute(
+            () => cancelApplication(id),
+            () => {
+              router.refresh();
+            },
+          )
+        }
+      >
+        Cancel application
+      </ConfirmAction>
+      {operation.message && (
+        <Alert variant="error">{operation.message.text}</Alert>
+      )}
+    </>
   );
 }

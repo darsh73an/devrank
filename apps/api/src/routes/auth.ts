@@ -1,3 +1,6 @@
+import { ConsentPurposeSchema } from "@devrank/contracts";
+import { lockCandidateProfile } from "../services/candidateProfiles";
+import { updateCandidateConsents } from "../services/candidateConsents";
 import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
@@ -107,10 +110,32 @@ export function createAuthRouter(auth: RequestHandler = requireAuth) {
             throw Object.assign(new Error("Invitation email does not match"), {
               status: 403,
             });
+          const profile = await lockCandidateProfile(tx, authUser.id);
+          if (profile) {
+            await updateCandidateConsents(
+              tx,
+              profile.id,
+              authUser.id,
+              ConsentPurposeSchema.options.map((purpose) => ({
+                purpose,
+                granted: false,
+              })),
+            );
+            await tx.candidateProfile.update({
+              where: { id: profile.id },
+              data: {
+                openToWork: false,
+                publicProfileId: null,
+                publicProfileConsentAt: null,
+                githubDisconnected: true,
+              },
+            });
+          }
           const acceptedAt = new Date();
           const { count } = await tx.recruiterInvitation.updateMany({
             where: {
               id: invitation.id,
+              token: input.token,
               acceptedAt: null,
               expiresAt: { gt: acceptedAt },
             },

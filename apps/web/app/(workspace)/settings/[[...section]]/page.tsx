@@ -74,7 +74,14 @@ async function sectionContent(
           if (!(error instanceof ApiClientError)) throw error;
           return null;
         }));
-      return <DataManagement hasResume={Boolean(resume && resume.hasResume)} />;
+      return (
+        <DataManagement
+          retainedProfile={
+            account.role === "recruiter" && !!account.candidateProfile
+          }
+          hasResume={Boolean(resume && resume.hasResume)}
+        />
+      );
     }
     case "privacy":
     case "connected-accounts": {
@@ -89,7 +96,9 @@ async function sectionContent(
               {account.role === "candidate"
                 ? "Set up your developer profile to manage candidate data permissions and linked platforms."
                 : section === "privacy"
-                  ? "You can review your stored information and contact privacy support under Data management."
+                  ? account.candidateProfile
+                    ? "Developer participation and sharing are disabled. Export your retained data or request removal through Data management."
+                    : "You can review your stored information and contact privacy support under Data management."
                   : "Manage the providers you use to sign in to DevRank through Clerk."}
             </p>
             <Link

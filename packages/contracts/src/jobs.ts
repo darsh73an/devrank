@@ -137,6 +137,7 @@ export const CandidateDiscoveryQuerySchema = PaginationQuerySchema.extend({
   minScore: z.coerce.number().min(0).max(100).optional(),
   minDataTrust: z.coerce.number().min(0).max(1).optional(),
   skills: QueryStringArraySchema.optional(),
+  includeExceptions: QueryBooleanSchema.optional(),
   search: NonEmptyStringSchema.max(120).optional(),
   jobId: IdSchema.optional(),
   readiness: CandidateReadinessSchema.optional(),

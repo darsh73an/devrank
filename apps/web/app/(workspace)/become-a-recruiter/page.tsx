@@ -16,7 +16,7 @@ import {
 } from "../../../lib/session";
 import { ApiClientError, fetchMe, requestApi } from "../../../lib/api";
 import { ApplicationForm } from "./ApplicationForm";
-import { AcceptForm } from "./AcceptForm";
+import { AcceptForm, CancelApplication } from "./AcceptForm";
 export const metadata = { title: "Become a Recruiter" };
 export default async function ApplicationPage() {
   let content;
@@ -72,23 +72,46 @@ async function applicationContent() {
           role="status"
         >
           <span className="flex flex-wrap items-center gap-2 text-sm">
-            <StatusBadge status={application.status} />
+            <StatusBadge
+              status={application.cancelled ? "Cancelled" : application.status}
+            />
             <span className="min-w-0">{application.companyName}</span>
           </span>
           <h2 className="text-xl">
-            {application.status === "Pending"
-              ? "Application received"
-              : `Application ${application.status.toLowerCase()}`}
+            {application.cancelled
+              ? "Application cancelled"
+              : application.status === "Pending"
+                ? "Application received"
+                : `Application ${application.status.toLowerCase()}`}
           </h2>
           <p className="text-sm text-foreground-muted">
             {user.role === "recruiter"
               ? "Your recruiter workspace is active."
               : application.status === "Approved"
-                ? "Use the invitation shared by your administrator to finish setting up your workspace."
+                ? application.invitationState === "expired" ||
+                  application.invitationState === "revoked"
+                  ? "Invitation " +
+                    application.invitationState +
+                    ". Contact support for administrator reissue or cancel and apply again."
+                  : "Use the invitation shared by your administrator to finish setting up your workspace."
                 : application.status === "Pending"
                   ? "Your application is awaiting review. You can return here to check its status."
                   : "You may submit a new application with updated information."}
           </p>
+          {user.role === "candidate" &&
+            application.email !== user.email &&
+            application.status !== "Rejected" && (
+              <Alert variant="warning">
+                Your verified email has changed. Cancel this application and
+                apply again with the current address.
+              </Alert>
+            )}
+          {(application.invitationState === "expired" ||
+            application.invitationState === "revoked") && (
+            <Link href="/contact" className="underline">
+              Contact support about reissue
+            </Link>
+          )}
           <p className="text-sm text-foreground-muted">
             Submitted{" "}
             <time dateTime={application.createdAt}>
@@ -111,7 +134,22 @@ async function applicationContent() {
         </Alert>
       ) : (
         <>
-          <AcceptForm approved={application?.status === "Approved"} />
+          {application && application.status !== "Rejected" && (
+            <CancelApplication id={application.id} />
+          )}
+          {application?.cancelled && (
+            <Alert variant="warning">
+              Cancellation or an email change invalidates previous invitations.
+              Submit a new application with your verified email.
+            </Alert>
+          )}
+          {(!application ||
+            application.email === user.email ||
+            application.status === "Rejected") &&
+            application?.invitationState !== "expired" &&
+            application?.invitationState !== "revoked" && (
+              <AcceptForm approved={application?.status === "Approved"} />
+            )}
           {(!application || application.status === "Rejected") && (
             <ApplicationForm
               key={user.id}

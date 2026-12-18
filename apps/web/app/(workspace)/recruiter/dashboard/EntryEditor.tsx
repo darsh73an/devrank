@@ -70,6 +70,7 @@ export function EntryEditor({
   const context = {
     blindReview: entry.blindReview,
     expectedStage: entry.stage,
+    expectedUpdatedAt: entry.updatedAt,
   };
 
   async function mutate(
@@ -83,7 +84,13 @@ export function EntryEditor({
     });
     if (result && "error" in result) {
       if ([401, 403, 404].includes(result.status)) setAvailable(false);
-      if (result.status === 409) router.refresh();
+      if (result.status === 409)
+        operation.setMessage({
+          error: true,
+          text:
+            result.error +
+            " Your draft is still here. Copy it before reloading.",
+        });
     }
   }
 
@@ -113,6 +120,21 @@ export function EntryEditor({
 
   return (
     <Panel>
+      {entry.roleChanged && (
+        <Alert variant="warning">
+          Target role changed. The original job stays in this pipeline. The
+          candidate no longer matches this job’s role in discovery.
+        </Alert>
+      )}
+      {entry.pinnedAssessment && (
+        <p className={muted}>
+          {entry.pinnedAssessment === "eligible"
+            ? "The original shortlisted assessment is still eligible for sharing."
+            : entry.pinnedAssessment === "withheld"
+              ? "The original assessment is withheld under current sharing or evidence requirements."
+              : "No assessment was attached at shortlist."}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="break-words text-lg">{candidateName(entry)}</h2>

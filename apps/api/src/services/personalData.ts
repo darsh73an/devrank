@@ -1,3 +1,4 @@
+import { disclosures } from "./disclosures";
 import { hasDirectOwnership } from "./platformOwnership";
 import {
   ManualPlatformStatsSchema,
@@ -8,6 +9,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { publicLink } from "./professionalProfiles";
 
 const candidateFields = {
+  id: true,
   onboardingStep: true,
   targetRole: true,
   experienceLevel: true,
@@ -181,13 +183,26 @@ export async function exportPersonalData(userId: string) {
     ...account
   } = data;
 
+  const { id: profileId, ...retained } = candidateProfile ?? {};
+  const sharingActivity = profileId
+    ? await prisma.auditLog.findMany({
+        where: {
+          entityType: "CandidateProfile",
+          entityId: profileId,
+          action: { in: [...disclosures] },
+        },
+        select: { action: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
     account,
     notificationPreferences,
     candidateProfile: candidateProfile && {
-      ...candidateProfile,
+      ...retained,
+      sharingActivity,
       portfolioUrl: publicLink(candidateProfile.portfolioUrl),
       linkedinUrl: publicLink(candidateProfile.linkedinUrl),
       deploymentUrls: candidateProfile.deploymentUrls

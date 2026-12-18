@@ -356,6 +356,7 @@ it("uses the displayed stage on a decision and exposes authorized feedback and a
     decision: "interview",
     blindReview: false,
     expectedStage: "screening",
+    expectedUpdatedAt: pipelineEntry.updatedAt,
   });
   expect(container.textContent).toContain("Interview decision");
   expect(container.querySelector("[name=interviewFeedback]")).toBeTruthy();
@@ -389,6 +390,7 @@ it("keeps blind pipeline changes free of private text and reports a stale stage"
   expect(updateEntry).toHaveBeenCalledWith(job.id, entry.candidateProfileId, {
     recruiterRating: 4,
     expectedStage: "screening",
+    expectedUpdatedAt: pipelineEntry.updatedAt,
     blindReview: true,
   });
   expect(container.querySelector("[role=alert]")?.textContent).toContain(
@@ -396,6 +398,29 @@ it("keeps blind pipeline changes free of private text and reports a stale stage"
   );
 });
 
+it("keeps a draft in place when a competing tab changes the review", async () => {
+  vi.mocked(updateEntry).mockResolvedValue({
+    status: 409,
+    error: "Review changed.",
+  });
+  await act(() =>
+    root.render(
+      <EntryEditor
+        job={job}
+        initial={pipelineEntry}
+        returnUrl="/recruiter/dashboard"
+      />,
+    ),
+  );
+  const draft = container.querySelector<HTMLTextAreaElement>("[name=notes]")!;
+  draft.value = "Draft from this tab";
+  await click("Save private review");
+  expect(
+    container.querySelector<HTMLTextAreaElement>("[name=notes]")?.value,
+  ).toBe("Draft from this tab");
+  expect(container.textContent).toContain("before reloading");
+  expect(refresh).not.toHaveBeenCalled();
+});
 it("shows calibration minimums and leaves suppressed metrics absent", async () => {
   await act(() =>
     root.render(

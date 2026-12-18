@@ -616,9 +616,17 @@ describe("professional profile publication", () => {
       .set("authorization", "Bearer public")
       .send({
         consents: [
-          { purpose: "data_collection", granted: true },
-          { purpose: "recruiter_discovery", granted: true },
-          { purpose: "scorecard_sharing", granted: true },
+          { purpose: "data_collection", granted: true, policyVersion: "1.0.0" },
+          {
+            purpose: "recruiter_discovery",
+            granted: true,
+            policyVersion: "1.0.0",
+          },
+          {
+            purpose: "scorecard_sharing",
+            granted: true,
+            policyVersion: "1.0.0",
+          },
         ],
       })
       .expect(200);

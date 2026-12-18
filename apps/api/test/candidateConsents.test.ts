@@ -38,7 +38,15 @@ const bearer = (label: string) => `Bearer ${label}`;
 const get = (label: string) =>
   request(app).get(path).set("Authorization", bearer(label));
 const put = (label: string, consents: UpdateCandidateConsent["consents"]) =>
-  request(app).put(path).set("Authorization", bearer(label)).send({ consents });
+  request(app)
+    .put(path)
+    .set("Authorization", bearer(label))
+    .send({
+      consents: consents.map((item) => ({
+        policyVersion: CONSENT_POLICY_VERSION,
+        ...item,
+      })),
+    });
 const disabled = {
   data_collection: false,
   recruiter_discovery: false,
@@ -109,6 +117,16 @@ describe("candidate consent routes", () => {
     await pool.end();
   });
 
+  it("requires the displayed policy for grants only", async () => {
+    for (const policyVersion of [undefined, "old", "future"]) {
+      await put("default", [
+        { purpose: "data_collection", granted: true, policyVersion },
+      ]).expect(409);
+      await put("processing", [
+        { purpose: "data_collection", granted: false, policyVersion },
+      ]).expect(200);
+    }
+  });
   it("returns four denied defaults with the active policy and no synthetic records", async () => {
     const profile = await candidate("default");
     expect(state(await get("default"))).toEqual({
@@ -132,7 +150,7 @@ describe("candidate consent routes", () => {
         {
           purpose: "recruiter_outreach",
           granted: true,
-          policyVersion: " 2.0.0 ",
+          policyVersion: CONSENT_POLICY_VERSION,
         },
         { purpose: "contact_sharing", granted: false },
       ]),
@@ -152,7 +170,7 @@ describe("candidate consent routes", () => {
     });
     expect(
       grant.records.find(({ purpose }) => purpose === "recruiter_outreach"),
-    ).toMatchObject({ policyVersion: "2.0.0" });
+    ).toMatchObject({ policyVersion: CONSENT_POLICY_VERSION });
     expect(
       grant.records.find(({ purpose }) => purpose === "contact_sharing"),
     ).toMatchObject({ grantedAt: null, withdrawnAt: null });
@@ -326,6 +344,10 @@ describe("candidate consent routes", () => {
     await put("processing", [
       { purpose: "data_collection", granted: false },
     ]).expect(200);
+    expect(
+      (await prisma.collectionRun.findUniqueOrThrow({ where: { id: run.id } }))
+        .status,
+    ).toBe("failed");
     await expect(createRun()).rejects.toMatchObject({
       status: 403,
       code: "CONSENT_REQUIRED",

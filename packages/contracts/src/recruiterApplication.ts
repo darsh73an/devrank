@@ -60,6 +60,10 @@ export const ApplicationStatusSchema = z.enum([
 export const ApplicationSummarySchema = z.object({
   id: IdSchema,
   status: ApplicationStatusSchema,
+  cancelled: z.boolean().optional(),
+  invitationState: z
+    .enum(["active", "revoked", "expired", "accepted"])
+    .optional(),
   email: EmailSchema,
   companyName: short,
   fullName: short,

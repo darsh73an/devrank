@@ -57,7 +57,7 @@ export default async function ReviewPage({
         }
         actions={
           <>
-            <StatusBadge status={row.status} />
+            <StatusBadge status={row.cancelled ? "Cancelled" : row.status} />
             {row.status !== "Rejected" && (
               <a href="#application-review" className="action action-secondary">
                 {row.status === "Pending"

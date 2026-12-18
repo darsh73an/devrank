@@ -1,3 +1,4 @@
+import { recordOnFinish } from "../services/disclosures";
 import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
@@ -202,6 +203,13 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
         query,
         exportCsv: true,
       });
+      recordOnFinish(
+        res,
+        "disclosure.export_included",
+        data.flatMap((item) =>
+          item.blindReview ? [] : [item.candidateProfileId],
+        ),
+      );
       const rows = [
         [
           "candidateReference",
@@ -245,7 +253,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
     ...guards,
     owned(async (profile, req, res) => {
       const query = discoveryQuery
-        .pick({ jobId: true, blindReview: true })
+        .pick({ jobId: true, blindReview: true, includeExceptions: true })
         .parse(req.query);
       const { data } = await discoverCandidates({
         recruiterProfileId: profile,
@@ -253,6 +261,10 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
         candidateId: IdSchema.parse(req.params.id),
         query: { ...query, page: 1, limit: 1 },
       });
+      if (!data[0].blindReview && data[0].email)
+        recordOnFinish(res, "disclosure.contact_sent", [
+          data[0].candidateProfileId,
+        ]);
       res.json(
         candidateResponse.parse({
           success: true,
@@ -373,6 +385,13 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
         exportCsv: true,
         ...query,
       });
+      recordOnFinish(
+        res,
+        "disclosure.export_included",
+        data.flatMap((item) =>
+          item.blindReview ? [] : [item.candidateProfileId],
+        ),
+      );
       const rows = [
         [
           "candidateReference",

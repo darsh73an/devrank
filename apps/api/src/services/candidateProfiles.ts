@@ -40,6 +40,15 @@ export async function withCandidateProfile<T>(
       throw Object.assign(new Error("Candidate profile not found"), {
         status: 404,
       });
+    if (
+      !(await tx.user.findFirst({
+        where: { id: userId, role: "candidate" },
+        select: { id: true },
+      }))
+    )
+      throw Object.assign(new Error("Developer account required"), {
+        status: 403,
+      });
     return mutate(tx, profile.id, userId);
   });
 }

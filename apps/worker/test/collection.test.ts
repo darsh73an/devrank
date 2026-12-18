@@ -522,32 +522,41 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
     ).toBe("deterministic");
   });
 
-  it("discards repository analysis if collection consent is withdrawn during review", async () => {
-    const github = githubProject();
-    const id = await candidate({ platformAccounts: [githubAccount] });
-    const outbound = vi.fn<typeof fetch>(async () => {
-      await prisma.candidateConsent.updateMany({
-        where: { candidateProfileId: id, purpose: "data_collection" },
-        data: { granted: false },
+  it.each(["withdrawal", "conversion"])(
+    "discards repository analysis after %s during review",
+    async (reason) => {
+      const github = githubProject();
+      const id = await candidate({ platformAccounts: [githubAccount] });
+      const outbound = vi.fn<typeof fetch>(async () => {
+        if (reason === "conversion")
+          await prisma.user.updateMany({
+            where: { candidateProfile: { id } },
+            data: { role: "recruiter" },
+          });
+        else
+          await prisma.candidateConsent.updateMany({
+            where: { candidateProfileId: id, purpose: "data_collection" },
+            data: { granted: false },
+          });
+        return codeResponse();
       });
-      return codeResponse();
-    });
-    const runtime = await setup({ github });
-    await runtime.start(
-      undefined,
-      undefined,
-      undefined,
-      createCodeAnalysis({ OPENAI_API_KEY: "fixture-key" }, outbound),
-    );
-    const run = await createRun(id);
-    await runtime.enqueue(run.id);
-    const { run: completed, state } = await terminal(run.id, "failed");
-    expect(outbound).toHaveBeenCalledTimes(1);
-    expect(state.lastFailure?.code).toBe("consent_required");
-    expect(
-      readCollectionState(completed.metadata, completed.status).record,
-    ).not.toHaveProperty("codeAnalysisReports");
-  });
+      const runtime = await setup({ github });
+      await runtime.start(
+        undefined,
+        undefined,
+        undefined,
+        createCodeAnalysis({ OPENAI_API_KEY: "fixture-key" }, outbound),
+      );
+      const run = await createRun(id);
+      await runtime.enqueue(run.id);
+      const { run: completed, state } = await terminal(run.id, "failed");
+      expect(outbound).toHaveBeenCalledTimes(1);
+      expect(state.lastFailure?.code).toBe("consent_required");
+      expect(
+        readCollectionState(completed.metadata, completed.status).record,
+      ).not.toHaveProperty("codeAnalysisReports");
+    },
+  );
 
   it("persists grounded feedback from the score checkpoint and completes the existing job", async () => {
     const runtime = await setup();

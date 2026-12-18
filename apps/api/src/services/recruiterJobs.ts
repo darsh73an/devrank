@@ -1,5 +1,6 @@
 import {
   JobPostingSchema,
+  normalizeSkill,
   type CreateJobPosting,
   type JobPostingQuery,
   type UpdateJobPosting,
@@ -33,7 +34,13 @@ export async function createJob(
   input: CreateJobPosting,
 ) {
   return serialize(
-    await prisma.jobPosting.create({ data: { ...input, recruiterProfileId } }),
+    await prisma.jobPosting.create({
+      data: {
+        ...input,
+        requiredSkills: [...new Set(input.requiredSkills.map(normalizeSkill))],
+        recruiterProfileId,
+      },
+    }),
   );
 }
 
@@ -120,7 +127,15 @@ export async function editJob(
         { status: 409 },
       );
     return serialize(
-      await tx.jobPosting.update({ where: { id }, data: input }),
+      await tx.jobPosting.update({
+        where: { id },
+        data: {
+          ...input,
+          requiredSkills: input.requiredSkills && [
+            ...new Set(input.requiredSkills.map(normalizeSkill)),
+          ],
+        },
+      }),
     );
   });
 }

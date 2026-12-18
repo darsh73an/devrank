@@ -1,3 +1,5 @@
+import { cancelApplications } from "../services/recruiterInvitations";
+import { deletionKey } from "../services/accountDeletion";
 import { createClerkClient, verifyToken } from "@clerk/backend";
 import type { NextFunction, Request, Response } from "express";
 import type { UserRole } from "../generated/prisma/client";
@@ -83,8 +85,11 @@ async function syncIdentity(
 ): Promise<AuthenticatedUser> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${identity.userId}, 0))`;
-    const tombstone = await tx.clerkSyncState.findUnique({
-      where: { subject: identity.userId },
+    const tombstone = await tx.clerkSyncState.findFirst({
+      where: {
+        subject: { in: [identity.userId, deletionKey(identity.userId)] },
+      },
+      orderBy: { deleted: "desc" },
     });
     if (tombstone?.deleted)
       throw Object.assign(new Error("Account deleted"), { status: 401 });
@@ -110,11 +115,14 @@ async function syncIdentity(
           BigInt(identity.updatedAtMs) > tombstone.updatedAtMs)) &&
       (user.email !== email || user.name !== identity.name)
     ) {
+      const previousEmail = user.email;
       user = await tx.user.update({
         where: { id: user.id },
         data: { email, name: identity.name },
         include,
       });
+      if (user.role === "candidate" && previousEmail !== user.email)
+        await cancelApplications(tx, user.id);
     }
     return {
       githubProviderId: identity.githubProviderId,

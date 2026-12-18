@@ -19,9 +19,18 @@ export const supportSubmission = z
     category: supportCategory,
     subject: z.string().trim().min(1).max(160),
     message: supportMessage,
+    scoreId: z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]{1,128}$/)
+      .optional(),
+    component: z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]{1,80}$/)
+      .optional(),
     website: z.literal("").optional(),
   })
-  .strict();
+  .strict()
+  .refine((data) => !!data.scoreId === !!data.component);
 export const supportStatus = z.enum([
   "Open",
   "InProgress",

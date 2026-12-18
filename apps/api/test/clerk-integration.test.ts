@@ -1,3 +1,4 @@
+import { deletionKey } from "../src/services/accountDeletion";
 import express from "express";
 import { createPlatformRouter } from "../src/routes/platforms";
 import { errorHandler } from "../src/middleware/errorHandler";
@@ -26,7 +27,9 @@ function send(data: unknown, id = randomUUID(), modify = false) {
 }
 afterAll(async () => {
   await prisma.user.deleteMany({ where: { clerkUserId: subject } });
-  await prisma.clerkSyncState.deleteMany({ where: { subject } });
+  await prisma.clerkSyncState.deleteMany({
+    where: { subject: { in: [subject, deletionKey(subject)] } },
+  });
 });
 it("persists signed updates, concurrent duplicates, stale events and terminal deletion through the default application", async () => {
   const user = await prisma.user.create({
@@ -71,8 +74,11 @@ it("persists signed updates, concurrent duplicates, stale events and terminal de
   expect((await send({ ...event, timestamp: base + 2 })).status).toBe(200);
   expect(await prisma.user.findUnique({ where: { id: user.id } })).toBeNull();
   expect(
-    (await prisma.clerkSyncState.findUniqueOrThrow({ where: { subject } }))
-      .deleted,
+    (
+      await prisma.clerkSyncState.findUniqueOrThrow({
+        where: { subject: deletionKey(subject) },
+      })
+    ).deleted,
   ).toBe(true);
   expect((await request(app).get("/health")).status).toBe(200);
   expect((await send({ type: "user.updated", data: {} })).status).toBe(400);

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
 import { beforeAll, afterAll, it, expect } from "vitest";
+import { createCandidateRouter } from "../src/routes/candidate";
 import { createAdminRouter } from "../src/routes/admin";
 import { createApplicantRouter } from "../src/routes/recruiterApplications";
 import { createAuthRouter } from "../src/routes/auth";
@@ -23,6 +24,7 @@ const auth = createRequireAuth({
 });
 const app = express();
 app.use(requestId, express.json());
+app.use("/candidate", createCandidateRouter(auth));
 app.use("/apply", createApplicantRouter(auth));
 app.use("/admin", createAdminRouter(auth));
 app.use("/auth", createAuthRouter(auth));
@@ -193,7 +195,7 @@ it("serializes approval and acceptance, binds the invitation to the original sub
   ).toEqual([200, 409]);
   expect((await get("/auth/me", "developer")).body.data.role).toBe("candidate");
   const detail = (await get(adminPath + "/" + id, "admin")).body.data;
-  const token = detail.invitation.token;
+  let token = detail.invitation.token;
   expect(token).toMatch(/^[0-9a-f]{48}$/);
   const applicantEvents = await prisma.notificationOutbox.findMany({
     where: { userId: account.id },
@@ -215,6 +217,25 @@ it("serializes approval and acceptance, binds the invitation to the original sub
   ).toEqual({ kind: "applicationSubmitted", reference: id });
   expect((await get("/apply/me", "developer")).text).not.toContain(token);
   expect(JSON.stringify(detail.history)).not.toContain(token);
+  const pending = await prisma.collectionRun.create({
+    data: { candidateProfileId: profile.id },
+  });
+  await prisma.candidateConsent.create({
+    data: {
+      candidateProfileId: profile.id,
+      purpose: "data_collection",
+      granted: true,
+      policyVersion: "1",
+    },
+  });
+  await prisma.scorecardShare.create({
+    data: {
+      candidateProfileId: profile.id,
+      candidateScoreId: score.id,
+      tokenHash: profile.id,
+      expiresAt: new Date(Date.now() + 60000),
+    },
+  });
   const accept = (who: string) =>
     post("/auth/invitations/accept", who, { token, title: "Hiring manager" });
   expect((await accept("other")).status).toBe(403);
@@ -227,11 +248,46 @@ it("serializes approval and acceptance, binds the invitation to the original sub
   verifiedEmails.delete("other");
   await get("/auth/me", "other");
   verifiedEmails.delete("developer");
+  expect((await accept("developer")).status).toBe(403);
+  expect((await get("/apply/me", "developer")).body.data.cancelled).toBe(true);
+  const fresh = (await post("/apply", "developer", input)).body.data.id;
+  await post(adminPath + "/" + fresh + "/review", "admin", {
+    status: "Approved",
+  });
+  token = (await get(adminPath + "/" + fresh, "admin")).body.data.invitation
+    .token;
+  const collision = await prisma.recruiterProfile.create({
+    data: { userId: account.id },
+  });
+  expect((await accept("developer")).status).toBe(409);
+  expect(
+    await prisma.scorecardShare.count({
+      where: { candidateProfileId: profile.id },
+    }),
+  ).toBe(1);
+  await prisma.recruiterProfile.delete({ where: { id: collision.id } });
   expect(
     (await Promise.all([accept("developer"), accept("developer")]))
       .map((r) => r.status)
       .sort(),
   ).toEqual([200, 409]);
+  expect(
+    await prisma.scorecardShare.count({
+      where: { candidateProfileId: profile.id },
+    }),
+  ).toBe(0);
+  expect(
+    await prisma.candidateConsent.count({
+      where: { candidateProfileId: profile.id, granted: true },
+    }),
+  ).toBe(0);
+  expect(
+    (
+      await prisma.collectionRun.findUniqueOrThrow({
+        where: { id: pending.id },
+      })
+    ).status,
+  ).toBe("failed");
   expect((await get("/auth/me", "developer")).body.data).toMatchObject({
     role: "recruiter",
     candidateProfile: { id: profile.id },
@@ -253,6 +309,19 @@ it("serializes approval and acceptance, binds the invitation to the original sub
   expect(
     (await get("/auth/me", "recruiter")).body.data.recruiterProfile.id,
   ).toBe(recruiter.id);
+  await get("/candidate/consents", "developer").expect(403);
+  await request(app)
+    .delete("/candidate/profile")
+    .set("Authorization", "Bearer recruiter")
+    .expect(403);
+  await request(app)
+    .delete("/candidate/profile")
+    .set("Authorization", "Bearer developer")
+    .expect(200);
+  expect((await get("/auth/me", "developer")).body.data).toMatchObject({
+    role: "recruiter",
+    candidateProfile: null,
+  });
 });
 it("reissues only expired or revoked invitations for approved applications", async () => {
   const id = (await post("/apply", "renew", input)).body.data.id;
@@ -265,6 +334,9 @@ it("reissues only expired or revoked invitations for approved applications", asy
     where: { applicationId: id },
     data: { expiresAt: new Date(0) },
   });
+  expect((await get("/apply/me", "renew")).body.data.invitationState).toBe(
+    "expired",
+  );
   const replacement = await renew();
   expect(replacement.status).toBe(201);
   expect(replacement.body.data.token).not.toBe(previous.token);
@@ -274,6 +346,38 @@ it("reissues only expired or revoked invitations for approved applications", asy
   ).toBe(403);
 });
 
+it("limits cancellation to the owner and invalidates a revoked or replaced invitation", async () => {
+  const id = (await post("/apply", "cancel", input)).body.data.id;
+  await post(adminPath + "/" + id + "/review", "admin", { status: "Approved" });
+  const previous = await prisma.recruiterInvitation.findUniqueOrThrow({
+    where: { applicationId: id },
+  });
+  await request(app)
+    .delete("/admin/invitations/" + previous.id)
+    .set("Authorization", "Bearer admin")
+    .expect(200);
+  expect((await get("/apply/me", "cancel")).body.data.invitationState).toBe(
+    "revoked",
+  );
+  const replacement = await post("/admin/invitations", "admin", {
+    applicationId: id,
+  });
+  expect(replacement.status).toBe(201);
+  expect((await post("/apply/" + id + "/cancel", "other", {})).status).toBe(
+    404,
+  );
+  expect((await post("/apply/" + id + "/cancel", "cancel", {})).status).toBe(
+    200,
+  );
+  expect(
+    (
+      await post("/auth/invitations/accept", "cancel", {
+        token: replacement.body.data.token,
+      })
+    ).status,
+  ).toBe(403);
+  expect((await post("/apply", "cancel", input)).status).toBe(201);
+});
 it("returns a bounded retry time after repeated authenticated attempts", async () => {
   for (let attempt = 0; attempt < 20; attempt++) {
     expect(
