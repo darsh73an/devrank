@@ -2,6 +2,7 @@
 
 import type { UserRole } from "@devrank/contracts";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { useLinkStatus } from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { Icon } from "../ui/Icon";
@@ -13,6 +14,24 @@ import { NavigationDrawer } from "./NavigationDrawer";
 import { SiteHeader } from "./SiteHeader";
 import { ThemeToggle } from "./ThemeToggle";
 import { roleLabels, workspaceLinks } from "./workspace-links";
+
+function DestinationIcon({
+  icon,
+  label,
+}: {
+  icon: React.ComponentProps<typeof Icon>["name"];
+  label: string;
+}) {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span role="status">
+      <span className="sr-only">Loading {label}…</span>
+      <span className="block size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />
+    </span>
+  ) : (
+    <Icon name={icon} />
+  );
+}
 
 function WorkspaceLinks({
   groups,
@@ -37,7 +56,7 @@ function WorkspaceLinks({
                 aria-current={current}
                 onNavigate={onNavigate}
               >
-                <Icon name={icon} />
+                <DestinationIcon icon={icon} label={label} />
                 <span className="workspace-link-text">{label}</span>
               </Link>
             );
@@ -65,7 +84,58 @@ function WorkspaceLayout({
   const path = usePathname();
   const search = useSearchParams();
   const [compact, setCompact] = useState(false);
-  const groups = workspaceLinks(role, path, search);
+  const [historyActive, setHistoryActive] = useState(false);
+  useEffect(() => {
+    function sync() {
+      const active =
+        path === "/candidate/dashboard" &&
+        location.hash === "#score-progression";
+      setHistoryActive(active);
+      if (!active) return;
+      function reveal() {
+        const section = document.getElementById("score-progression");
+        if (!section) return false;
+        section.focus({ preventScroll: true });
+        section.scrollIntoView({ block: "start" });
+        return true;
+      }
+      if (reveal()) return;
+      const observer = new MutationObserver(() => {
+        if (location.hash !== "#score-progression" || reveal())
+          observer.disconnect();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return () => observer.disconnect();
+    }
+    let cleanup = sync();
+    function update() {
+      cleanup?.();
+      cleanup = sync();
+    }
+    // Next Link updates fragments with pushState, which does not fire hashchange.
+    let frame: number;
+    function afterNavigation(event: Event) {
+      const destination = new URL(
+        (event as CustomEvent<string>).detail,
+        location.href,
+      );
+      if (destination.pathname !== path || path !== "/candidate/dashboard")
+        return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    }
+    window.addEventListener("devrank:navigate", afterNavigation);
+    window.addEventListener("hashchange", update);
+    window.addEventListener("popstate", update);
+    return () => {
+      cleanup?.();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("devrank:navigate", afterNavigation);
+      window.removeEventListener("hashchange", update);
+      window.removeEventListener("popstate", update);
+    };
+  }, [path, search]);
+  const groups = workspaceLinks(role, path, search, historyActive);
   const active = groups
     .flatMap(({ links }) => links)
     .find(({ current }) => current);
@@ -80,6 +150,7 @@ function WorkspaceLayout({
     setCompact(!compact);
   }
 
+  if (path === "/workspace" && role !== "admin") return children;
   return (
     <div className="workspace-shell" data-compact={compact}>
       <aside className="workspace-sidebar">

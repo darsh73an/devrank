@@ -146,10 +146,43 @@ export function Wizard({
     if (changed.current) heading.current?.focus();
   }, [section]);
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("step") !== section) {
+      url.searchParams.set("step", section);
+      window.history.replaceState(null, "", url);
+    }
+    function restore() {
+      if (location.pathname !== url.pathname) return;
+      changed.current = true;
+      setManualAccount(undefined);
+      operation.setMessage(undefined);
+      setSection(
+        resumeStep(
+          profile.onboardingStep,
+          !!profile.targetRole,
+          new URLSearchParams(location.search).get("step") ?? undefined,
+        ),
+      );
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [
+    section,
+    profile.onboardingStep,
+    profile.targetRole,
+    operation.setMessage,
+  ]);
+
   function navigate(destination: CandidateOnboardingStep) {
     changed.current = true;
     operation.setMessage(undefined);
-    setSection(destination);
+    if (destination !== section) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("step", destination);
+      window.history.pushState(null, "", url);
+      setSection(destination);
+    }
   }
 
   function saveAndContinue(input: UpdateCandidateProfile = {}) {

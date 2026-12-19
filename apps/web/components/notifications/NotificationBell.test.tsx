@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Inbox } from "../../app/(workspace)/notifications/Inbox";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -179,3 +180,33 @@ it("pauses polling in hidden tabs, coalesces focus requests, and aborts on unmou
   root = createRoot(host);
   expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(true);
 });
+
+it.each([0, 3])(
+  "uses the global count of %i for mark-all even in an empty filtered list",
+  async (unreadCount) => {
+    fetcher.mockImplementation(async (url) =>
+      reply(
+        String(url).endsWith("unread-count")
+          ? { unreadCount }
+          : { items: [], nextCursor: null },
+      ),
+    );
+    await act(() =>
+      root.render(
+        <NotificationChanges>
+          <NotificationBell />
+          <Inbox />
+        </NotificationChanges>,
+      ),
+    );
+    const markAll = Array.from(host.querySelectorAll("button")).find(
+      (control) => control.textContent?.trim() === "Mark all as read",
+    )!;
+    expect(markAll.disabled).toBe(unreadCount === 0);
+    expect(
+      fetcher.mock.calls.filter(([url]) =>
+        String(url).endsWith("unread-count"),
+      ),
+    ).toHaveLength(1);
+  },
+);

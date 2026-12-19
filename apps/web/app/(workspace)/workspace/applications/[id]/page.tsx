@@ -12,7 +12,7 @@ import {
 } from "@devrank/contracts";
 import { getSessionToken } from "../../../../../lib/session";
 import { requestApi, ApiClientError } from "../../../../../lib/api";
-import { Information } from "../../../become-a-recruiter/Information";
+import { Information } from "../../../../(application)/become-a-recruiter/Information";
 import { RescindInvitation } from "./RescindInvitation";
 import { InvitationToken } from "../../InvitationToken";
 import { ReviewForm } from "./ReviewForm";

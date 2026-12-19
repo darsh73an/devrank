@@ -933,6 +933,8 @@ export function getCandidateReport(userId: string, query: ReportQuery) {
           ? {
               ...reportScore(supported, supportedEvidence),
               freshness: supportedEvidence.evidence.evidenceTrust.freshness,
+              verifiedOwnershipPlatforms:
+                supportedEvidence.evidence.verifiedOwnershipPlatforms,
             }
           : null,
       assessmentWithheldReason: score ? eligibility?.get(score.id) : null,

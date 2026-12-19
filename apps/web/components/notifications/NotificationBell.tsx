@@ -42,7 +42,11 @@ function Bell() {
     { active: open, poll: true },
   );
   const unread = count.data?.unreadCount;
-  const { busy, mutate } = useNotificationChanges();
+  const { busy, mutate, setUnreadCount } = useNotificationChanges();
+  useEffect(() => {
+    setUnreadCount(unread);
+    return () => setUnreadCount(undefined);
+  }, [unread, setUnreadCount]);
 
   useEffect(() => {
     if (!open) return;

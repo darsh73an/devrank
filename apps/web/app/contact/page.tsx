@@ -105,16 +105,7 @@ export default async function ContactPage({
           <div className="min-w-0 space-y-3">
             <aside className="rounded-lg border border-line bg-surface-muted p-4 text-sm">
               {user ? (
-                <p>
-                  Track responses and reply from{" "}
-                  <Link
-                    className="font-semibold text-accent underline"
-                    href="/contact/tickets"
-                  >
-                    My Support Tickets
-                  </Link>
-                  .
-                </p>
+                <p>Use My Support Tickets to track responses and reply.</p>
               ) : (
                 <p>
                   Guest requests are private and have no online tracking.{" "}

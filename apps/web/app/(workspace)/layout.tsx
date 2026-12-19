@@ -1,10 +1,17 @@
-// Workspace content and access decisions are specific to the current request.
+import { WorkspaceShell } from "../../components/nav/WorkspaceShell";
+import { getAccount } from "../../lib/session";
+
 export const dynamic = "force-dynamic";
 
-export default function WorkspaceLayout({
+export default async function WorkspaceLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  const account = await getAccount();
+  return (
+    <WorkspaceShell role={account.role} key={account.id}>
+      {children}
+    </WorkspaceShell>
+  );
 }

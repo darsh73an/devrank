@@ -144,6 +144,11 @@ export function Evaluation({
     if (!result || "error" in result) await refresh();
   }
 
+  const fallbackSaved = evaluation.manualFallbackPlatforms.every((platform) =>
+    accounts.some(
+      (account) => account.platform === platform && account.manualStats,
+    ),
+  );
   const disabledReason = !consent
     ? "Grant data collection permission before submitting."
     : expired
@@ -302,9 +307,17 @@ export function Evaluation({
         )}
       </div>
       {evaluation.manualFallbackPlatforms.length > 0 && (
-        <Alert variant="warning" title="Some platform data was unavailable">
+        <Alert
+          variant={fallbackSaved ? "info" : "warning"}
+          title={
+            fallbackSaved
+              ? "Manual stats saved"
+              : "Some platform data was unavailable"
+          }
+        >
           <p>
-            When available, add self-reported stats for a future evaluation.
+            This collection result stays unchanged. Saved self-reports apply to
+            a future private evaluation.
           </p>
           <ul className="mt-2 flex flex-wrap gap-2">
             {evaluation.manualFallbackPlatforms.map((platform) => {
@@ -314,6 +327,9 @@ export function Evaluation({
               const label = PLATFORM_METADATA[platform].displayName;
               return (
                 <li key={platform}>
+                  {account?.manualStats && (
+                    <span className="mr-2">Saved for next evaluation</span>
+                  )}
                   {account && platform !== "github" ? (
                     <Button
                       type="button"

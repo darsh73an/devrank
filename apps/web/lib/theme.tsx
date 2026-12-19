@@ -18,27 +18,27 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("system");
+  const [theme, setThemeState] = useState<Theme | null>(null);
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
 
   useEffect(() => {
-    const stored = localStorage.getItem("devrank-theme") as Theme | null;
+    let stored;
+    try {
+      stored = localStorage.getItem("devrank-theme");
+    } catch {
+      /* System preference remains available. */
+    }
     if (stored === "light" || stored === "dark" || stored === "system") {
       setThemeState(stored);
-    }
+    } else setThemeState("system");
   }, []);
 
   useEffect(() => {
+    if (theme === null) return;
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
-    function resolve() {
-      if (theme === "system") {
-        return mediaQuery.matches ? "dark" : "light";
-      }
-      return theme;
-    }
-
-    const resolved = resolve();
+    const resolved =
+      theme === "system" ? (mediaQuery.matches ? "dark" : "light") : theme;
     setResolvedTheme(resolved);
 
     const root = document.documentElement;
@@ -60,11 +60,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   function setTheme(next: Theme) {
     setThemeState(next);
-    localStorage.setItem("devrank-theme", next);
+    try {
+      localStorage.setItem("devrank-theme", next);
+    } catch {
+      /* In-memory preference only. */
+    }
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>
+    <ThemeContext.Provider
+      value={{ theme: theme ?? "system", resolvedTheme, setTheme }}
+    >
       {children}
     </ThemeContext.Provider>
   );

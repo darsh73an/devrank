@@ -17,6 +17,7 @@ import {
 import { ApiClientError, fetchMe, requestApi } from "../../../lib/api";
 import { ApplicationForm } from "./ApplicationForm";
 import { AcceptForm, CancelApplication } from "./AcceptForm";
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Become a Recruiter" };
 export default async function ApplicationPage() {
   let content;

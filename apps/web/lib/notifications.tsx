@@ -21,6 +21,8 @@ type Mutation = (
   action: string,
 ) => Promise<MutationResult>;
 const Changes = createContext<{
+  unreadCount?: number;
+  setUnreadCount: (value: number | undefined) => void;
   revision: number;
   busy: boolean;
   mutate: Mutation;
@@ -45,6 +47,7 @@ async function query<T>(
 }
 
 export function NotificationChanges({ children }: { children: ReactNode }) {
+  const [unreadCount, setUnreadCount] = useState<number>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const mutation = useRef(false);
@@ -74,7 +77,9 @@ export function NotificationChanges({ children }: { children: ReactNode }) {
     }
   }, []);
   return (
-    <Changes.Provider value={{ revision, busy, mutate }}>
+    <Changes.Provider
+      value={{ revision, busy, mutate, unreadCount, setUnreadCount }}
+    >
       {children}
     </Changes.Provider>
   );

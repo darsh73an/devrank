@@ -67,3 +67,15 @@ describe("workspace navigation", () => {
     ).toBe("/candidate/dashboard#score-progression");
   });
 });
+
+it("marks only the assessment history location when the fragment is active", () => {
+  const [group] = workspaceLinks(
+    "candidate",
+    "/candidate/dashboard",
+    new URLSearchParams(),
+    true,
+  );
+  expect(group.links.filter((link) => link.current)).toMatchObject([
+    { label: "Assessment history", current: "location" },
+  ]);
+});

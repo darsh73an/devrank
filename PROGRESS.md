@@ -1209,3 +1209,72 @@ The public header now uses the existing Clerk provider. Server-rendered pages re
 - Passed 37 focused tests in six files. Full suite passed **817 tests in 69 files, zero failures and zero skips** (18 contracts, 170 web, 316 API, 313 worker). All 809 prior tests remain, with eight new web cases. Typecheck, lint and format check passed. Verification used an isolated copy of the source and disposable loopback PostgreSQL and Redis, with a fresh Prisma client. No existing database was reset.
 - The first production build process exited with signal 15. A complete rerun passed. The release server returned HTTP 200 for anonymous Methodology and its prerendered HTML included the content with neither account action while the session was unknown. `git diff --check` passed. PostgreSQL driver warnings about overlapping queries, Webpack cache serialization and Next.js ESLint plugin detection were observed during verification.
 - Browser runs simulated Clerk, workspace content and notification responses on loopback. They did not exercise live OAuth or provider outages. The existing server role tests and middleware regression passed separately. No deployment or staging changes. The remaining usability findings are recommendations only. R1–R7 protections and release restrictions remain in place.
+
+## Final UI polish · 19 December 2026
+
+Checkpoint 1. Started from 817 passing tests. Rechecked all 17 open findings against the timestamped walkthrough and current source. Confirmed the effect-only theme setup, per-page shell mounts and generic fallbacks, missing streamed hash handling, fixed-width chart labels, local-only step state, unchecked optional totals, stale collection copy, duplicate actions and missing global count guard. The public scorecard uses supported evidence and can show an unavailable result. Changing a platform handle clears saved stats and verification. The prior header and focus corrections remain in place.
+
+Checkpoint 2. Implemented the common authenticated layout and destination loaders, pre-paint theme selection, history focus, supported preview, manual-entry checks and the remaining component corrections. Kept recruiter access in a sibling route group so its invitation-aware authentication and return URL run independently. Web tests passed 181 cases before adding specific global inbox checks. Chromium confirmed delayed history focus, theme stability, shell continuity and wizard history at the two narrow widths. Continuing with wider layouts and repository validation.
+
+Checkpoint 3. Compared the supported and private evidence paths. The worker filters ownership bindings for supported assessments, so the candidate report now provides platform names from that assessment for the preview. The mixed-evidence API regression checks this directly. The first isolated run lacked docs/validation/synthetic-v2.json. Restored the existing benchmark fixture in the copy and all 830 tests passed.
+
+### Resolution of the 17 open findings
+
+The original table above records the state at review time. These fixes supersede its open entries.
+
+| # | Walkthrough | Before | Correction and evidence |
+| --- | --- | --- | --- |
+| 1 | 00:09–00:12 | Light frames on return | Apply the stored or system preference in the document head. Checked first render and reload against an opposite system preference. Provider pages remain external. |
+| 2 | 00:10–00:13, 02:27–02:41 | Repeated shell replacement | Shared authenticated layout with page loaders and retained role checks. Chromium tracked shell identity across workspace navigation for three roles. |
+| 3 | 01:00–01:05 | Unclear private and supported results | Preview the selected supported assessment including unavailable scores and verified platforms. Dashboard and mixed-evidence API assertions cover the distinction. |
+| 4 | 00:53–00:55 | Split decimals | Keep values centered on a single line. Chromium measured a 15 px line for the recorded two-bar case. |
+| 5 | 01:16–01:20 | 217 accepted with a complete breakdown of 211 | The LeetCode form checks complete sums and limits partial sums to the total. Five cases also check historical parsing and another platform. |
+| 6 | 01:27–01:30 | Fragment left overview visible | Reveal, focus and select history when it mounts. A delayed dashboard placed it about 75 px from the viewport top. |
+| 7 | 00:03–00:08 | Duplicate sign-in heading | Use Clerk's localized start heading with a DevRank fallback during loading or failure. Checked one heading with fixture Clerk. |
+| 8 | 00:13–00:18 | Development badge over collapse | Position Next diagnostics at bottom right. |
+| 9 | 00:19–00:29 | Duplicate ticket links | One tracking action verified in Contact. |
+| 10 | 00:43–00:44, 02:45–02:46 | Generic route labels | Added specific loaders for tickets, recruiter access, developer setup and the support inbox. |
+| 11 | 01:10–01:26 | URL stuck on consent | Sync step and history using existing step guards. Checked refresh, Back and Forward. |
+| 12 | 01:19–01:26 | Warning persisted after saving | Mark each saved fallback and explain future use. Verified a corrected save in Chromium. |
+| 13 | 01:56–01:59 | Empty field for a linked account | Identify the saved handle, explain replacement effects and disable blank or unchanged handles. Checked the disabled action. |
+| 14 | 02:13–02:17 | Delayed feedback and avatar swap | Pending link status and a fixed avatar tile with initials on failure. Verified failed image fallback. |
+| 15 | 02:28–02:34 | Read-all enabled at zero | Reuse the global unread count. Tests distinguish a filtered inbox from global zero. |
+| 16 | 02:39–02:41 | Nested Security labels | Sign-in & devices opens Clerk account controls. Checked settings navigation with a fixture. |
+| 17 | 02:54–03:05 | Label touching the role selector | Separate inline controls and preserve mobile stacking. Switched roles in both themes. |
+
+### Changed files
+
+The recruiter application moved from (workspace) to (application) under apps/web/app. Its URL is unchanged. The new directory includes the moved files and a new loader. Paths below are relative to the repository.
+
+- `.` — PROGRESS.md
+- `apps/api/src/services` — candidateReports.ts
+- `apps/api/test` — recruiter.test.ts
+- `apps/web/app/(application)/become-a-recruiter` — AcceptForm.tsx, ApplicationForm.test.tsx, ApplicationForm.tsx, Information.tsx, actions.ts, fields.ts, loading.tsx, page.test.tsx, page.tsx
+- `apps/web/app/(workspace)/candidate/dashboard` — Dashboard.test.tsx, EvaluationHistory.tsx, ScoreTrend.tsx, ShareControls.tsx, page.tsx
+- `apps/web/app/(workspace)/candidate` — layout.tsx
+- `apps/web/app/(workspace)/candidate/onboarding` — Evaluation.tsx, PlatformSteps.tsx, Wizard.test.tsx, Wizard.tsx, forms.test.ts, forms.ts
+- `apps/web/app/(workspace)/candidate/profile` — CandidateProfile.test.tsx
+- `apps/web/app/(workspace)` — layout.tsx, loading.tsx (removed)
+- `apps/web/app/(workspace)/notifications` — Inbox.tsx, page.tsx
+- `apps/web/app/(workspace)/onboarding` — loading.tsx
+- `apps/web/app/(workspace)/recruiter` — layout.tsx
+- `apps/web/app/(workspace)/settings/[[...section]]` — SettingsFrame.tsx, page.tsx
+- `apps/web/app/(workspace)/workspace/applications/[id]` — page.tsx
+- `apps/web/app/(workspace)/workspace` — layout.tsx (removed)
+- `apps/web/app/(workspace)/workspace/support` — loading.tsx
+- `apps/web/app/contact` — page.tsx
+- `apps/web/app/contact/tickets` — loading.tsx
+- `apps/web/app` — layout.tsx
+- `apps/web/components` — AuthScreen.tsx, RoleWeights.tsx
+- `apps/web/components/nav` — WorkspaceShell.tsx, workspace-links.test.ts, workspace-links.ts
+- `apps/web/components/notifications` — NotificationBell.test.tsx, NotificationBell.tsx
+- `apps/web/components/profile` — ProfileAvatar.tsx, ProfileContent.tsx
+- `apps/web/lib` — notifications.tsx, theme.tsx
+- `apps/web` — next.config.ts
+- `packages/contracts/src` — candidateReport.ts
+
+### Verification checkpoint 4
+
+- Passed 830 tests in 70 files with no skips or failures. The 817 baseline cases remain, plus 13 new web cases. Totals were 18 contracts, 183 web, 316 API and 313 worker. Typecheck, lint, format check, the isolated production build and git diff --check passed. Anonymous Methodology remained static and returned HTTP 200 with its heading. Existing warnings concerned overlapping PostgreSQL queries, Webpack cache serialization and Next.js ESLint plugin detection.
+- Chromium passed 320, 375, 768 and 1440 px in light and dark themes for the candidate flow and recruiter and admin workspace navigation. No horizontal document overflow appeared in the checked views. At 1440 px the collapse control ended near x=172 and the development indicator started at x=1386. The sidebar collapsed on click. Delayed route fixtures showed all four destination messages. The loader check used visible status elements because streaming also produced hidden markup.
+- Browser checks used synthetic content and local Clerk fixtures. Live OAuth, provider-hosted appearance, real account changes and publishing were outside the browser run. The existing security and publication checks, scoring weights, readiness thresholds and stored records were left intact. No deployment or migration. Stopped the temporary servers and removed the isolated copy, disposable PostgreSQL and Redis. No frames were needed. The recording and ZIP were unchanged and no changes were staged.

@@ -11,6 +11,7 @@ const sharedProfileHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  devIndicators: { position: "bottom-right" },
   async headers() {
     return [
       {

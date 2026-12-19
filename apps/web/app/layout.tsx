@@ -55,6 +55,18 @@ export default function RootLayout({
   );
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function () {
+              var theme;
+              try { theme = localStorage.getItem("devrank-theme") } catch {}
+              var dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+              document.documentElement.classList.add(dark ? "dark" : "light");
+            })()`,
+          }}
+        />
+      </head>
       <body>
         <a href="#main-content" className="skip-link">
           Skip to main content
@@ -64,6 +76,24 @@ export default function RootLayout({
             {...clerkRoutes}
             afterSignOutUrl="/"
             appearance={clerkAppearance}
+            localization={{
+              signIn: {
+                start: {
+                  title: "Sign in to DevRank",
+                  titleCombined: "Sign in to DevRank",
+                  subtitle:
+                    "Continue to your developer assessment or recruiting workspace.",
+                },
+              },
+              signUp: {
+                start: {
+                  title: "Create your DevRank account",
+                  titleCombined: "Create your DevRank account",
+                  subtitle:
+                    "Build your developer profile and start your assessment.",
+                },
+              },
+            }}
           >
             {content}
           </ClerkProvider>

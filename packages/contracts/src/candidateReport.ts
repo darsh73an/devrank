@@ -284,6 +284,7 @@ export const CandidateReportSchema = CandidateAssessmentReportSchema.pick({
   supportedScore: ReportScoreSchema.omit({ collectionRunId: true })
     .extend({
       freshness: AssessmentFreshnessSchema.optional(),
+      verifiedOwnershipPlatforms: z.array(PlatformSchema).optional(),
     })
     .nullable()
     .optional(),

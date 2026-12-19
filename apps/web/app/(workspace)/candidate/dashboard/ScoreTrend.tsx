@@ -53,7 +53,7 @@ export function ScoreTrend({
                 style={{ height: `${overallScore}%` }}
               >
                 {points.length <= 5 && (
-                  <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 text-[10px] font-semibold text-foreground tabular-nums">
+                  <span className="absolute whitespace-nowrap bottom-full left-1/2 mb-1 -translate-x-1/2 text-[10px] font-semibold text-foreground tabular-nums">
                     {scoreText(overallScore)}
                   </span>
                 )}

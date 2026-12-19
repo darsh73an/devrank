@@ -48,7 +48,7 @@ export function Inbox() {
     NotificationListResponseSchema,
     { poll: !cursor },
   );
-  const { busy, mutate } = useNotificationChanges();
+  const { busy, mutate, unreadCount } = useNotificationChanges();
 
   useEffect(() => {
     if (!items.error && items.data?.items.length === 0 && cursor)
@@ -129,7 +129,7 @@ export function Inbox() {
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy}
+              disabled={busy || unreadCount === 0}
               onClick={() => {
                 void mutate("PATCH", "/read-all").then((result) => {
                   if ("error" in result) notify("error", result.error);

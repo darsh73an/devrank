@@ -24,7 +24,7 @@ export function RoleWeights() {
       <label className="block font-medium text-foreground">
         Evaluation role
         <select
-          className="form-control mt-1 sm:w-auto"
+          className="form-control mt-1 sm:ml-3 sm:mt-0 sm:w-auto"
           value={role}
           onChange={(event) =>
             setRole(DeveloperRoleSchema.parse(event.target.value))

@@ -38,6 +38,7 @@ export function workspaceLinks(
   role: UserRole,
   path: string,
   search: Pick<URLSearchParams, "getAll">,
+  historyActive = false,
 ) {
   function link(
     href: string,
@@ -62,11 +63,15 @@ export function workspaceLinks(
 
   const primary: Record<UserRole, Destination[]> = {
     candidate: [
-      link("/candidate/dashboard", "Dashboard", "dashboard"),
+      {
+        ...link("/candidate/dashboard", "Dashboard", "dashboard"),
+        ...(historyActive && { current: undefined }),
+      },
       link("/candidate/onboarding", "Evaluation setup", "sliders"),
       {
         href: "/candidate/dashboard#score-progression",
         label: "Assessment history",
+        current: historyActive ? "location" : undefined,
         icon: "clock",
       },
       link("/candidate/profile", "Profile", "user"),

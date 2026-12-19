@@ -1,3 +1,4 @@
+import { ProfileAvatar } from "./ProfileAvatar";
 import { ProfessionalLinkSchema } from "@devrank/contracts";
 import type { ReactNode } from "react";
 import { Badge } from "../ui/Badge";
@@ -102,18 +103,9 @@ export function ProfileHeader({
             aria-hidden="true"
             className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-surface-muted text-xl font-semibold text-accent sm:size-20"
           >
-            {initials || <Icon name="user" className="size-7" />}
-            {imageUrl && (
-              // The authenticated Clerk avatar is loaded directly with no referrer.
-              <img
-                src={imageUrl}
-                alt=""
-                width={80}
-                height={80}
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 size-full object-cover"
-              />
-            )}
+            <ProfileAvatar key={imageUrl} imageUrl={imageUrl}>
+              {initials || <Icon name="user" className="size-7" />}
+            </ProfileAvatar>
           </div>
           <div className="min-w-0 flex-1 basis-auto">
             <Heading className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">

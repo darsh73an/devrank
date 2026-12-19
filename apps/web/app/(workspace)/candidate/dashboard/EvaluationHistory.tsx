@@ -211,7 +211,13 @@ export function ScoreProgression({
     </form>
   );
   return (
-    <div id="score-progression" className="scroll-mt-20">
+    <div
+      id="score-progression"
+      tabIndex={-1}
+      role="region"
+      aria-label="Assessment history"
+      className="scroll-mt-20"
+    >
       {report?.latestScore ? (
         <EvaluationHistory
           history={report.history}

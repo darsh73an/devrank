@@ -1934,6 +1934,7 @@ it("uses only supported fields in mixed-source discovery, filters, CSV, comparis
   );
   expect(report.evidence.codingObservations[0].origin).toBe("self_reported");
   expect(report.supportedScore).toMatchObject({
+    verifiedOwnershipPlatforms: ["github"],
     overallScore: 84.71,
     scoringVersion: 3,
     dataTrustScore: 1,

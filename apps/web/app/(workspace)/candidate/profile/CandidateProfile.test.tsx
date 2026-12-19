@@ -427,3 +427,14 @@ describe("profile publication controls", () => {
     expect(button("Publish profile").disabled).toBe(true);
   });
 });
+
+it("uses initials only when the owner image fails", async () => {
+  await render();
+  const image = container.querySelector("img")!;
+  expect(image.parentElement?.textContent).not.toContain("AQ");
+  await act(() => {
+    image.dispatchEvent(new Event("error"));
+  });
+  expect(container.querySelector("img")).toBeNull();
+  expect(container.textContent).toContain("AQ");
+});

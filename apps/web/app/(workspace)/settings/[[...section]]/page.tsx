@@ -189,7 +189,7 @@ export default async function SettingsPage({
   return (
     <SettingsFrame
       section={section}
-      role={account.role}
+
       accountManagement={accountManagement}
     >
       <div className="space-y-4" key={section}>

@@ -1,5 +1,5 @@
 "use client";
-import { CONSENT_POLICY_VERSION } from "@devrank/contracts";
+import { CONSENT_POLICY_VERSION, PLATFORM_METADATA } from "@devrank/contracts";
 import { notify } from "../../../../components/ui/Toast";
 import { ConfirmAction } from "../../../../components/ui/ConfirmAction";
 
@@ -15,17 +15,20 @@ import {
 import { saveConsents } from "../onboarding/actions";
 import { useOperation } from "../../../../lib/use-operation";
 import { createScorecardLink, deleteScorecardLink } from "./actions";
-import type { ShareStatus } from "./data";
+import { ScoreSummary } from "./ScoreSummary";
+import type { Report, ShareStatus } from "./data";
 import { linkStyle, muted, reportDate } from "./score-format";
 
 export function ShareControls({
   scoreId,
+  supportedScore,
   assessmentWithheldReason,
   allowed,
   initialStatus,
   settings = false,
 }: {
   scoreId?: string;
+  supportedScore?: Report["supportedScore"];
   assessmentWithheldReason?: string | null;
   settings?: boolean;
   allowed: boolean;
@@ -96,11 +99,44 @@ export function ShareControls({
           </Badge>
         </div>
         <p className={`text-sm ${muted}`}>
-          Anyone with the link can view the chosen snapshot’s supported score,
-          experimental readiness and data trust. The link expires and can be
-          revoked.
+          Anyone with the link can see the role, assessment date, supported
+          score, experimental readiness, Data Trust, evidence freshness,
+          verified platform names and component coverage when available. The
+          link shows its expiry and can be revoked. Your private exploratory
+          result, manual totals, project URLs and detailed report stay private.
           {settings && " Turning off sharing also revokes the active link."}
         </p>
+        {!assessmentWithheldReason && supportedScore && (
+          <details className="space-y-2 text-sm">
+            <summary className="cursor-pointer font-semibold">
+              Preview this snapshot for recipients
+            </summary>
+            {supportedScore.overallScore === null && (
+              <p>
+                Recipients will see an unavailable score because there is
+                insufficient supported evidence. The private score is never
+                substituted.
+              </p>
+            )}
+            <ScoreSummary compact score={supportedScore} />
+            {!!supportedScore.verifiedOwnershipPlatforms?.length && (
+              <p>
+                Verified platforms ·{" "}
+                {supportedScore.verifiedOwnershipPlatforms
+                  .map((platform) => PLATFORM_METADATA[platform].displayName)
+                  .join(", ")}
+              </p>
+            )}
+            <p>
+              {
+                supportedScore.componentBreakdown.filter(
+                  (item) => item.isAvailable,
+                ).length
+              }{" "}
+              of {supportedScore.componentBreakdown.length} components observed
+            </p>
+          </details>
+        )}
         {assessmentWithheldReason && (
           <Alert variant="warning">{assessmentWithheldReason}</Alert>
         )}

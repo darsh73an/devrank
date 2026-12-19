@@ -1207,3 +1207,27 @@ it("separates supported contributions and freshness from private exploration", a
   expect(container.textContent).toContain("Supported contributions");
   expect(container.querySelector("a[href*='scoreId=newer']")).toBeTruthy();
 });
+
+it("previews only supported data and explains a withheld numeric result", async () => {
+  const supported = {
+    verifiedOwnershipPlatforms: ["github" as const],
+    ...assessmentFixture.latestScore!,
+    overallScore: null,
+    readiness: "Insufficient Data" as const,
+  };
+  await act(() =>
+    root.render(
+      <ShareControls
+        scoreId="score"
+        supportedScore={supported}
+        allowed
+        initialStatus={{ activeLink: null }}
+      />,
+    ),
+  );
+  const preview = container.querySelector("details")!;
+  expect(preview.textContent).toContain("unavailable score");
+  expect(preview.textContent).toContain("GitHub");
+  expect(preview.textContent).not.toContain("67.5");
+  expect(createScorecardLink).not.toHaveBeenCalled();
+});

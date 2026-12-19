@@ -70,7 +70,10 @@ export function ManualStatsDialog({
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          const parsed = manualInput(new FormData(event.currentTarget));
+          const parsed = manualInput(
+            new FormData(event.currentTarget),
+            account.platform,
+          );
           if (!parsed.success) {
             const field = parsed.error.issues[0]
               ?.path[0] as keyof typeof manualFields;
@@ -220,6 +223,7 @@ export function PlatformSteps({
     return `${proof} · ${metrics}${manualFallback ? " · Manual stats available" : ""}`;
   }
 
+  const current = accounts.find((account) => account.platform === selected);
   const linkForm = (
     <form
       inert={operation.busy}
@@ -269,9 +273,13 @@ export function PlatformSteps({
             className={inputClass}
             name="platform"
             value={selected}
-            onChange={(event) =>
-              setSelected(PlatformSchema.parse(event.target.value))
-            }
+            onChange={(event) => {
+              if (dirty && !window.confirm("Discard your unsaved changes?"))
+                return;
+              setSelected(PlatformSchema.parse(event.target.value));
+              setHandle("");
+              operation.setMessage(undefined);
+            }}
           >
             {PlatformSchema.options.map((platform) => (
               <option key={platform} value={platform}>
@@ -282,7 +290,15 @@ export function PlatformSteps({
         </label>
       )}
       <label className="grid min-w-0 flex-1 basis-52 gap-1 text-sm">
-        Handle or public profile URL
+        {current && (
+          <span className="text-xs text-foreground-muted [overflow-wrap:anywhere]">
+            Linked as {current.handle}. Replacing this account clears its
+            verification and manual stats.
+          </span>
+        )}
+        {current
+          ? "Replacement handle or public profile URL"
+          : "Handle or public profile URL"}
         <input
           className={inputClass}
           ref={editor}
@@ -295,11 +311,11 @@ export function PlatformSteps({
       <Button
         type="submit"
         loading={operation.busy && settings}
-        disabled={operation.busy}
+        disabled={
+          operation.busy || !handle.trim() || handle.trim() === current?.handle
+        }
       >
-        {accounts.some((account) => account.platform === selected)
-          ? "Update link"
-          : "Link account"}
+        {current ? "Update link" : "Link account"}
       </Button>
       {settings && (
         <Button

@@ -332,6 +332,7 @@ export default async function CandidateDashboard({
       >
         {permissions && share.status === "fulfilled" ? (
           <ShareControls
+            supportedScore={report?.supportedScore}
             scoreId={score?.id}
             assessmentWithheldReason={report?.assessmentWithheldReason}
             allowed={permissions.scorecard_sharing}

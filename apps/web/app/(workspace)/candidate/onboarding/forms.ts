@@ -4,6 +4,7 @@ import {
   ManualPlatformStatsSchema,
   UpdateCandidateProfileSchema,
   type CandidateOnboardingStep,
+  type Platform,
 } from "@devrank/contracts";
 
 export const steps = CandidateOnboardingStepSchema.options;
@@ -75,8 +76,32 @@ export const manualFields = {
   codingScore: "Platform score",
 } as const;
 
-export function manualInput(form: FormData) {
-  return ManualPlatformStatsSchema.safeParse(
+export function manualInput(form: FormData, platform: Platform) {
+  // Check new LeetCode submissions only. Historical snapshots and partial breakdowns remain readable.
+  const schema =
+    platform === "leetcode"
+      ? ManualPlatformStatsSchema.superRefine(
+          ({ problemsSolved, easySolved, mediumSolved, hardSolved }, ctx) => {
+            const subtotal =
+              (easySolved ?? 0) + (mediumSolved ?? 0) + (hardSolved ?? 0);
+            const complete =
+              easySolved !== undefined &&
+              mediumSolved !== undefined &&
+              hardSolved !== undefined;
+            if (
+              subtotal > problemsSolved ||
+              (complete && subtotal !== problemsSolved)
+            ) {
+              ctx.addIssue({
+                code: "custom",
+                path: ["problemsSolved"],
+                message: `Difficulty counts add up to ${subtotal}. Check the total of ${problemsSolved} or leave unknown counts blank.`,
+              });
+            }
+          },
+        )
+      : ManualPlatformStatsSchema;
+  return schema.safeParse(
     Object.fromEntries(
       Object.keys(manualFields).map((name) => {
         const raw = value(form, name);

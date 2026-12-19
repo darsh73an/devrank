@@ -619,3 +619,56 @@ describe("candidate evaluation setup", () => {
     }
   });
 });
+
+it("tracks step navigation, restores history and clamps an inaccessible step", async () => {
+  props.profile = {
+    ...props.profile,
+    targetRole: "sde",
+    onboardingStep: "consent",
+  };
+  props.step = "platforms";
+  history.replaceState(
+    null,
+    "",
+    "/candidate/onboarding?step=platforms&ref=history",
+  );
+  await render();
+  await click("Continue");
+  expect(location.search).toBe("?step=verification&ref=history");
+  await act(() => {
+    history.replaceState(null, "", "?step=platforms");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(heading()).toBe("Linked accounts");
+  await act(() => {
+    history.replaceState(null, "", "?step=evaluation");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(heading()).toBe("Data permissions");
+  expect(location.search).toBe("?step=consent");
+});
+
+it("names the linked handle and blocks blank replacements", async () => {
+  props.profile = {
+    ...props.profile,
+    targetRole: "sde",
+    onboardingStep: "platforms",
+  };
+  props.accounts = [{ ...account, platform: "github" }];
+  await render();
+  expect(container.textContent).toContain("Linked as developer");
+  expect(button("Update link").disabled).toBe(true);
+});
+
+it("distinguishes saved manual data from the last collection failure", async () => {
+  props.profile = {
+    ...props.profile,
+    targetRole: "sde",
+    onboardingStep: "evaluation",
+  };
+  props.accounts = [{ ...account, manualStats: { problemsSolved: 217 } }];
+  props.evaluation.manualFallbackPlatforms = ["leetcode"];
+  await render();
+  expect(container.textContent).toContain("Saved for next evaluation");
+  expect(container.textContent).not.toContain("When available, add");
+});

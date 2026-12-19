@@ -4,8 +4,6 @@ import {
   PageHeader,
   SectionHeader,
 } from "../../../../components/ui/PageLayout";
-import type { UserRole } from "@devrank/contracts";
-import { WorkspaceShell } from "../../../../components/nav/WorkspaceShell";
 import Link from "../../../../components/nav/GuardedLink";
 import { Icon, type IconName } from "../../../../components/ui/Icon";
 import { securityPath } from "../../../../lib/account-settings";
@@ -18,7 +16,7 @@ export const sections = {
     description: "Review your DevRank account and manage your identity.",
   },
   security: {
-    label: "Security",
+    label: "Sign-in & devices",
     href: securityPath,
     icon: "shield",
     description: "Manage sign-in methods and devices with Clerk.",
@@ -63,12 +61,10 @@ export type SettingsSection = keyof typeof sections;
 
 export function SettingsFrame({
   section,
-  role,
   accountManagement,
   children,
 }: {
   section: SettingsSection;
-  role: UserRole;
   accountManagement?: boolean;
   children: ReactNode;
 }) {
@@ -88,49 +84,49 @@ export function SettingsFrame({
     </nav>
   );
   return (
-    <WorkspaceShell role={role}>
-      <PageMain className="space-y-5">
-        <PageHeader
-          title="Account settings"
-          description="Manage your identity, privacy and preferences."
-        />
-        <div className="grid items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-7">
-          <aside className="ui-card hidden p-2 lg:sticky lg:top-[calc(var(--site-header-height,60px)+1rem)] lg:block">
-            {links}
-          </aside>
-          <details key={section} className="ui-card group lg:hidden">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-              <span className="flex flex-wrap gap-x-2">
-                <span className="text-foreground-muted">Section</span>
-                {sections[section].label}
-              </span>
-              <Icon
-                name="chevron"
-                className="shrink-0 rotate-90 group-open:-rotate-90"
-              />
-            </summary>
-            <div className="border-t border-line p-2">{links}</div>
-          </details>
-          <section
-            className="min-w-0 space-y-4"
-            aria-labelledby="settings-section-title"
-          >
-            <header>
-              <SectionHeader id="settings-section-title">
-                {accountManagement
-                  ? "Account information"
+    <PageMain className="space-y-5">
+      <PageHeader
+        title="Account settings"
+        description="Manage your identity, privacy and preferences."
+      />
+      <div className="grid items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-7">
+        <aside className="ui-card hidden p-2 lg:sticky lg:top-[calc(var(--site-header-height,60px)+1rem)] lg:block">
+          {links}
+        </aside>
+        <details key={section} className="ui-card group lg:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            <span className="flex flex-wrap gap-x-2">
+              <span className="text-foreground-muted">Section</span>
+              {sections[section].label}
+            </span>
+            <Icon
+              name="chevron"
+              className="shrink-0 rotate-90 group-open:-rotate-90"
+            />
+          </summary>
+          <div className="border-t border-line p-2">{links}</div>
+        </details>
+        <section
+          className="min-w-0 space-y-4"
+          aria-labelledby="settings-section-title"
+        >
+          <header>
+            <SectionHeader id="settings-section-title">
+              {accountManagement
+                ? "Account information"
+                : section === "security"
+                  ? "Clerk account controls"
                   : sections[section].label}
-              </SectionHeader>
-              <p className="mt-1 text-sm text-foreground-muted">
-                {accountManagement
-                  ? "Manage your identity and connected sign-in methods with Clerk."
-                  : sections[section].description}
-              </p>
-            </header>
-            {children}
-          </section>
-        </div>
-      </PageMain>
-    </WorkspaceShell>
+            </SectionHeader>
+            <p className="mt-1 text-sm text-foreground-muted">
+              {accountManagement
+                ? "Manage your identity and connected sign-in methods with Clerk."
+                : sections[section].description}
+            </p>
+          </header>
+          {children}
+        </section>
+      </div>
+    </PageMain>
   );
 }
