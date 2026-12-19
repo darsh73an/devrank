@@ -259,6 +259,20 @@ describe("PostgreSQL scoring snapshots", () => {
         expect.objectContaining({ title: "Collect baseline evidence" }),
       ]),
     });
+    // Three pages of tied malformed snapshots with matching version metadata.
+    const stored = await prisma.candidateScore.findUniqueOrThrow({
+      where: { id: prior.id },
+    });
+    const scoredAt = new Date(stored.scoredAt.getTime() + 100);
+    await prisma.candidateScore.createMany({
+      data: Array.from({ length: 48 }, () => ({
+        ...stored,
+        id: randomUUID(),
+        scoredAt,
+        componentBreakdown: { invalid: true },
+        evidenceSummary: stored.evidenceSummary!,
+      })),
+    });
     const second = await run(id, 60);
     const current = await scoreCollectionRun(
       prisma,

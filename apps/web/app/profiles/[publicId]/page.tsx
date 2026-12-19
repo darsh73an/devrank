@@ -1,3 +1,4 @@
+import { visitorHeaders } from "../../../lib/visitor-headers";
 import { PublicProfessionalProfileIdSchema } from "@devrank/contracts";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -30,6 +31,10 @@ export default async function PublicProfessionalProfile({
       `/api/v1/public/profiles/${parsed.data}`,
       undefined,
       previewResponse,
+      "GET",
+      undefined,
+      undefined,
+      await visitorHeaders(),
     );
     return (
       <main

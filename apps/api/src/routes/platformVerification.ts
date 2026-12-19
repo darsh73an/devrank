@@ -1,3 +1,4 @@
+import { limits } from "../middleware/recruiterRateLimit";
 import { randomUUID } from "node:crypto";
 import { hasDirectOwnership } from "../services/platformOwnership";
 import { Router } from "express";
@@ -130,46 +131,53 @@ export function createPlatformVerificationRouter(
   const router = Router();
   const verifier = createPlatformVerifier(fetchers);
 
-  router.post("/:platform/challenge", async (req, res, next) => {
-    try {
-      const platform = requireSupportedPlatform(req.params.platform);
-      const userId = req.authUser!.id;
-      const result = await withCandidateProfile(userId, async (tx) => {
-        const account = await linkedAccount(tx, userId, platform);
-        if (hasDirectOwnership(account))
-          throw new PlatformError(
-            "already_verified",
-            "This account is already linked and verified. Refresh to see its current status.",
+  router.post(
+    "/:platform/challenge",
+    limits.challenge,
+    async (req, res, next) => {
+      try {
+        const platform = requireSupportedPlatform(req.params.platform);
+        const userId = req.authUser!.id;
+        const result = await withCandidateProfile(userId, async (tx) => {
+          const account = await linkedAccount(tx, userId, platform);
+          if (hasDirectOwnership(account))
+            throw new PlatformError(
+              "already_verified",
+              "This account is already linked and verified. Refresh to see its current status.",
+            );
+          if (!supportsTokenVerification(platform))
+            throw ownershipUnavailable(platform);
+          const challenge = createVerificationChallenge(
+            platform,
+            account.handle,
           );
-        if (!supportsTokenVerification(platform))
-          throw ownershipUnavailable(platform);
-        const challenge = createVerificationChallenge(platform, account.handle);
-        await tx.platformAccount.update({
-          where: { id: account.id },
-          data: {
-            verificationToken: challenge.verificationToken,
-            verificationExpiresAt: new Date(challenge.expiresAt),
-          },
+          await tx.platformAccount.update({
+            where: { id: account.id },
+            data: {
+              verificationToken: challenge.verificationToken,
+              verificationExpiresAt: new Date(challenge.expiresAt),
+            },
+          });
+          await auditAccount(
+            tx,
+            userId,
+            account,
+            "candidate.platform_verification_challenged",
+          );
+          return challengeResponse.parse({
+            success: true,
+            data: challenge,
+            requestId: req.requestId,
+          });
         });
-        await auditAccount(
-          tx,
-          userId,
-          account,
-          "candidate.platform_verification_challenged",
-        );
-        return challengeResponse.parse({
-          success: true,
-          data: challenge,
-          requestId: req.requestId,
-        });
-      });
-      res.json(result);
-    } catch (error) {
-      next(platformWriteError(error));
-    }
-  });
+        res.json(result);
+      } catch (error) {
+        next(platformWriteError(error));
+      }
+    },
+  );
 
-  router.post("/:platform/verify", async (req, res, next) => {
+  router.post("/:platform/verify", limits.verify, async (req, res, next) => {
     try {
       const platform = requireSupportedPlatform(req.params.platform);
       const parsed = ConfirmPlatformVerificationSchema.safeParse(req.body);
@@ -245,7 +253,7 @@ export function createPlatformVerificationRouter(
     }
   });
 
-  router.post("/github/cross-links", async (req, res, next) => {
+  router.post("/github/cross-links", limits.verify, async (req, res, next) => {
     try {
       const userId = req.authUser!.id;
       const github = await linkedAccount(prisma, userId, "github");

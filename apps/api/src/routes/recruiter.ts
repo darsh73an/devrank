@@ -1,3 +1,4 @@
+import { limits } from "../middleware/recruiterRateLimit";
 import { recordOnFinish } from "../services/disclosures";
 import { Router, type RequestHandler } from "express";
 import {
@@ -96,6 +97,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.post(
     "/jobs",
     ...guards,
+    limits.mutation,
     owned(async (profile, req, res) => {
       const data = await createJob(
         profile,
@@ -111,6 +113,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.get(
     "/jobs",
     ...guards,
+    limits.discovery,
     owned(async (profile, req, res) => {
       const result = await listJobs(
         profile,
@@ -134,6 +137,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.get(
     "/jobs/:id",
     ...guards,
+    limits.discovery,
     owned(async (profile, req, res) => {
       const data = await getJob(profile, IdSchema.parse(req.params.id));
       res.json(
@@ -144,6 +148,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.patch(
     "/jobs/:id",
     ...guards,
+    limits.mutation,
     owned(async (profile, req, res) => {
       const input = UpdateJobPostingSchema.strict()
         .refine((value) => Object.keys(value).length > 0)
@@ -157,6 +162,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.post(
     "/jobs/:id/close",
     ...guards,
+    limits.mutation,
     owned(async (profile, req, res) => {
       const data = await editJob(
         profile,
@@ -172,6 +178,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.get(
     "/candidates",
     ...guards,
+    limits.discovery,
     owned(async (profile, req, res) => {
       const query = discoveryQuery
         .extend({
@@ -195,6 +202,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.get(
     "/candidates/export.csv",
     ...guards,
+    limits.csv,
     owned(async (profile, req, res) => {
       const query = discoveryQuery.parse(req.query);
       const { data, meta } = await discoverCandidates({
@@ -251,6 +259,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.get(
     "/candidates/:id",
     ...guards,
+    limits.discovery,
     owned(async (profile, req, res) => {
       const query = discoveryQuery
         .pick({ jobId: true, blindReview: true, includeExceptions: true })
@@ -277,6 +286,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.post(
     "/compare",
     ...guards,
+    limits.comparison,
     owned(async (profile, req, res) => {
       const data = await compareCandidates(
         profile,
@@ -294,6 +304,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.post(
     "/jobs/:id/pipeline",
     ...guards,
+    limits.mutation,
     owned(async (profile, req, res) => {
       const { data, created } = await shortlistCandidate(
         profile,
@@ -313,6 +324,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.patch(
     "/jobs/:id/pipeline/:candidateId",
     ...guards,
+    limits.mutation,
     owned(async (profile, req, res) => {
       const data = await updatePipeline(
         profile,
@@ -329,6 +341,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.post(
     "/candidates/:id/decision",
     ...guards,
+    limits.mutation,
     owned(async (profile, req, res) => {
       const { jobId, decision, ...feedback } = RecruiterDecisionSchema.parse(
         req.body,
@@ -349,6 +362,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.get(
     "/jobs/:id/pipeline",
     ...guards,
+    limits.discovery,
     owned(async (profile, req, res) => {
       const query = PaginationQuerySchema.extend({
         page: PaginationQuerySchema.shape.page.refine((page) => page <= 10_000),
@@ -374,6 +388,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.get(
     "/jobs/:id/pipeline/export.csv",
     ...guards,
+    limits.csv,
     owned(async (profile, req, res) => {
       const query = discoveryQuery.pick({ blindReview: true }).parse(req.query);
       const { data, meta } = await listPipeline({
@@ -424,6 +439,7 @@ export function createRecruiterRouter(auth: RequestHandler = requireAuth) {
   router.get(
     "/calibration",
     ...guards,
+    limits.calibration,
     owned(async (profile, req, res) => {
       discoveryQuery.pick({}).parse(req.query);
       const data = await getRecruiterCalibration(profile);

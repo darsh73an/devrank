@@ -1,3 +1,4 @@
+import { limits } from "../middleware/recruiterRateLimit";
 import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
@@ -53,6 +54,7 @@ export function createAssessmentReportsRouter(
     auth,
     requireOnboardingComplete,
     requireRole("candidate"),
+    limits.report,
     async (req, res, next) => {
       try {
         const data = await getCandidateReport(
@@ -77,6 +79,7 @@ export function createAssessmentReportsRouter(
     auth,
     requireOnboardingComplete,
     requireRole("candidate"),
+    limits.pdf,
     async (req, res, next) => {
       try {
         const user = req.authUser!;
@@ -131,21 +134,27 @@ candidateScorecardRouter.get("/share", async (req, res, next) => {
     next(error);
   }
 });
-candidateScorecardRouter.post("/share", async (req, res, next) => {
-  try {
-    const data = await publishScorecard(
-      req.authUser!.id,
-      CreateScorecardShareSchema.parse(req.body ?? {}),
-    );
-    res
-      .status(201)
-      .json(
-        shareResponse.parse({ success: true, data, requestId: req.requestId }),
+candidateScorecardRouter.post(
+  "/share",
+  limits.share,
+  async (req, res, next) => {
+    try {
+      const data = await publishScorecard(
+        req.authUser!.id,
+        CreateScorecardShareSchema.parse(req.body ?? {}),
       );
-  } catch (error) {
-    next(error);
-  }
-});
+      res.status(201).json(
+        shareResponse.parse({
+          success: true,
+          data,
+          requestId: req.requestId,
+        }),
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 candidateScorecardRouter.delete("/share", async (req, res, next) => {
   try {
     await revokeScorecard(req.authUser!.id);
@@ -160,20 +169,24 @@ publicScorecardRouter.use(privateResponse, (_req, res, next) => {
   res.set("X-Robots-Tag", "noindex, nofollow, noarchive");
   next();
 });
-publicScorecardRouter.get(["/", "/:token"], async (req, res, next) => {
-  try {
-    const data = await getPublicScorecard(req.params.token);
-    res.json(
-      scorecardResponse.parse({
-        success: true,
-        data,
-        requestId: req.requestId,
-      }),
-    );
-  } catch (error) {
-    next(error);
-  }
-});
+publicScorecardRouter.get(
+  ["/", "/:token"],
+  limits.scorecard,
+  async (req, res, next) => {
+    try {
+      const data = await getPublicScorecard(req.params.token);
+      res.json(
+        scorecardResponse.parse({
+          success: true,
+          data,
+          requestId: req.requestId,
+        }),
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 // Express can reject malformed percent-encoding before entering the route.
 publicScorecardRouter.use(((error, _req, _res, next) => {
   next(

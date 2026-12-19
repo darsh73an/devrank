@@ -277,37 +277,45 @@ export function scoreCollectionRun(
     };
     const { scoringVersion, scoringRuleVersion, scoringRuleHash } =
       assessment.evidenceSummary;
-    const previous = assessment.isInsufficientData
-      ? []
-      : await tx.candidateScore.findMany({
-          where: {
-            candidateProfileId,
-            role,
-            collectionRun: { candidateProfileId, status: "done" },
-            isInsufficientData: false,
-            AND: [
-              {
-                evidenceSummary: {
-                  path: ["scoringVersion"],
-                  equals: scoringVersion,
-                },
-              },
-              {
-                evidenceSummary: {
-                  path: ["scoringRuleVersion"],
-                  equals: scoringRuleVersion,
-                },
-              },
-              {
-                evidenceSummary: {
-                  path: ["scoringRuleHash"],
-                  equals: scoringRuleHash,
-                },
-              },
+    const batchSize = 16;
+    const earlier = (before?: { id: string; scoredAt: Date }) =>
+      tx.candidateScore.findMany({
+        take: batchSize,
+        where: {
+          candidateProfileId,
+          role,
+          collectionRun: { candidateProfileId, status: "done" },
+          isInsufficientData: false,
+          ...(before && {
+            OR: [
+              { scoredAt: { lt: before.scoredAt } },
+              { scoredAt: before.scoredAt, id: { lt: before.id } },
             ],
-          },
-          orderBy: [{ scoredAt: "desc" }, { id: "desc" }],
-        });
+          }),
+          AND: [
+            {
+              evidenceSummary: {
+                path: ["scoringVersion"],
+                equals: scoringVersion,
+              },
+            },
+            {
+              evidenceSummary: {
+                path: ["scoringRuleVersion"],
+                equals: scoringRuleVersion,
+              },
+            },
+            {
+              evidenceSummary: {
+                path: ["scoringRuleHash"],
+                equals: scoringRuleHash,
+              },
+            },
+          ],
+        },
+        orderBy: [{ scoredAt: "desc" }, { id: "desc" }],
+      });
+    let previous = assessment.isInsufficientData ? [] : await earlier();
     const scoredAt = new Date(
       Math.max(Date.now(), (previous[0]?.scoredAt.getTime() ?? 0) + 1),
     );
@@ -319,15 +327,19 @@ export function scoreCollectionRun(
       createdAt: scoredAt.toISOString(),
     };
     let difference: CandidateScoreDifference | null = null;
-    for (const row of previous) {
-      const parsed = CandidateScoreSchema.safeParse({
-        ...row,
-        scoredAt: row.scoredAt.toISOString(),
-        createdAt: row.createdAt.toISOString(),
-      });
-      if (parsed.success)
-        difference = compareCandidateScores(current, parsed.data);
-      if (difference) break;
+    while (previous.length) {
+      for (const row of previous) {
+        const parsed = CandidateScoreSchema.safeParse({
+          ...row,
+          scoredAt: row.scoredAt.toISOString(),
+          createdAt: row.createdAt.toISOString(),
+        });
+        if (parsed.success)
+          difference = compareCandidateScores(current, parsed.data);
+        if (difference) break;
+      }
+      if (difference || previous.length < batchSize) break;
+      previous = await earlier(previous.at(-1));
     }
 
     return readSnapshot(

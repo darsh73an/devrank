@@ -1,3 +1,4 @@
+import { downloadRetry } from "../../../../../lib/download-retry";
 import { CandidateDiscoveryQuerySchema, IdSchema } from "@devrank/contracts";
 import { apiFetch } from "../../../../../lib/api";
 import { getSessionToken } from "../../../../../lib/session";
@@ -58,6 +59,8 @@ export async function GET(
 
   try {
     const upstream = await apiFetch(path, token);
+    const retry = downloadRetry(upstream, headers);
+    if (retry) return retry;
     if (!upstream.ok) {
       return message(
         upstream.status === 401

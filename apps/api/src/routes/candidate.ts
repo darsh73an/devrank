@@ -1,3 +1,4 @@
+import { limits } from "../middleware/recruiterRateLimit";
 import { Router, type RequestHandler } from "express";
 import {
   ApiSuccessResponseSchema,
@@ -81,6 +82,7 @@ export function createCandidateRouter(
     "/dashboard",
     privateResponse,
     ...guards,
+    limits.report,
     async (req, res, next) => {
       try {
         const data = await getCandidateDashboard(req.authUser!.id);
@@ -243,7 +245,13 @@ export function createCandidateRouter(
     ...guards,
     professionalProfileRouter,
   );
-  router.get("/evidence", privateResponse, ...guards, candidateEvidence);
+  router.get(
+    "/evidence",
+    privateResponse,
+    ...guards,
+    limits.report,
+    candidateEvidence,
+  );
   router.use(
     "/scorecard",
     privateResponse,

@@ -69,7 +69,8 @@ export const errorHandler: ErrorRequestHandler = (
     message =
       error.code === "COLLECTION_TRIGGER_PENALTY"
         ? "Too many collection attempts. Wait until the retry time and check collection status before trying again."
-        : error.code === "RECRUITER_RATE_LIMIT" ||
+        : error.code === "OPERATION_RATE_LIMIT" ||
+            error.code === "RECRUITER_RATE_LIMIT" ||
             error.code === "SUPPORT_RATE_LIMIT" ||
             error.code === "PROFESSIONAL_PROFILE_RATE_LIMIT" ||
             error.code === "ACCOUNT_SETTINGS_RATE_LIMIT" ||

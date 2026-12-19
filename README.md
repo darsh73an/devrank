@@ -78,7 +78,8 @@ Start `npm run dev:api`, `npm run dev:worker`, and `npm run dev` in separate ter
 | `API_URL` | Web server origin for Express. Keep the API private behind the web service where possible. |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Web env. Use the same Clerk instance on both services. The API needs `CLERK_SECRET_KEY` and a configured `CLERK_AUTHORIZED_PARTIES` origin list. |
 | `CLERK_JWT_KEY`, `CLERK_WEBHOOK_SECRET` | Optional JWT verification PEM and the signing secret for the Clerk user lifecycle webhook. The API requires the webhook secret in production. |
-| `TRUST_EDGE_CLIENT_IP`, `TRUSTED_PROXY_ADDRESSES` | Optional web and API configuration for guest support behind a trusted ingress. See [the proxy trust requirements](docs/ARCHITECTURE.md#support-tickets). |
+| `TRUST_EDGE_CLIENT_IP`, `TRUSTED_PROXY_ADDRESSES` | Optional web and API configuration for guest support, public profiles and scorecards. See [proxy trust requirements](docs/R5-OPERATIONS.md#public-client-address). |
+| `LIMIT_*_PER_MINUTE` | Optional API [operation budgets and outage behavior](docs/R5-OPERATIONS.md#request-budgets). |
 | `GITHUB_TOKEN` | Optional server credential for GitHub rate limits. Enable GitHub OAuth in Clerk for OAuth ownership verification. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional OpenAI project credential and a model with Responses API Structured Outputs. A blank key uses deterministic reports. |
 | `COLLECTION_*`, `CODE_ANALYSIS_*`, `RESUME_MAX_BYTES`, `SCORECARD_DEFAULT_TTL_SECONDS` | Queue retries and concurrency, cache TTLs, advisory limits, PDF upload size, and sharing lifetime. |
@@ -86,6 +87,8 @@ Start `npm run dev:api`, `npm run dev:worker`, and `npm run dev` in separate ter
 [Root and web environment examples](.env.example) · [Web environment](apps/web/.env.local.example)
 
 ## Tests and benchmarks
+
+See [R5 measurements and isolated benchmark setup](docs/R5-OPERATIONS.md#controlled-queue-checks). Current collection policy gives one admission, four conflicts and 95 penalties under the default 100-request fixture.
 
 Use a disposable migrated database and Redis instance for `npm test`. Tests exercise PostgreSQL constraints and real BullMQ queues, with controlled authentication and provider fixtures where credentials are needed.
 

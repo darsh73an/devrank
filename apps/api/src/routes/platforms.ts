@@ -1,3 +1,4 @@
+import { limits } from "../middleware/recruiterRateLimit";
 import { readWorkerCapabilities } from "../collection";
 import { Router } from "express";
 import {
@@ -75,7 +76,7 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
     }
   });
 
-  router.put("/", async (req, res, next) => {
+  router.put("/", limits.platform, async (req, res, next) => {
     try {
       const platform = requireSupportedPlatform(req.body?.platform);
       const parsed = LinkPlatformAccountSchema.safeParse(req.body);
@@ -131,7 +132,7 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
     }
   });
 
-  router.post("/:platform/manual", async (req, res, next) => {
+  router.post("/:platform/manual", limits.platform, async (req, res, next) => {
     try {
       const platform = requireSupportedPlatform(req.params.platform);
       if (platform === "github")

@@ -1,3 +1,5 @@
+import { readCollectionState } from "../src/collection/state";
+import { checkBurst } from "./burstPolicy";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -8,7 +10,7 @@ import express from "express";
 import Redis from "ioredis";
 import { seedScoringRules } from "../../api/prisma/seed";
 import {
-  collectionConfig,
+  configFromEnv,
   collectionJobId,
   collectionQueueName,
   createCollectionQueue,
@@ -163,9 +165,8 @@ async function main() {
   );
 
   const prefix = `day30-${randomUUID()}`;
-  const config = collectionConfig.parse(
-    mode === "cache" ? { cooldownMs: 0 } : {},
-  );
+  const config = configFromEnv();
+  if (mode === "cache") config.cooldownMs = 0;
   const cacheTtls = cacheConfigFromEnv();
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: 0,
@@ -342,7 +343,11 @@ async function main() {
         body: "{}",
         signal: AbortSignal.timeout(20_000),
       });
-      return { status: response.status, body: await response.json() };
+      return {
+        retry: response.headers.get("retry-after"),
+        status: response.status,
+        body: await response.json(),
+      };
     }
     async function finished(id: string) {
       const job = await queue.getJob(collectionJobId(id));
@@ -358,6 +363,14 @@ async function main() {
       });
       assert.equal(run.status, "done");
       assert.equal(run.candidateScores.length, 1);
+      assert.equal(
+        readCollectionState(run.metadata, run.status).state.scoreId,
+        run.candidateScores[0].id,
+      );
+      assert.equal(
+        run.candidateScores[0].candidateProfileId,
+        run.candidateProfileId,
+      );
       assert.equal(run.repositoryEvidences.length, 1);
       assert.equal(run.platformSnapshots.length, mode === "cache" ? 3 : 1);
       return run;
@@ -447,16 +460,39 @@ async function main() {
       };
       console.log(JSON.stringify(results));
       assert.equal(arrived, 100);
-      assert.deepEqual(counts, { 202: 1, 409: 99 });
+
       assert.equal(runs.length, 1);
+      assert.equal(runs[0].status, "pending");
+      assert.equal(await queued[0]?.getState(), "waiting");
+      const state = await prisma.collectionTriggerAbuse.findUniqueOrThrow({
+        where: { candidateProfileId: candidate.id },
+      });
+      assert.equal(
+        state.rejectedCount,
+        Math.min(99, config.abuseMaxRejections),
+      );
+      checkBurst(
+        responses,
+        runs[0].id,
+        config.abuseMaxRejections,
+        state.penaltyUntil,
+        config.abusePenaltyMs,
+      );
       assert.deepEqual(
         queued.map((job) => job.id),
         [collectionJobId(runs[0].id)],
       );
       await startWorker();
       await finished(runs[0].id);
-      // Observe after reconciliation has had time to run.
+      await worker!.reconcileInterruptedRuns();
       await delay(config.stalledIntervalMs + 100);
+      await worker!.reconcileInterruptedRuns();
+      const result = await finished(runs[0].id);
+      assert.equal(result.candidateScores[0].overallScore, 0);
+      assert.equal(result.candidateScores[0].isInsufficientData, false);
+      assert.equal(result.candidateScores[0].role, "backend");
+      assert.equal(result.platformSnapshots[0].platform, "github");
+
       const remaining = await queue.getJobs([
         "waiting",
         "delayed",
@@ -468,6 +504,11 @@ async function main() {
         JSON.stringify({
           ...results,
           starts: starts.length,
+          attemptsStarted: remaining[0]?.attemptsStarted,
+          scores: result.candidateScores.length,
+          score: result.candidateScores[0].overallScore,
+          snapshots: result.platformSnapshots.length,
+          repositories: result.repositoryEvidences.length,
           completions: completions.length,
           duplicateExecutions: Math.max(0, starts.length - 1),
           finalQueueJobs: remaining.length,
@@ -477,6 +518,8 @@ async function main() {
         }),
       );
       assert.deepEqual(issues, []);
+      assert.equal(await remaining[0]?.getState(), "completed");
+      assert.equal(remaining[0]?.attemptsStarted, 1);
       assert.deepEqual(starts, [queued[0].id]);
       assert.deepEqual(completions, starts);
       assert.deepEqual(

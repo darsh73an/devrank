@@ -228,30 +228,43 @@ export function notificationCutoff(now = new Date()) {
   return new Date(now.getTime() - notificationRetentionDays * 86_400_000);
 }
 
+export const notificationBatchSize = 50;
 export async function deliverNotifications(
   client: PrismaClient,
   now = new Date(),
 ) {
+  return (await deliverNotificationBatch(client, now)).claimed;
+}
+export async function deliverNotificationBatch(
+  client: PrismaClient,
+  now = new Date(),
+) {
+  let recovered = 0;
+  let failures = 0;
+  let retries = 0;
   try {
     // The delete and insert are one statement. A failed insert leaves the
     // recovery rows available for the next poll or for another worker.
-    await client.$executeRaw`
+    const [result] = await client.$queryRaw<{ count: number }[]>`
       WITH pending AS (
         SELECT "userId", "eventKey" FROM "NotificationRecovery"
         WHERE "createdAt" >= ${notificationCutoff(now)}
         ORDER BY "createdAt", "userId", "eventKey"
-        LIMIT 50 FOR UPDATE SKIP LOCKED
+        LIMIT ${notificationBatchSize} FOR UPDATE SKIP LOCKED
       ), recovered AS (
         DELETE FROM "NotificationRecovery" recovery USING pending
         WHERE recovery."userId" = pending."userId"
           AND recovery."eventKey" = pending."eventKey"
         RETURNING recovery.*
+      ), inserted AS (
+        INSERT INTO "NotificationOutbox" ("userId", "eventKey", kind, reference, "createdAt", "availableAt")
+        SELECT "userId", "eventKey", kind, reference, "createdAt", ${now}
+        FROM recovered
+        ON CONFLICT ("userId", "eventKey") DO NOTHING
       )
-      INSERT INTO "NotificationOutbox" ("userId", "eventKey", kind, reference, "createdAt", "availableAt")
-      SELECT "userId", "eventKey", kind, reference, "createdAt", ${now}
-      FROM recovered
-      ON CONFLICT ("userId", "eventKey") DO NOTHING
+      SELECT count(*)::int AS count FROM recovered
     `;
+    recovered = result.count;
   } catch {
     console.error("Notification event recovery unavailable.");
   }
@@ -262,9 +275,10 @@ export async function deliverNotifications(
       WHERE "processedAt" IS NULL AND "availableAt" <= ${now}
         AND "createdAt" >= ${notificationCutoff(now)}
       ORDER BY "availableAt", id
-      LIMIT 50 FOR UPDATE SKIP LOCKED
+      LIMIT ${notificationBatchSize} FOR UPDATE SKIP LOCKED
     `;
       for (const event of events) {
+        if (event.attempts > 0) retries++;
         await tx.$executeRaw`SAVEPOINT deliver_notification`;
         try {
           if (!Object.hasOwn(templates, event.kind))
@@ -299,6 +313,7 @@ export async function deliverNotifications(
           });
         } catch {
           await tx.$executeRaw`ROLLBACK TO SAVEPOINT deliver_notification`;
+          failures++;
           const delaySeconds = Math.min(
             3600,
             15 * 2 ** Math.min(event.attempts, 8),
@@ -315,7 +330,7 @@ export async function deliverNotifications(
           await tx.$executeRaw`RELEASE SAVEPOINT deliver_notification`;
         }
       }
-      return events.length;
+      return { claimed: events.length, recovered, retries, failures };
     },
     { timeout: 15_000 },
   );
@@ -346,4 +361,36 @@ export async function pruneNotifications(
     WHERE recovery."userId" = expired."userId"
       AND recovery."eventKey" = expired."eventKey"
   `;
+}
+
+export async function notificationBacklog(
+  client: PrismaClient,
+  now = new Date(),
+) {
+  const cutoff = notificationCutoff(now);
+  const [row] = await client.$queryRaw<
+    {
+      pending: number;
+      retrying: number;
+      recovery: number;
+      oldest: Date | null;
+    }[]
+  >`
+    SELECT count(*)::int AS pending,
+      count(*) FILTER (WHERE attempts > 0)::int AS retrying,
+      count(*) FILTER (WHERE recovery)::int AS recovery,
+      min("createdAt") AS oldest
+    FROM (
+      SELECT attempts, "createdAt", false AS recovery FROM "NotificationOutbox"
+      WHERE "processedAt" IS NULL AND "createdAt" >= ${cutoff}
+      UNION ALL
+      SELECT 0, "createdAt", true FROM "NotificationRecovery"
+      WHERE "createdAt" >= ${cutoff}
+    ) backlog
+  `;
+  const { oldest, ...counts } = row;
+  return {
+    ...counts,
+    oldestPendingMs: oldest ? Math.max(0, now.getTime() - oldest.getTime()) : 0,
+  };
 }

@@ -286,3 +286,46 @@ it("rate limits exports per owner with a retry interval", async () => {
   );
   await get("other", "export").expect(200);
 });
+
+it("streams complete tied histories across pages without exposing keys", async () => {
+  const { id: candidateProfileId } =
+    await prisma.candidateProfile.findUniqueOrThrow({
+      where: { userId: users.owner },
+    });
+  const createdAt = new Date();
+  const rows = Array.from({ length: 300 }, (_, i) => ({
+    id: randomUUID(),
+    candidateProfileId,
+    createdAt,
+    completedAt: new Date(createdAt.getTime() + i),
+  }));
+  await prisma.collectionRun.createMany({ data: rows });
+  await prisma.candidateScore.createMany({
+    data: rows.map(({ id }, i) => ({
+      collectionRunId: id,
+      candidateProfileId,
+      scoredAt: createdAt,
+      role: "backend" as const,
+      overallScore: i / 10,
+      dataTrustScore: 1,
+      confidenceLevel: "low",
+      componentBreakdown: [],
+      evidenceSummary: {},
+    })),
+  });
+  const { body, text } = await get("owner", "export").expect(200);
+  expect(
+    new Set(
+      body.candidateProfile.collectionRuns.map(
+        (r: { completedAt: string }) => r.completedAt,
+      ),
+    ),
+  ).toEqual(new Set(rows.map((r) => r.completedAt.toISOString())));
+  expect(
+    body.candidateProfile.candidateScores
+      .map((r: { overallScore: number }) => r.overallScore)
+      .sort((a: number, b: number) => a - b),
+  ).toEqual(rows.map((_, i) => i / 10));
+  expect(text).not.toContain(candidateProfileId);
+  expect(text).not.toContain(rows[0].id);
+});

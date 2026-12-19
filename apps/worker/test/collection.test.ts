@@ -1,3 +1,4 @@
+import { pendingCollectionPipeline } from "@devrank/api/collection";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { CodeAnalysisReportSchema } from "@devrank/contracts";
@@ -1737,4 +1738,36 @@ it("finalizes the same deterministic checkpoint after exhausted advisory retries
     id: result.state.scoreId,
     feedbackReport: null,
   });
+});
+
+it("advances reconciliation past persistent earlier rows and wraps", async () => {
+  const runtime = await setup({}, { stalledIntervalMs: 60000 });
+  await runtime.queue.pause();
+  const candidateProfileId = await candidate();
+  const ids = Array.from(
+    { length: 51 },
+    (_, i) => candidateProfileId + "-" + String(i).padStart(2, "0"),
+  );
+  await prisma.collectionRun.createMany({
+    data: ids.map((id) => ({
+      id,
+      candidateProfileId,
+      updatedAt: new Date(0),
+      metadata: {
+        pipeline: pendingCollectionPipeline(
+          runtime.queue.opts.prefix!,
+          new Date(0),
+        ),
+      },
+    })),
+  });
+  const worker = await runtime.start();
+  await worker.reconcileInterruptedRuns();
+  expect(await runtime.queue.getWaitingCount()).toBe(50);
+  await worker.reconcileInterruptedRuns();
+  expect(await runtime.queue.getWaitingCount()).toBe(51);
+  const [job] = await runtime.queue.getJobs(["waiting"], 0, 0, true);
+  await job.remove();
+  await worker.reconcileInterruptedRuns();
+  expect(await runtime.queue.getWaitingCount()).toBe(51);
 });

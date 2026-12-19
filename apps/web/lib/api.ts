@@ -59,11 +59,13 @@ export async function requestApi<T>(
   method = "GET",
   input?: unknown,
   fallback = "DevRank could not complete your request. Try again.",
+  visitor: Record<string, string> = {},
 ) {
   const pdf = input instanceof File;
   const response = await apiFetch(path, token, {
     method,
     headers: {
+      ...visitor,
       Accept: "application/json",
       ...(input !== undefined && {
         "Content-Type": pdf ? "application/pdf" : "application/json",

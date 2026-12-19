@@ -1,4 +1,5 @@
-import { exportPersonalData } from "../src/services/personalData";
+import Redis from "ioredis";
+import { streamPersonalData } from "../src/services/personalData";
 import { seedScoringRules } from "../prisma/seed";
 import { scoreCollectionRun } from "../../worker/src/scoring/persistence";
 import { attributedGithub } from "./ownershipFixture";
@@ -224,6 +225,20 @@ beforeAll(async () => {
     "2026-11-19",
     true,
   );
+});
+
+// Independent scenarios share the same fixture account. Start each with fresh windows.
+const windows = new Redis(process.env.REDIS_URL ?? "redis://127.0.0.1:56379");
+beforeEach(async () => {
+  const { userId } = await recruiterRecord("one");
+  await windows.del(
+    ...["HIRING_MUTATION", "CSV", "DISCOVERY", "COMPARISON", "CALIBRATION"].map(
+      (op) => "devrank:" + op + ":" + userId,
+    ),
+  );
+});
+afterAll(() => {
+  windows.disconnect();
 });
 
 afterAll(async () => {
@@ -1434,8 +1449,16 @@ describe("Day 25 recruiter review", () => {
       const { userId } = await prisma.candidateProfile.findUniqueOrThrow({
         where: { id: a.id },
       });
-      const activity = (await exportPersonalData(userId)).candidateProfile
-        ?.sharingActivity;
+      let json = "";
+      await streamPersonalData(userId, async (chunk) => {
+        json += chunk;
+      });
+      const activity = JSON.parse(json).candidateProfile.sharingActivity.map(
+        (entry: { action: string; createdAt: string }) => ({
+          ...entry,
+          createdAt: new Date(entry.createdAt),
+        }),
+      );
       expect(activity).toContainEqual({
         action: "disclosure.export_included",
         createdAt: expect.any(Date),

@@ -422,6 +422,7 @@ export function startCollectionWorker(options: {
     void task.finally(() => reconciliation.delete(task));
   }
   let sweeping = false;
+  let lastRunId: string | undefined;
   async function reconcileInterruptedRuns() {
     if (sweeping) return;
     sweeping = true;
@@ -429,19 +430,28 @@ export function startCollectionWorker(options: {
       // Only inspect worker-owned runs. PostgreSQL progress can lag a terminal Redis move.
       const runs = await client.collectionRun.findMany({
         where: {
+          ...(lastRunId && { id: { gt: lastRunId } }),
           status: { notIn: ["done", "failed"] },
           updatedAt: { lte: new Date(Date.now() - config.lockMs) },
           metadata: { path: ["pipeline", "queuePrefix"], equals: queuePrefix },
         },
         select: { id: true, metadata: true, status: true },
+        orderBy: { id: "asc" },
+        take: 50,
       });
+      // Advance even past a broken job. It becomes eligible again after wraparound.
+      lastRunId = runs.length === 50 ? runs[49].id : undefined;
       for (const { id, metadata, status } of runs) {
-        const job = await queue.getJob(collectionJobId(id));
-        if (job) await reconcileFailed(job);
-        else {
-          const retryAt = readCollectionState(metadata, status).state
-            .lastFailure?.retryAt;
-          await publishCollectionRun(queue, id, retryAt);
+        try {
+          const job = await queue.getJob(collectionJobId(id));
+          if (job) await reconcileFailed(job);
+          else {
+            const retryAt = readCollectionState(metadata, status).state
+              .lastFailure?.retryAt;
+            await publishCollectionRun(queue, id, retryAt);
+          }
+        } catch {
+          onError("reconciliation_error");
         }
       }
     } finally {
@@ -462,6 +472,7 @@ export function startCollectionWorker(options: {
 
   return {
     worker,
+    reconcileInterruptedRuns,
     async close() {
       clearInterval(timer);
       await worker.close();

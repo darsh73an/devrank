@@ -1,3 +1,4 @@
+import { recordRejection } from "./operationMetrics";
 import {
   CollectionEventLogSchema,
   CollectionFailureCodeSchema,
@@ -245,7 +246,16 @@ export function createCollectionService(
         },
       );
       // Commit rejection counters and penalty events before returning the HTTP error.
-      if (result.error) throw result.error;
+      if (result.error) {
+        recordRejection(
+          result.error.status === 409
+            ? "COLLECTION_ACTIVE"
+            : "code" in result.error
+              ? "COLLECTION_PENALTY"
+              : "COLLECTION_COOLDOWN",
+        );
+        throw result.error;
+      }
       const { run } = result;
       await dispatch(run, settings);
       return serializeCollectionRun(run);

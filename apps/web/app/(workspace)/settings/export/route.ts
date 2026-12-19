@@ -1,3 +1,4 @@
+import { downloadRetry } from "../../../../lib/download-retry";
 import { auth } from "@clerk/nextjs/server";
 import {
   accountSettingsApi,
@@ -20,6 +21,8 @@ export async function GET() {
     if (!token) return message("Sign in to download your personal data.", 401);
 
     const upstream = await apiFetch(`${accountSettingsApi}/export`, token);
+    const retry = downloadRetry(upstream, headers);
+    if (retry) return retry;
     if (upstream.status === 401)
       return message("Sign in again to download your personal data.", 401);
     if (upstream.status === 429) {

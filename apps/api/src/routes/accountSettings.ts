@@ -11,7 +11,7 @@ import {
   limitNotificationPreferenceWrites,
   limitPersonalDataExports,
 } from "../middleware/recruiterRateLimit";
-import { exportPersonalData } from "../services/personalData";
+import { streamPersonalData } from "../services/personalData";
 
 const notificationResponse = ApiSuccessResponseSchema(
   NotificationPreferencesSchema,
@@ -80,10 +80,25 @@ export function createAccountSettingsRouter(
 
   router.get("/export", limitPersonalDataExports, async (req, res, next) => {
     try {
-      const data = await exportPersonalData(req.authUser!.id);
       res.set("Content-Security-Policy", "sandbox; default-src 'none'");
-      res.attachment("devrank-personal-data.json").json(data);
+      res.attachment("devrank-personal-data.json").type("application/json");
+      let buffer = "";
+      await streamPersonalData(req.authUser!.id, async (chunk) => {
+        if (res.destroyed) throw Error("Download closed");
+        buffer += chunk;
+        if (buffer.length < 16384) return;
+        await new Promise<void>((resolve, reject) => {
+          res.write(buffer, (error) => (error ? reject(error) : resolve()));
+        });
+        buffer = "";
+      });
+      res.end(buffer);
     } catch (error) {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      res.removeHeader("Content-Disposition");
       next(error);
     }
   });

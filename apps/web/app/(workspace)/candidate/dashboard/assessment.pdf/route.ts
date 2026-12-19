@@ -1,3 +1,4 @@
+import { downloadRetry } from "../../../../../lib/download-retry";
 import { CandidateReportQuerySchema } from "@devrank/contracts";
 import { apiFetch } from "../../../../../lib/api";
 import { getSessionToken } from "../../../../../lib/session";
@@ -22,6 +23,8 @@ export async function GET(request: Request) {
       `/api/v1/report/assessment.pdf?${query}`,
       token,
     );
+    const retry = downloadRetry(upstream, headers);
+    if (retry) return retry;
     if (upstream.status === 409) {
       const result = await upstream.json().catch(() => null);
       const message = result?.error?.message;

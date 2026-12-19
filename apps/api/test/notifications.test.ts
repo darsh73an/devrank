@@ -466,3 +466,38 @@ it("delivers support activity by role without storing private content or duplica
   ).not.toContain(privateText);
   expect(await records(other.id)).toEqual([]);
 });
+
+it("drains recovery across full batches and competing consumers with aggregate telemetry", async () => {
+  const owner = await account("candidate", settings);
+  const createdAt = new Date(Date.now() - 5000);
+  await prisma.notificationRecovery.createMany({
+    data: Array.from({ length: 127 }, (_, i) => ({
+      userId: owner.id,
+      kind: "evaluationCompleted",
+      eventKey: "evaluationCompleted:burst" + i,
+      createdAt,
+    })),
+  });
+  const { notificationBacklog } = await import("../src/services/notifications");
+  const { drainNotifications } = await import("../../worker/src/notifications");
+  const before = await notificationBacklog(prisma);
+  expect(before.recovery).toBeGreaterThanOrEqual(127);
+  expect(before.oldestPendingMs).toBeGreaterThanOrEqual(5000);
+  const first = await drainNotifications(prisma);
+  expect(first.batches).toBeGreaterThanOrEqual(3);
+  expect(first.recovered).toBeGreaterThanOrEqual(127);
+  expect(await records(owner.id)).toHaveLength(127);
+  await prisma.notificationRecovery.createMany({
+    data: Array.from({ length: 101 }, (_, i) => ({
+      userId: owner.id,
+      kind: "evaluationCompleted",
+      eventKey: "evaluationCompleted:second" + i,
+      createdAt,
+    })),
+  });
+  await Promise.all([drainNotifications(prisma), drainNotifications(prisma)]);
+  expect(await records(owner.id)).toHaveLength(228);
+  expect(
+    await prisma.notificationRecovery.count({ where: { userId: owner.id } }),
+  ).toBe(0);
+});

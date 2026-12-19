@@ -1,3 +1,4 @@
+import { visitorHeaders } from "../../../lib/visitor-headers";
 import { notFound } from "next/navigation";
 import { PLATFORM_METADATA, ScorecardTokenSchema } from "@devrank/contracts";
 import { ApiClientError, requestApi } from "../../../lib/api";
@@ -31,6 +32,10 @@ export default async function PublicScorecardPage({
       `/api/v1/public/scorecards/${token}`,
       undefined,
       publicScorecardResponse,
+      "GET",
+      undefined,
+      undefined,
+      await visitorHeaders(),
     );
   } catch (error) {
     if (error instanceof ApiClientError && error.status === 404) notFound();

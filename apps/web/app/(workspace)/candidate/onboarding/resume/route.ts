@@ -1,3 +1,4 @@
+import { downloadRetry } from "../../../../../lib/download-retry";
 import { apiFetch } from "../../../../../lib/api";
 import { getSessionToken } from "../../../../../lib/session";
 import { candidatePath } from "../data";
@@ -7,6 +8,8 @@ export async function GET() {
   const token = await getSessionToken();
   try {
     const response = await apiFetch(`${candidatePath}/resume`, token);
+    const retry = downloadRetry(response, headers);
+    if (retry) return retry;
     if (!response.ok)
       return new Response("Resume is unavailable.", {
         status: response.status,

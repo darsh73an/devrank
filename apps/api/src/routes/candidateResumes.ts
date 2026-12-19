@@ -1,3 +1,4 @@
+import { limits } from "../middleware/recruiterRateLimit";
 import { recordOnFinish } from "../services/disclosures";
 import { Router, raw, type RequestHandler, type Response } from "express";
 import {
@@ -41,6 +42,9 @@ const checkUpload: RequestHandler = (req, res, next) => {
         status: 400,
       }),
     );
+  next();
+};
+const readUpload: RequestHandler = (req, res, next) => {
   raw({ type: "application/pdf", limit: resumeMaxBytes(), inflate: false })(
     req,
     res,
@@ -57,20 +61,28 @@ function sendPdf(res: Response, content: Buffer) {
 }
 
 export const candidateResumeRouter = Router();
-candidateResumeRouter.post("/", checkUpload, async (req, res, next) => {
-  try {
-    if (!Buffer.isBuffer(req.body) || !req.body.length)
-      throw Object.assign(new Error("PDF body is required"), { status: 400 });
-    const data = await uploadCandidateResume(req.authUser!.id, req.body);
-    res
-      .status(201)
-      .json(
-        uploadResponse.parse({ success: true, data, requestId: req.requestId }),
+candidateResumeRouter.post(
+  "/",
+  checkUpload,
+  limits.upload,
+  readUpload,
+  async (req, res, next) => {
+    try {
+      if (!Buffer.isBuffer(req.body) || !req.body.length)
+        throw Object.assign(new Error("PDF body is required"), { status: 400 });
+      const data = await uploadCandidateResume(req.authUser!.id, req.body);
+      res.status(201).json(
+        uploadResponse.parse({
+          success: true,
+          data,
+          requestId: req.requestId,
+        }),
       );
-  } catch (error) {
-    next(error);
-  }
-});
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 const statusResponse = ApiSuccessResponseSchema(ResumeStatusSchema);
 candidateResumeRouter.get("/status", async (req, res, next) => {
   try {
@@ -83,7 +95,7 @@ candidateResumeRouter.get("/status", async (req, res, next) => {
   }
 });
 
-candidateResumeRouter.get("/", async (req, res, next) => {
+candidateResumeRouter.get("/", limits.resume, async (req, res, next) => {
   try {
     sendPdf(res, await getCandidateResume(req.authUser!.id));
   } catch (error) {
@@ -109,6 +121,7 @@ export function createRecruiterResumeRouter(
     auth,
     requireOnboardingComplete,
     requireRole("recruiter"),
+    limits.resume,
     async (req, res, next) => {
       try {
         const id = IdSchema.safeParse(req.params.candidateProfileId).data;

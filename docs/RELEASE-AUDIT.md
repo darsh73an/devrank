@@ -73,14 +73,11 @@ Before release, complete the [deployment checklist](../README.md#production-depl
 
 ## Benchmarks
 
+These Day 30 counts are historical. The [R5 rerun](R5-OPERATIONS.md#controlled-queue-checks) checks the current conflict-to-penalty transition and verifies worker output after reconciliation.
+
 Complete the local setup first to install dependencies, generate Prisma, and build the shared contracts. Use an isolated, migrated local database and Redis logical database or instance. The harness creates uniquely named candidates and queue namespaces and removes its fixtures afterward. It upserts the four scoring policies and leaves those policies installed. Keep GitHub credentials unset during these runs. Both modes use the real candidate route, PostgreSQL admission, Redis, BullMQ, and the worker. The bearer identity resolver uses fixture identities and the app synchronizes those subjects through PostgreSQL. Upstream stand-ins return HTTP on loopback and receive no real credentials.
 
-```bash
-export DATABASE_URL='postgresql://devrank:devrank@127.0.0.1:55432/devrank?schema=public'
-export REDIS_URL='redis://127.0.0.1:56379/13'
-npm run benchmark -- cache
-npm run benchmark -- concurrency
-```
+Follow the [isolated service checks and commands](R5-OPERATIONS.md#controlled-queue-checks) before running either workload.
 
 **Environment.** 29 November 2026, Linux x86-64 with 12 logical CPUs visible, Node.js 22.22.1, PostgreSQL 16.16, Redis 7.4.12, BullMQ 6.7.10. The database was a dedicated local audit database created on the existing local PostgreSQL container. Redis used logical database 13. Measurements use baseline revision `6974a7a` plus the Day 30 working-tree changes.
 

@@ -781,3 +781,21 @@ describe("administrative collection DLQ", () => {
     });
   });
 });
+
+it("transitions on the configured rejection and keeps a fixed penalty deadline", async () => {
+  const label = "custom-transition";
+  await candidate(label);
+  const target = makeApp(prefix, redisUrl, { abuseMaxRejections: 3 });
+  const submit = () => post(label, target).send({});
+  await submit().expect(202);
+  for (let i = 0; i < 2; i++) {
+    const conflict = await submit().expect(409);
+    expect(conflict.body.error.message).toContain("already in progress");
+  }
+  const limited = await submit().expect(429);
+  expect(limited.body.error.message).toContain("Too many collection attempts");
+  const again = await submit().expect(429);
+  expect(again.body.error.details.retryAt).toBe(
+    limited.body.error.details.retryAt,
+  );
+});
