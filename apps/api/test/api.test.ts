@@ -1,6 +1,7 @@
 import request from "supertest";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { seedDatabase } from "../prisma/seed";
+import * as fleet from "../src/collection/workerCapabilities";
+import { seedScoringRules, seedDatabase } from "../prisma/seed";
 import { app } from "../src";
 import { pool, prisma } from "../src/db";
 
@@ -33,10 +34,25 @@ describe("health endpoints", () => {
     expect(response.text).not.toContain("sensitive-malformed-content");
   });
 
-  it("reports database readiness", async () => {
-    const response = await request(app).get("/ready");
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({ status: "ready" });
+  it("reports readiness only with an active worker and complete scoring rules", async () => {
+    await seedScoringRules(prisma);
+    const probe = vi
+      .spyOn(fleet, "readWorkerFleet")
+      .mockResolvedValue({ online: false, authorized: false });
+    try {
+      await request(app).get("/ready").expect(503, { status: "unready" });
+      probe.mockResolvedValue({ online: true, authorized: false });
+      const response = await request(app).get("/ready");
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: "ready" });
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("CLERK_SECRET_KEY", "");
+      await request(app).get("/ready").expect(503, { status: "unready" });
+      await request(app).get("/health").expect(200, { status: "ok" });
+    } finally {
+      vi.unstubAllEnvs();
+      probe.mockRestore();
+    }
   });
 
   it("reports unready when PostgreSQL is unavailable", async () => {

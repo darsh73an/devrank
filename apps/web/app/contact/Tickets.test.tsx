@@ -53,3 +53,36 @@ it("shows the original request and time but no reply form on a resolved ticket",
   expect(markup).toContain("Where can I see the evidence?");
   expect(markup).not.toContain("Post reply");
 });
+
+it("labels staff notes and manual outcomes without implying delivery", async () => {
+  vi.mocked(apiFetch).mockResolvedValueOnce(
+    Response.json({
+      data: {
+        ...ticket,
+        status: "Open",
+        ownerId: null,
+        replies: [null, "Draft", "Failed", "StaffConfirmed"].map(
+          (guestState, i) => ({
+            guestState,
+            id: String(i),
+            administrator: true,
+            message: "Example",
+            createdAt: ticket.createdAt,
+          }),
+        ),
+      },
+    }),
+  );
+  const markup = renderToStaticMarkup(
+    await Tickets({
+      admin: true,
+      searchParams: Promise.resolve({ ticket: reference }),
+    }),
+  );
+  expect(markup).toContain("Internal note");
+  expect(markup).toContain("Guest reply draft · unsent");
+  expect(markup).toContain("Manual send failed");
+  expect(markup).toContain("Staff confirmed manual send · receipt unknown");
+  expect(markup.match(/Record manual outcome/g)).toHaveLength(2);
+  expect(markup).toContain("unverified address");
+});

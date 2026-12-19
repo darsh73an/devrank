@@ -31,7 +31,7 @@ const input = {
 afterAll(async () => {
   await prisma.supportTicket.deleteMany({ where: { subject: prefix } });
   await prisma.auditLog.deleteMany({
-    where: { actor: { clerkUserId: prefix + "staff" } },
+    where: { actor: { clerkUserId: { startsWith: prefix } } },
   });
   await prisma.user.deleteMany({
     where: { clerkUserId: { startsWith: prefix } },
@@ -187,4 +187,110 @@ it("checks the snapshot owner and component before opening a review ticket", asy
   expect(
     await prisma.candidateScore.findUnique({ where: { id: score.id } }),
   ).toEqual(score);
+});
+
+it("separates guest notes and drafts, binds outcomes to active guest tickets and requires staff confirmation", async () => {
+  const [guest, other, owned] = await Promise.all(
+    [null, null, "owner"].map((owner) =>
+      prisma.supportTicket.create({
+        data: {
+          ...input,
+          submissionKey: randomUUID(),
+          ...(owner && {
+            owner: {
+              connectOrCreate: {
+                where: { clerkUserId: prefix + owner },
+                create: { clerkUserId: prefix + owner },
+              },
+            },
+          }),
+        },
+      }),
+    ),
+  );
+  for (const label of ["manual", "reviewer"])
+    await prisma.user.create({
+      data: { clerkUserId: prefix + label, role: "admin" },
+    });
+  const path = "/admin/support/" + guest.reference;
+  const staff = (suffix: string, body: object, who = "manual", url = path) =>
+    request(app)
+      .post(url + suffix)
+      .set("Authorization", "Bearer " + who)
+      .send(body);
+  const draft = { kind: "guestDraft", message: "General guidance" };
+  await staff("/replies", draft, "owner").expect(403);
+  await staff(
+    "/replies",
+    draft,
+    "reviewer",
+    "/admin/support/" + owned.reference,
+  ).expect(404);
+  await staff("/replies", { message: "Only for staff" }).expect(200);
+  await staff("/replies", draft).expect(200);
+  const detail = await request(app)
+    .get(path)
+    .set("Authorization", "Bearer manual")
+    .expect(200);
+  const note = detail.body.data.replies.find(
+    (row: { guestState: string | null }) => !row.guestState,
+  );
+  const reply = detail.body.data.replies.find(
+    (row: { guestState: string | null }) => row.guestState === "Draft",
+  );
+  expect(reply.guestRecordedAt).toBeNull();
+  const record = {
+    replyId: reply.id,
+    confirmed: true,
+    outcome: "StaffConfirmed",
+  };
+  const outcome = "/guest-outcome";
+  await staff(outcome, record, "owner").expect(403);
+  await staff(outcome, { ...record, confirmed: false }, "reviewer").expect(400);
+  await staff(outcome, { ...record, replyId: note.id }, "reviewer").expect(409);
+  await staff(
+    outcome,
+    record,
+    "reviewer",
+    "/admin/support/" + other.reference,
+  ).expect(409);
+  await staff(outcome, { ...record, outcome: "Failed" }).expect(200);
+  expect(
+    await prisma.supportReply.findUnique({ where: { id: reply.id } }),
+  ).toMatchObject({ guestState: "Failed", guestRecordedAt: expect.any(Date) });
+  const attempts = await Promise.all([
+    staff(outcome, record),
+    staff(outcome, record),
+  ]);
+  expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(
+    await prisma.supportReply.findUnique({ where: { id: reply.id } }),
+  ).toMatchObject({
+    guestState: "StaffConfirmed",
+    guestRecordedAt: expect.any(Date),
+  });
+  const audit = await prisma.auditLog.findMany({
+    where: { entityId: guest.reference },
+    select: { action: true, metadata: true },
+  });
+  expect(audit.map((row) => row.action).sort()).toEqual([
+    "support.guest_draft",
+    "support.internal_note",
+    "support.manual_send_confirmed",
+    "support.manual_send_failed",
+  ]);
+  expect(JSON.stringify(audit)).not.toContain(draft.message);
+  expect(
+    await prisma.notificationOutbox.count({
+      where: { reference: guest.reference },
+    }),
+  ).toBe(0);
+  await request(app)
+    .get("/support/" + guest.reference)
+    .query({ email: input.email })
+    .expect(401);
+  await request(app)
+    .get("/support/" + guest.reference)
+    .set("Authorization", "Bearer owner")
+    .expect(404);
 });

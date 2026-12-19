@@ -9,6 +9,7 @@
     "apps/worker"
   ],
   "scripts": {
+    "check:config": "tsx packages/contracts/scripts/check-config.ts",
     "dev": "npm run dev --workspace=@devrank/web",
     "dev:api": "npm run dev --workspace=@devrank/api",
     "dev:worker": "npm run dev --workspace=@devrank/worker",

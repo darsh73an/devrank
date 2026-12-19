@@ -41,20 +41,32 @@ export async function updateTicket(
   const path = admin ? "/workspace/support" : "/contact/tickets";
   const token = await getSessionToken();
   const reply = data.has("message");
+  const outcome = admin && data.has("outcome");
+
   const response = await apiFetch(
     "/api/v1/" +
       (admin ? "admin/" : "") +
       "support/" +
       encodeURIComponent(reference) +
-      (reply ? "/replies" : ""),
+      (outcome ? "/guest-outcome" : reply ? "/replies" : ""),
     token,
     {
-      method: reply ? "POST" : "PATCH",
+      method: reply || outcome ? "POST" : "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
-        reply
-          ? { message: data.get("message") }
-          : { status: data.get("status"), priority: data.get("priority") },
+        outcome
+          ? {
+              replyId: data.get("replyId"),
+              outcome: data.get("outcome"),
+              confirmed: data.get("confirmed") === "yes",
+            }
+          : reply
+            ? {
+                message: data.get("message"),
+                ...(admin &&
+                  data.get("kind") === "guestDraft" && { kind: "guestDraft" }),
+              }
+            : { status: data.get("status"), priority: data.get("priority") },
       ),
     },
   );

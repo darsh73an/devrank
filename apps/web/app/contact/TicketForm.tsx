@@ -11,11 +11,13 @@ export function TicketForm({
   children,
   label,
   settings = false,
+  success = "Response saved.",
 }: {
   action: (data: FormData) => Promise<void>;
   children: ReactNode;
   label: string;
   settings?: boolean;
+  success?: string;
 }) {
   const changes = useFormChanges();
   const form = useRef<HTMLFormElement>(null);
@@ -36,7 +38,7 @@ export function TicketForm({
       () => {
         if (!settings) form.current?.reset();
         changes.markSaved();
-        return settings ? "Ticket updated." : "Response saved.";
+        return settings ? "Ticket updated." : success;
       },
     );
   }

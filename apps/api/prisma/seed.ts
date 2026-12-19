@@ -30,6 +30,8 @@ export async function seedScoringRules(client: PrismaClient): Promise<void> {
 }
 
 export async function seedDatabase(client: PrismaClient): Promise<void> {
+  if (process.env.NODE_ENV === "production")
+    throw new Error("Production seeding requires --rules-only");
   await seedScoringRules(client);
 
   await client.user.upsert({
@@ -160,7 +162,7 @@ async function main(): Promise<void> {
 
 if (require.main === module) {
   main().catch(() => {
-    console.error("Failed to seed DevRank database.");
+    console.error("Seed failed. Production requires --rules-only.");
     process.exit(1);
   });
 }

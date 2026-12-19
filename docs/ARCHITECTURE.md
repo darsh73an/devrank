@@ -20,7 +20,7 @@ The four supported role targets are SDE, Frontend, Backend, and Full Stack. Cand
 
 ## Local development
 
-Copy `.env.example` to `.env`, then run `docker compose up -d` to start PostgreSQL and Redis. Use the root npm scripts to run workspace type checks, linting, formatting checks, and builds. The API exposes `GET /health` for process liveness and `GET /ready` for PostgreSQL readiness. Worker and queue readiness require independent operational checks. The API stops accepting requests on SIGINT or SIGTERM and closes database connections after its HTTP server drains.
+Copy `.env.example` to `.env`, then run `docker compose up -d` to start PostgreSQL and Redis. Use the root npm scripts to run workspace type checks, linting, formatting checks, and builds. The API exposes `GET /health` for process liveness and `GET /ready` for dependency readiness. The latter checks PostgreSQL, migration checksums, active policies, Redis, worker heartbeat and notification query availability. Deployment configuration and detailed readiness checks are described in the [operator checklist](R6-RELEASE.md). The API stops accepting requests on SIGINT or SIGTERM and closes database connections after its HTTP server drains.
 
 ## Candidate dashboard
 
@@ -276,6 +276,6 @@ variant at `/api/v1/admin/support`. Account queries scope reads and replies to
 the synchronized Clerk user ID. Guest records have no owner. PostgreSQL stores
 messages and a unique submission digest for safe retries. Redis limits support
 writes. Staff mutations and their audit entries share a database transaction.
-Guest responses stay inside the admin workspace.
+Existing guest replies remain staff notes. Guest drafts are stored separately from notes using a nullable response state. An administrator can record an external mailbox failure or confirm a manual send against the matching active guest ticket and draft. The API sends no mail. Only admin detail includes response IDs and outcome fields. See [guest handling](R6-RELEASE.md#guest-responses-and-invitations).
 
 By default, the guest write limiter keys on the API socket peer. To use a per-client bucket behind Next.js, restrict web access to an ingress that discards incoming `X-DevRank-Client-IP` and replaces it with its verified client IP. Enable `TRUST_EDGE_CLIENT_IP=1` on Next.js. The guest support action and server-rendered public profile and scorecard pages forward a single validated address, and Express honors it only when the immediate peer matches an explicit address or CIDR from `TRUSTED_PROXY_ADDRESSES`. Any API ingress on that list must sanitize incoming forwarding headers. Leave the settings unset if that trust chain cannot be enforced and apply per-client edge throttling. Authenticated support requests use the account bucket. See the [operation inventory](R5-OPERATIONS.md#request-budgets) for account and visitor budgets.

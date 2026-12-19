@@ -70,7 +70,7 @@ npx prisma migrate deploy --config apps/api/prisma.config.ts
 npm exec --workspace=@devrank/api -- prisma db seed -- --rules-only
 ```
 
-Start `npm run dev:api`, `npm run dev:worker`, and `npm run dev` in separate terminals. The web app runs on port 3000 by default. The API runs on port 4000 with `GET /health` for liveness and `GET /ready` for PostgreSQL readiness. Local Compose binds PostgreSQL and Redis to loopback on ports 55432 and 56379. The seed command without `--rules-only` adds demo records for a disposable development database.
+Start `npm run dev:api`, `npm run dev:worker`, and `npm run dev` in separate terminals. The web app runs on port 3000 by default. The API runs on port 4000 with `GET /health` for liveness and `GET /ready` for dependency readiness, including current migrations, active rules, Redis and a worker heartbeat. Local Compose binds PostgreSQL and Redis to loopback on ports 55432 and 56379. The seed command without `--rules-only` adds demo records for a disposable development database.
 
 | Configuration | Purpose |
 | --- | --- |
@@ -108,10 +108,12 @@ Day 30 local measurements found **81.82% fewer outbound requests (55 cold, 10 wa
 
 ### Production deployment checklist
 
+Follow the [R6 release and recovery checklist](docs/R6-RELEASE.md) for service-specific configuration checks, first administrator provisioning, restore drills, rollback limits and staging evidence. Production web builds require Clerk settings and the server-side API origin. Use the development server for unconfigured local fixtures.
+
 1. Provision matching production Clerk keys and HTTPS origins. Set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` at web build time. Set `CLERK_SECRET_KEY` and `CLERK_AUTHORIZED_PARTIES` on web and API. Configure Clerk sign-in and sign-up paths, post-sign-out URL, OAuth credentials where used, and the signed user lifecycle webhook at `/api/v1/webhooks/clerk`. Supply `CLERK_WEBHOOK_SECRET` to the API. Use Clerk JWKS lookup through the secret key if the configured SDK cannot validate the instance's PEM key size. [Clerk production setup](https://clerk.com/docs/guides/development/deployment/production)
 2. Switch Clerk Dashboard to the intended instance. Open **User & authentication → User model → User permissions**, turn off **Allow users to delete their accounts**, and save. Repeat for each staging or production instance serving DevRank. Verify in an isolated Clerk test account that both the DevRank profile component and Clerk Account Portal respect the support-only deletion flow. [Clerk user model](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options#user-model)
-3. Set `DATABASE_URL`, `REDIS_URL`, and web `API_URL` explicitly. Keep PostgreSQL and Redis private, use TLS and scoped credentials, and protect backups. Keep secrets in the service secret manager. Run `npx prisma migrate deploy --config apps/api/prisma.config.ts`, confirm migration status and drift, then seed scoring rules with `npm exec --workspace=@devrank/api -- prisma db seed -- --rules-only`. Apply the notification recovery migration before starting the new worker or API.
-4. Start the built web, API, and worker independently with `npm exec --workspace=@devrank/web -- next start`, `node apps/api/dist/index.js`, and `node apps/worker/dist/index.js`. Check `/health` for API liveness and `/ready` for database readiness. Monitor Redis, BullMQ backlog and failures, and delivery and recovery age separately. Allow services to drain on shutdown.
+3. Set `DATABASE_URL`, `REDIS_URL`, and web `API_URL` explicitly. Keep PostgreSQL and Redis private, use TLS and scoped credentials, and protect backups. Keep secrets in the service secret manager. Run `npx prisma migrate deploy --config apps/api/prisma.config.ts`, confirm migration status and drift, then on a fresh installation seed scoring rules with `npm exec --workspace=@devrank/api -- prisma db seed -- --rules-only`. Apply all pending migrations, including `20261219000000_guest_response`, before starting the new worker or API.
+4. Start the worker and API with `node apps/worker/dist/index.js` and `node apps/api/dist/index.js`. Check `/health` for API liveness and `/ready` for dependency readiness. Run `node apps/api/dist/ops/readiness.js` privately. Start web with `npm exec --workspace=@devrank/web -- next start`. Monitor Redis, BullMQ backlog and failures, and delivery and recovery age separately. Allow services to drain on shutdown.
 5. Allowlist hosts and redirect origins at HTTPS ingress. Keep API CORS closed for the same-origin web architecture. Verify private no-store headers, Clerk-compatible browser security headers, and edge rate limits for auth, public links and uploads. Enable guest client forwarding only through the configured trust chain. Redact Clerk tokens, shared link IDs and personal data from infrastructure logs. [Guest support proxy setup](docs/ARCHITECTURE.md#support-tickets)
 6. Complete candidate, recruiter and admin smoke tests with isolated provider-backed accounts, including password and MFA flows where enabled, session revocation and expiry, logout, invitation acceptance and the account deletion request. Exercise a controlled queue interruption, Postgres reconnect, and guest throttling through the deployed ingress before release. [Release checks and limitations](docs/RELEASE-AUDIT.md)
 
@@ -125,4 +127,7 @@ Use `/contact` for private support. Signed-in users can track conversations at
 `/contact/tickets`. Filter by category, status or search by subject or reference.
 Open a ticket to see its conversation and reply while it is open or in progress.
 Administrators manage the queue at `/workspace/support`. Guest submissions
-receive a reference on screen and have no online tracking or email delivery.
+receive a reference on screen and have no online tracking or automated email.
+Staff can save internal notes and guest reply drafts, then record a failed or
+staff-confirmed send through an approved external mailbox. See the
+[manual response procedure](docs/R6-RELEASE.md#guest-responses-and-invitations).

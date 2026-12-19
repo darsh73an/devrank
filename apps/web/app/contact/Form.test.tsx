@@ -62,3 +62,12 @@ it("prefills the account, selects the support category, and preserves a failed d
     vi.unstubAllGlobals();
   }
 });
+
+it("explains manual guest follow-up before submission", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const markup = renderToStaticMarkup(
+    <ContactForm name="" email="" signedIn={false} />,
+  );
+  expect(markup).toContain("Staff may reply manually by email");
+  expect(markup).toContain("no automated email or online tracking");
+});

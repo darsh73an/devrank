@@ -67,3 +67,30 @@ it("reports an unconfirmed submission when the response has no valid ticket refe
     error: "The ticket could not be confirmed. Try again.",
   });
 });
+
+it("records a confirmed mailbox outcome with no message or recipient override", async () => {
+  const form = new FormData();
+  form.set("replyId", "draft-id");
+  form.set("outcome", "StaffConfirmed");
+  form.set("confirmed", "yes");
+  form.set("email", "ignored@example.test");
+  const reference = crypto.randomUUID();
+  vi.mocked(apiFetch).mockResolvedValueOnce(
+    new Response(null, { status: 409 }),
+  );
+  await expect(updateTicket(true, reference, form)).rejects.toThrow(
+    "could not be updated",
+  );
+  expect(apiFetch).toHaveBeenLastCalledWith(
+    "/api/v1/admin/support/" + reference + "/guest-outcome",
+    "account-token",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        replyId: "draft-id",
+        outcome: "StaffConfirmed",
+        confirmed: true,
+      }),
+    }),
+  );
+});

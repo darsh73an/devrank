@@ -40,6 +40,9 @@
   },
   "scripts": {
     "postinstall": "prisma generate",
+    "first-admin": "tsx src/ops/firstAdmin.ts",
+    "readiness": "tsx src/ops/readiness.ts",
+    "restore:check": "bash scripts/restore-check.sh",
     "dev": "tsx watch src/index.ts",
     "prebuild": "prisma generate",
     "build": "tsc -p tsconfig.json",

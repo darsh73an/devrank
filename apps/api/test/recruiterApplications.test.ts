@@ -75,6 +75,11 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => {
+  // The concurrent notification suite may hold an outbox row and need its
+  // recipient. Finish outbox cleanup before locking users for cascade deletion.
+  await prisma.notificationOutbox.deleteMany({
+    where: { user: { clerkUserId: { startsWith: prefix } } },
+  });
   await prisma.user.deleteMany({
     where: { clerkUserId: { startsWith: prefix } },
   });

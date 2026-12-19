@@ -643,13 +643,21 @@ model SupportTicket {
   @@index([createdAt])
 }
 
+enum GuestResponseState {
+  Draft
+  Failed
+  StaffConfirmed
+}
+
 model SupportReply {
-  id            String        @id @default(cuid())
-  reference     String
-  ticket        SupportTicket @relation(fields: [reference], references: [reference], onDelete: Cascade)
-  administrator Boolean
-  message       String
-  createdAt     DateTime      @default(now())
+  id              String              @id @default(cuid())
+  reference       String
+  ticket          SupportTicket       @relation(fields: [reference], references: [reference], onDelete: Cascade)
+  administrator   Boolean
+  message         String
+  createdAt       DateTime            @default(now())
+  guestState      GuestResponseState?
+  guestRecordedAt DateTime?
 
   @@index([reference, createdAt])
 }

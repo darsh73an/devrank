@@ -1,4 +1,7 @@
+import { requireDeployment } from "@devrank/contracts";
 import type { NextConfig } from "next";
+
+requireDeployment("web", process.env);
 
 const sharedProfileHeaders = [
   { key: "Cache-Control", value: "private, no-store" },

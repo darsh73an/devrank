@@ -1,3 +1,4 @@
+import { deploymentIssues } from "@devrank/contracts";
 import { announceWorkerCapabilities } from "@devrank/api/collection";
 import {
   authorizedLeetCodeFromEnv,
@@ -15,10 +16,15 @@ import { startNotificationDelivery } from "./notifications";
 import { createOpenAIFeedback } from "./scoring/openAIFeedback";
 
 async function main() {
+  const missing = deploymentIssues("worker", process.env);
+  if (process.env.NODE_ENV === "production" && missing.length) {
+    console.error("Missing or invalid worker settings", missing);
+    process.exitCode = 1;
+    return;
+  }
   const config = configFromEnv();
   const authorizedLeetCode = authorizedLeetCodeFromEnv();
-  if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL?.trim())
-    throw new Error("REDIS_URL is required in production");
+
   const url = process.env.REDIS_URL ?? "redis://127.0.0.1:56379";
   const connection = new Redis(url, { maxRetriesPerRequest: null });
   const control = new Redis(url, {
@@ -86,6 +92,7 @@ async function main() {
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
+    await client.$queryRaw`SELECT 1`;
     await runtime.worker.waitUntilReady();
     if (!closing) {
       stopAnnouncing = announceWorkerCapabilities(

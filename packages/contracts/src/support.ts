@@ -56,3 +56,14 @@ export const supportQuery = z
   })
   .strict();
 export const ticketReference = z.string().uuid();
+
+export const guestDraft = supportReply.extend({
+  kind: z.literal("guestDraft"),
+});
+export const guestOutcome = z
+  .object({
+    replyId: z.string().min(1).max(128),
+    outcome: z.enum(["StaffConfirmed", "Failed"]),
+    confirmed: z.literal(true),
+  })
+  .strict();

@@ -25,3 +25,4 @@ export * from "./candidateDashboard";
 export * from "./platformCapabilities";
 
 export * from "./jobSkills";
+export * from "./deployment";

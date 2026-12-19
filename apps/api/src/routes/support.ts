@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { Router, type RequestHandler, type Request } from "express";
 import {
+  guestDraft,
+  guestOutcome,
   supportChange,
   supportQuery,
   supportReply,
@@ -200,7 +202,17 @@ export function createSupportRouter(
           message: true,
           replies: {
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            select: { administrator: true, message: true, createdAt: true },
+            ...(!administrator && { where: { guestState: null } }),
+            select: {
+              administrator: true,
+              message: true,
+              createdAt: true,
+              ...(administrator && {
+                id: true,
+                guestState: true,
+                guestRecordedAt: true,
+              }),
+            },
           },
         },
       });
@@ -213,26 +225,39 @@ export function createSupportRouter(
     limitSupportWrites,
     route(async (req, res) => {
       const reference = ticketReference.parse(req.params.reference);
-      const { message } = supportReply.parse(req.body);
+      const draft = administrator && req.body?.kind === "guestDraft";
+      const { message } = draft
+        ? guestDraft.parse(req.body)
+        : supportReply.parse(req.body);
       await prisma.$transaction(async (tx) => {
         const updated = await tx.supportTicket.updateMany({
           where: {
             reference,
             ...scope(req),
+            ...(draft && { ownerId: null }),
             status: { in: ["Open", "InProgress"] },
           },
           data: { updatedAt: new Date() },
         });
         if (!updated.count) throw fail(404, "Active ticket not found");
         const reply = await tx.supportReply.create({
-          data: { reference, message, administrator },
+          data: {
+            reference,
+            message,
+            administrator,
+            ...(draft && { guestState: "Draft" as const }),
+          },
           select: { id: true, ticket: { select: { ownerId: true } } },
         });
         if (administrator)
           await tx.auditLog.create({
             data: {
               actorUserId: req.authUser!.id,
-              action: "support.reply",
+              action: reply.ticket.ownerId
+                ? "support.reply"
+                : draft
+                  ? "support.guest_draft"
+                  : "support.internal_note",
               entityType: "SupportTicket",
               entityId: reference,
             },
@@ -262,6 +287,59 @@ export function createSupportRouter(
       });
     }),
   );
+  if (administrator)
+    supportRouter.post(
+      "/:reference/guest-outcome",
+      limitSupportWrites,
+      route(async (req, res) => {
+        const reference = ticketReference.parse(req.params.reference);
+        const { replyId, outcome } = guestOutcome.parse(req.body);
+        await prisma.$transaction(async (tx) => {
+          const ticket = await tx.supportTicket.updateMany({
+            where: {
+              reference,
+              ownerId: null,
+              status: { in: ["Open", "InProgress"] },
+            },
+            data: { updatedAt: new Date() },
+          });
+          if (!ticket.count) throw fail(404, "Active guest ticket not found");
+          const changed = await tx.supportReply.updateMany({
+            where: {
+              id: replyId,
+              reference,
+              administrator: true,
+              guestState: {
+                in: outcome === "Failed" ? ["Draft"] : ["Draft", "Failed"],
+              },
+            },
+            data: { guestState: outcome, guestRecordedAt: new Date() },
+          });
+          if (!changed.count)
+            throw fail(
+              409,
+              "Reload the guest draft before recording an outcome.",
+            );
+          await tx.auditLog.create({
+            data: {
+              actorUserId: req.authUser!.id,
+              action:
+                outcome === "StaffConfirmed"
+                  ? "support.manual_send_confirmed"
+                  : "support.manual_send_failed",
+              entityType: "SupportTicket",
+              entityId: reference,
+              metadata: { replyId },
+            },
+          });
+        });
+        res.json({
+          success: true,
+          requestId: req.requestId,
+          data: { reference },
+        });
+      }),
+    );
   supportRouter.patch(
     "/:reference",
     requireRole("admin"),

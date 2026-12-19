@@ -79,6 +79,7 @@ export function ContactForm({
         ) : (
           <p className="text-sm text-foreground-muted">
             Save this reference. Guest requests have no online ticket tracking.
+            Staff may follow up manually at the address you provided.
           </p>
         )}
       </section>
@@ -213,6 +214,13 @@ export function ContactForm({
         </label>
         <input hidden name="website" tabIndex={-1} autoComplete="off" />
       </fieldset>
+      {!signedIn && (
+        <p className="text-sm text-foreground-muted">
+          Staff may reply manually by email. There is no automated email or
+          online tracking for guests. Check your address. Sign in before
+          submitting private account questions.
+        </p>
+      )}
       {signedIn && !email && (
         <Alert variant="warning">
           Verify your primary email in{" "}

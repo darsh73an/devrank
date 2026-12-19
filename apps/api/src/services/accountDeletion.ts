@@ -57,6 +57,11 @@ export async function eraseAccount(
       ...profile.pipelineEntries.map((e) => e.id),
       ...profile.collectionRuns.map((r) => r.id),
     );
+  // Keep the installation closed to another bootstrap after account erasure.
+  await tx.auditLog.updateMany({
+    where: { action: "admin.bootstrap", entityId: userId },
+    data: { entityId: "removed" },
+  });
   await tx.auditLog.deleteMany({
     where: { OR: [{ actorUserId: userId }, { entityId: { in: ids } }] },
   });

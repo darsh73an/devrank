@@ -24,7 +24,19 @@ type Ticket = {
   ownerId?: string | null;
   createdAt: string;
   message: string;
-  replies: { message: string; administrator: boolean; createdAt: string }[];
+  replies: {
+    id?: string;
+    guestState?: "Draft" | "Failed" | "StaffConfirmed" | null;
+    guestRecordedAt?: string | null;
+    message: string;
+    administrator: boolean;
+    createdAt: string;
+  }[];
+};
+const guestLabel = {
+  StaffConfirmed: "Staff confirmed manual send · receipt unknown",
+  Failed: "Manual send failed",
+  Draft: "Guest reply draft · unsent",
 };
 const displayStatus = (value: string) =>
   value === "InProgress" ? "In Progress" : value;
@@ -64,6 +76,8 @@ export async function Tickets({
       });
   const body = res?.ok ? (await res.json()).data : null;
   const ticket: Ticket = body;
+  const guest = admin && ticket?.ownerId === null;
+  const active = ["Open", "InProgress"].includes(ticket?.status);
   const selects = [
     ["category", supportCategory.options],
     ["status", supportStatus.options],
@@ -156,7 +170,7 @@ export async function Tickets({
                 <p className="text-foreground-muted">
                   {ticket.ownerId
                     ? "Authenticated account"
-                    : "Guest submission. Responses are stored internally without email delivery."}
+                    : "Guest submission · unverified address. DevRank sends no email. Save a draft, then use the approved support mailbox. Check the address and sent folder first. Ask for verification before discussing private matters. Never forward the original message, links or secrets."}
                 </p>
               </div>
             )}
@@ -173,19 +187,25 @@ export async function Tickets({
               </div>
               <p className="whitespace-pre-wrap">{ticket.message}</p>
             </article>
-            {!ticket.replies.length && <p>No replies yet.</p>}
+            {!ticket.replies.length && (
+              <p>{guest ? "No notes or drafts yet." : "No replies yet."}</p>
+            )}
             {ticket.replies.map((r, i) => (
               <article
-                key={i}
+                key={r.id ?? i}
                 className="space-y-2 rounded-lg border border-line p-4 text-sm"
               >
                 <div className="flex flex-wrap justify-between gap-2">
                   <strong>
-                    {r.administrator
-                      ? "DevRank support"
-                      : admin
-                        ? "Submitter"
-                        : "You"}
+                    {guest
+                      ? r.guestState
+                        ? guestLabel[r.guestState]
+                        : "Internal note"
+                      : r.administrator
+                        ? "DevRank support"
+                        : admin
+                          ? "Submitter"
+                          : "You"}
                   </strong>
                   <time
                     className="text-foreground-muted"
@@ -195,19 +215,70 @@ export async function Tickets({
                   </time>
                 </div>
                 <p className="whitespace-pre-wrap">{r.message}</p>
+                {guest && r.guestRecordedAt && (
+                  <p>
+                    Outcome recorded{" "}
+                    {new Date(r.guestRecordedAt).toLocaleString()}
+                  </p>
+                )}
+                {guest &&
+                  active &&
+                  r.id &&
+                  (r.guestState === "Draft" || r.guestState === "Failed") && (
+                    <TicketForm
+                      action={updateTicket.bind(null, true, ref)}
+                      label="Record manual outcome"
+                      success="Manual outcome recorded. DevRank sent no email."
+                    >
+                      <input type="hidden" name="replyId" value={r.id} />
+                      <label>
+                        External mailbox outcome
+                        <select name="outcome" defaultValue="" required>
+                          <option value="" disabled>
+                            Select an outcome
+                          </option>
+                          <option value="StaffConfirmed">
+                            I sent this reply to the listed address
+                          </option>
+                          {r.guestState === "Draft" && (
+                            <option value="Failed">The send failed</option>
+                          )}
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          required
+                          name="confirmed"
+                          value="yes"
+                        />
+                        I checked the external mailbox and confirm this record.
+                      </label>
+                    </TicketForm>
+                  )}
               </article>
             ))}
-            {["Open", "InProgress"].includes(ticket.status) ? (
+            {guest && active && (
               <TicketForm
-                label={
-                  admin && !ticket.ownerId
-                    ? "Save internal response"
-                    : "Post reply"
-                }
+                action={updateTicket.bind(null, true, ref)}
+                label="Save guest reply draft"
+                success="Draft saved. Send manually outside DevRank."
+              >
+                <input type="hidden" name="kind" value="guestDraft" />
+                <label>
+                  Guest reply draft (no automatic email)
+                  <textarea name="message" required maxLength={6000} />
+                </label>
+              </TicketForm>
+            )}
+            {active ? (
+              <TicketForm
+                success={guest ? "Internal note saved." : undefined}
+                label={guest ? "Save internal note" : "Post reply"}
                 action={updateTicket.bind(null, admin, ref)}
               >
                 <label>
-                  Reply
+                  {guest ? "Internal note (staff only)" : "Reply"}
                   <textarea name="message" required maxLength={6000} />
                 </label>
               </TicketForm>

@@ -40,7 +40,7 @@ export function announceWorkerCapabilities(
   };
 }
 
-export async function readWorkerCapabilities(
+export async function readWorkerFleet(
   url = process.env.REDIS_URL ?? "redis://127.0.0.1:56379",
 ) {
   const redis = new Redis(url, {
@@ -54,13 +54,21 @@ export async function readWorkerCapabilities(
   try {
     await redis.connect();
     const active = await redis.zrangebyscore(key, `(${Date.now()}`, "+inf");
-    return platformCapabilities(
-      active.length > 0 &&
+    return {
+      online: active.length > 0,
+      authorized:
+        active.length > 0 &&
         active.every((member) => member.startsWith("authorized:")),
-    );
-  } catch {
-    return platformCapabilities();
+    };
   } finally {
     redis.disconnect();
+  }
+}
+
+export async function readWorkerCapabilities(url?: string) {
+  try {
+    return platformCapabilities((await readWorkerFleet(url)).authorized);
+  } catch {
+    return platformCapabilities();
   }
 }

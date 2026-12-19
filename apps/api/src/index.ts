@@ -1,3 +1,5 @@
+import { requireDeployment } from "@devrank/contracts";
+import { ready } from "./services/readiness";
 import express from "express";
 import { isIP } from "node:net";
 import { pool, prisma } from "./db";
@@ -86,7 +88,8 @@ app.get("/health", (_request, response) => {
 
 app.get("/ready", async (_request, response) => {
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    if (!(await ready()))
+      return response.status(503).json({ status: "unready" });
     response.json({ status: "ready" });
   } catch {
     response.status(503).json({ status: "unready" });
@@ -98,22 +101,7 @@ app.use(errorHandler);
 if (require.main === module) {
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("PORT must be an integer between 1 and 65535");
-  if (process.env.NODE_ENV === "production") {
-    for (const key of [
-      "REDIS_URL",
-      "CLERK_SECRET_KEY",
-      "CLERK_AUTHORIZED_PARTIES",
-      "CLERK_WEBHOOK_SECRET",
-    ]) {
-      if (!process.env[key]?.trim())
-        throw new Error(`${key} is required in production`);
-    }
-    for (const party of process.env.CLERK_AUTHORIZED_PARTIES!.split(",")) {
-      const origin = URL.parse(party.trim());
-      if (origin?.protocol !== "https:" || origin.origin !== party.trim())
-        throw new Error("CLERK_AUTHORIZED_PARTIES requires HTTPS origins");
-    }
-  }
+  requireDeployment("api", process.env);
   pool.on("error", () => console.error("API database connection error."));
   const server = app.listen(port, () => {
     console.log(`DevRank API listening on port ${port}`);
