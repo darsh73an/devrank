@@ -1,5 +1,7 @@
 # Production improvement release audit
 
+See the [R7 release report](R7-RELEASE.md) for the current audit decisions, measured benchmark results and outstanding staging checks. The runs below are historical.
+
 ## Day 7 verification boundary
 
 The full local suite passed 718 tests with disposable PostgreSQL and Redis. Fixture coverage spans developer-first onboarding, profile editing and publication, platform ownership, BullMQ evaluation progress and retries, assessment comparison, downloads, notifications, settings and support. Recruiter and admin fixtures cover applications, verified-email invitations, owned jobs, discovery, comparisons, pipeline, moderation and operational access. A locally signed Clerk-shaped fixture verifies rejection of pending and expired bearer sessions. Provider settings and real identities were outside this run.

@@ -670,16 +670,17 @@ export function ComparisonView({ result }: { result: Comparison }) {
           ? "Overall scores shown use a compatible scoring policy."
           : "Read available evidence for each candidate. There are too few usable overall scores for an overall comparison."}
       </p>
-      {candidates.length > 2 && (
-        <p className={`text-xs ${muted}`}>
-          Scroll the table to reach additional candidates on narrow screens.
-        </p>
-      )}
+      <p
+        className={`text-xs ${muted} ${candidates.length === 2 ? "sm:hidden" : ""}`}
+      >
+        Scroll sideways or focus the table and use the arrow keys to see all
+        candidates.
+      </p>
       <Table
         label="Side-by-side candidate comparison"
         className={
           candidates.length === 2
-            ? "table-fixed [&_th]:whitespace-normal [&_td]:px-1.5 [&_th]:px-1.5 sm:[&_td]:px-3 sm:[&_th]:px-3"
+            ? "min-w-96 table-fixed [&_th]:whitespace-normal [&_td]:px-1.5 [&_th]:px-1.5 sm:[&_td]:px-3 sm:[&_th]:px-3"
             : undefined
         }
       >
@@ -864,7 +865,7 @@ export function DiscoveryView({
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [result, setResult] = useState<Comparison>();
-  const operation = useOperation();
+  const operation = useOperation({ inline: true });
   const query = {
     tab: "discovery",
     job: job?.id,

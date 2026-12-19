@@ -1154,3 +1154,14 @@ Focused reruns passed 74 tests (60 API, 12 web and 2 worker). An intermediate fo
 Final repository validation passed 808 tests in 68 files (18 contracts, 161 web, 316 API, 313 worker), zero failures and zero skips. Typecheck, lint, format check, isolated production build and `git diff --check` passed. The PostgreSQL driver emitted overlapping-query deprecation warnings. Next.js warned about Webpack cache serialization and ESLint plugin detection.
 
 Before deployment, apply the migration, verify configuration and ingress, provision the first administrator under operator control and test real Clerk redirects, signed lifecycle webhooks and support-only deletion in staging. Approve and provision the mailbox, backup schedule, retention, recovery objectives and monitoring. No real identity, provider, email, production restoration or deployment was exercised.
+
+## R7 audit repair — UI and release rehearsal
+
+Started from clean `8b75942` on 19 December. The [release report](docs/R7-RELEASE.md) covers all 33 entries, screenshots, test boundaries, timings, release decisions and assigned manual checks. The December 18 result is historical.
+
+- **L2 fixed locally.** At 320 and 375 px the two-candidate table split row labels. At 390 they fit narrowly. Kept the existing focusable table region, gave two profiles a 24rem minimum and added visible keyboard guidance. Checked both blind candidates, long skills, arrows, mobile through desktop and both themes without document overflow.
+- **L3 fixed locally.** Axe flagged the standalone notification list. A named section now encloses the list, preserving individual status and alert roles. Keyboard dismissal moves to a neighboring notice or restores prior focus. Comparison and retry failures now have one announcement source each. Ten fixture and eight public release-page axe scans returned zero violations. Human screen-reader checks remain pending.
+
+Final checks passed with **809 tests, 0 failures, 0 skips** across 68 files, typecheck, lint, formatting, isolated production build and diff check. A missing generated Prisma client, a Toast formatting warning and an interrupted suite were resolved before the final run. The signed lifecycle tests, scoring reproduction, real queue benchmarks, recovery and populated migration and restore drills used disposable stores and synthetic records. No R7 migration. No existing database or Next output changes, staging, deployment or live provider use.
+
+Local synthetic demonstration only. Controlled staging requires operator authorization and isolation. Hold beta, real hiring and unrestricted production. H8 remains open without independent reviews. Retention, support delivery, ingress, deployed recovery and capacity still require owner verification.

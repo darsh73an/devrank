@@ -1,14 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Alert } from "../../../components/ui";
+import { notify } from "../../../components/ui/Toast";
 import { ConfirmAction } from "../../../components/ui/ConfirmAction";
 import { useOperation } from "../../../lib/use-operation";
 import { retryCollection } from "./actions";
 
 export function RetryJob({ id, run }: { id: string; run: string }) {
   const router = useRouter();
-  const operation = useOperation();
+  const operation = useOperation({ inline: true });
   return (
     <div className="space-y-2">
       <ConfirmAction
@@ -23,16 +23,13 @@ export function RetryJob({ id, run }: { id: string; run: string }) {
             () => retryCollection(id),
             () => {
               router.refresh();
-              return "Evaluation retry queued.";
+              notify("success", "Evaluation retry queued.");
             },
           )
         }
       >
         Retry job
       </ConfirmAction>
-      {operation.message?.error && (
-        <Alert variant="error">{operation.message.text}</Alert>
-      )}
     </div>
   );
 }

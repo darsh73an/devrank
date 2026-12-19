@@ -10,6 +10,7 @@ import {
   shortlist,
   updateEntry,
 } from "./actions";
+import { ToastRegion } from "../../../../components/ui/Toast";
 import { CalibrationView } from "./Calibration";
 import { DiscoveryView, Dossier } from "./Discovery";
 import { EntryEditor } from "./EntryEditor";
@@ -148,13 +149,16 @@ it("requests a job-scoped comparison and renders missing, unavailable and observ
     .mockResolvedValueOnce({ data: comparison });
   await act(() =>
     root.render(
-      <DiscoveryView
-        job={job}
-        blind
-        filters={{}}
-        items={candidates}
-        meta={meta}
-      />,
+      <>
+        <ToastRegion />
+        <DiscoveryView
+          job={job}
+          blind
+          filters={{}}
+          items={candidates}
+          meta={meta}
+        />
+      </>,
     ),
   );
   expect(button("Compare selected")?.disabled).toBe(true);
@@ -164,6 +168,7 @@ it("requests a job-scoped comparison and renders missing, unavailable and observ
   await act(() => choices[0].click());
   await act(() => choices[1].click());
   await click("Compare selected");
+  expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
   expect(compare).toHaveBeenCalledWith({
     jobId: job.id,
     candidateIds: [
@@ -181,6 +186,13 @@ it("requests a job-scoped comparison and renders missing, unavailable and observ
   await click("Compare selected");
   const table = container.querySelector(
     '[aria-label="Side-by-side candidate comparison"]',
+  );
+  expect(table?.getAttribute("role")).toBe("region");
+  expect(table?.getAttribute("tabindex")).toBe("0");
+  expect(table?.previousElementSibling?.textContent).toContain("Scroll");
+  expect(table?.querySelectorAll('th[scope="col"]')).toHaveLength(3);
+  expect(table?.querySelector("table")?.classList.contains("min-w-96")).toBe(
+    true,
   );
   for (const label of ["Missing", "Unavailable", "Observed zero", "Formula 2"])
     expect(table?.textContent).toContain(label);

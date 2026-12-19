@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
 
 type Tone = "success" | "error" | "warning" | "info" | "loading";
@@ -27,7 +27,7 @@ function ToastItem({
   dismiss,
 }: {
   notice: Notice;
-  dismiss: (key: string) => void;
+  dismiss: (key: string, button?: HTMLButtonElement) => void;
 }) {
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -60,7 +60,7 @@ function ToastItem({
         type="button"
         className="grid size-8 shrink-0 place-items-center rounded hover:bg-surface-muted"
         aria-label="Dismiss notification"
-        onClick={() => dismiss(notice.key)}
+        onClick={(event) => dismiss(notice.key, event.currentTarget)}
       >
         ×
       </button>
@@ -70,11 +70,15 @@ function ToastItem({
 
 export function ToastRegion() {
   const [items, setItems] = useState<Notice[]>([]);
-  const dismiss = useCallback(
-    (key: string) =>
-      setItems((previous) => previous.filter((item) => item.key !== key)),
-    [],
-  );
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const dismiss = useCallback((key: string, button?: HTMLButtonElement) => {
+    if (button && button === document.activeElement) {
+      const row = button.closest("li");
+      const neighbor = row?.nextElementSibling ?? row?.previousElementSibling;
+      (neighbor?.querySelector("button") ?? returnFocus.current)?.focus();
+    }
+    setItems((previous) => previous.filter((item) => item.key !== key));
+  }, []);
   useEffect(() => {
     function receive(e: Event) {
       const item = (e as CustomEvent<Notice>).detail;
@@ -97,10 +101,20 @@ export function ToastRegion() {
     return () => window.removeEventListener(eventName, receive);
   }, []);
   return (
-    <ol aria-label="Notifications" className="toast-region">
-      {items.map((item) => (
-        <ToastItem key={item.key} notice={item} dismiss={dismiss} />
-      ))}
-    </ol>
+    <section
+      aria-label="Notifications"
+      onFocus={(event) => {
+        const from = event.relatedTarget;
+        if (!event.currentTarget.contains(from)) {
+          returnFocus.current = from instanceof HTMLElement ? from : null;
+        }
+      }}
+    >
+      <ol className="toast-region">
+        {items.map((item) => (
+          <ToastItem key={item.key} notice={item} dismiss={dismiss} />
+        ))}
+      </ol>
+    </section>
   );
 }

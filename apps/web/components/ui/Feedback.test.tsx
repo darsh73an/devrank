@@ -44,6 +44,37 @@ it("coalesces duplicate toasts, expires transient notices independently and keep
   expect(host.querySelector("li")).toBeNull();
 });
 
+it("groups notifications without nesting live regions or stealing focus", async () => {
+  vi.useFakeTimers();
+  await act(() =>
+    root.render(
+      <>
+        <button>Save</button>
+        <ToastRegion />
+      </>,
+    ),
+  );
+  const save = host.querySelector("button")!;
+  save.focus();
+  await act(() => {
+    notify("info", "Checking");
+    notify("error", "Retry");
+    notify("error", "Retry");
+  });
+  expect(document.activeElement).toBe(save);
+  const region = host.querySelector('section[aria-label="Notifications"]');
+  expect(region?.querySelectorAll('ol [role="status"]')).toHaveLength(1);
+  expect(region?.querySelectorAll('ol [role="alert"]')).toHaveLength(1);
+  expect(host.querySelector("[aria-live]")).toBeNull();
+  const close = region!.querySelectorAll("button")[1];
+  await act(() => close.focus());
+  await act(() => vi.advanceTimersByTime(9000));
+  expect(document.activeElement).toBe(close);
+  await act(() => close.click());
+  expect(host.querySelector("li")).toBeNull();
+  expect(document.activeElement).toBe(save);
+});
+
 it("requires confirmation, supports cancellation and blocks repeat requests during retry", async () => {
   let finish: (value: { data: boolean }) => void = () => {};
   const run = vi
