@@ -5,7 +5,7 @@ import { PageHeader, PageMain } from "../components/ui/PageLayout";
 export default function NotFound() {
   return (
     <>
-      <PublicNav minimal />
+      <PublicNav variant="minimal" />
       <PageMain className="max-w-xl">
         <section className="ui-card space-y-4 p-4 sm:p-5">
           <PageHeader

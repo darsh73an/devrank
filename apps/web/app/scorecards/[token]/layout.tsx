@@ -8,7 +8,7 @@ export default function ScorecardLayout({
 }) {
   return (
     <div className="flex min-h-svh flex-col">
-      <PublicNav minimal />
+      <PublicNav variant="shared" />
       <div className="grow">{children}</div>
       <PublicFooter />
     </div>

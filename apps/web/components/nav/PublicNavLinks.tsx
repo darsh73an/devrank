@@ -44,7 +44,12 @@ export function PublicNavDrawer({ signedIn }: { signedIn: boolean }) {
         <nav className="public-drawer-links" aria-label="Main navigation">
           <PublicNavLinks onNavigate={close} />
           {signedIn && (
-            <Link href="/workspace" className="nav-link" onNavigate={close}>
+            <Link
+              href="/workspace"
+              prefetch={false}
+              className="nav-link"
+              onNavigate={close}
+            >
               Workspace
             </Link>
           )}

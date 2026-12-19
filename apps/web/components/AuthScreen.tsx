@@ -8,7 +8,7 @@ export function AuthScreen({ mode }: { mode: "sign-in" | "sign-up" }) {
   const signingIn = mode === "sign-in";
   return (
     <>
-      <PublicNav minimal />
+      <PublicNav variant="minimal" />
       <main
         id="main-content"
         tabIndex={-1}

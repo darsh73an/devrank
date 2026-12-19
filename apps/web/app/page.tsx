@@ -44,6 +44,7 @@ export default async function HomePage() {
               <div className="mt-6 flex flex-wrap gap-2.5">
                 <Link
                   className="action action-primary"
+                  prefetch={false}
                   href={signedIn ? "/workspace" : "/sign-up"}
                 >
                   {signedIn ? "Open workspace" : "Start your evaluation"}
@@ -51,6 +52,7 @@ export default async function HomePage() {
                 </Link>
                 <Link
                   className="action action-secondary"
+                  prefetch={false}
                   href="/become-a-recruiter"
                 >
                   Become a recruiter
@@ -135,6 +137,7 @@ export default async function HomePage() {
               </p>
               <Link
                 className="action action-secondary"
+                prefetch={false}
                 href={signedIn ? "/workspace" : "/sign-up"}
               >
                 {signedIn ? "Open workspace" : "Create a developer account"}
@@ -149,6 +152,7 @@ export default async function HomePage() {
               </p>
               <Link
                 className="action action-secondary"
+                prefetch={false}
                 href="/become-a-recruiter"
               >
                 Apply for recruiting access
