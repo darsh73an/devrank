@@ -1,4 +1,5 @@
 "use client";
+import { notify } from "../../../../components/ui/Toast";
 import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import { Tooltip } from "../../../../components/ui/Tooltip";
 import { useFormChanges, useUnsavedChanges } from "../../../../lib/unsaved";
@@ -563,9 +564,14 @@ export function PlatformSteps({
                               linkAccount({ platform, handle: account.handle }),
                             (updated) => {
                               onAccount(updated);
-                              return updated.isVerified
-                                ? "GitLab ownership verified."
-                                : "No matching verified GitLab identity found.";
+                              if (
+                                platformOwnershipStatus(updated) === "verified"
+                              )
+                                return "GitLab ownership verified.";
+                              notify(
+                                "warning",
+                                "No matching verified GitLab identity found. Connect GitLab in Sign-in & devices and check that the usernames match.",
+                              );
                             },
                           )
                         }

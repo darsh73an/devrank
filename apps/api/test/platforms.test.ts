@@ -80,7 +80,11 @@ const auth = createRequireAuth({
     ...(label === "oauth"
       ? {
           updatedAtMs: 100,
-          gitlab: { handle: "lab_user", providerId: "123456" },
+          gitlab: {
+            handle: "lab_user",
+            providerId: "123456",
+            externalAccountId: "eac_lab",
+          },
           verifiedGithubHandle: githubHandle,
           githubProviderId: "fixture-github",
         }
@@ -189,6 +193,40 @@ describe("candidate platform API", () => {
         .isVerified,
     ).toBe(false);
     await remove("other", platform);
+  });
+  it("clears the previous GitLab sync when a username changes numeric owner", async () => {
+    const input = { platform: "gitlab", handle: "lab_user" };
+    const { id } = accountFrom(await link("oauth", input));
+    const previous = await prisma.platformAccount.update({
+      where: { id },
+      data: { providerId: "987654", lastSyncedAt: new Date() },
+    });
+    const current = accountFrom(await link("oauth", input));
+    expect(current).toMatchObject({ isVerified: true, lastSyncedAt: null });
+    const row = await prisma.platformAccount.findUniqueOrThrow({
+      where: { id },
+    });
+    expect(row.providerId).toBe("123456");
+    expect(row.proofId).not.toBe(previous.proofId);
+    await remove("oauth", "gitlab");
+  });
+  it("rotates legacy GitLab proof once on an explicit connection check", async () => {
+    const input = { platform: "gitlab", handle: "lab_user" };
+    const { id } = accountFrom(await link("oauth", input));
+    const where = { id };
+    const previous = await prisma.platformAccount.update({
+      where,
+      data: { clerkExternalAccountId: null, lastSyncedAt: new Date() },
+    });
+    expect(accountFrom(await link("oauth", input)).lastSyncedAt).toBeNull();
+    const renewed = await prisma.platformAccount.findUniqueOrThrow({ where });
+    expect(renewed.clerkExternalAccountId).toBe("eac_lab");
+    expect(renewed.proofId).not.toBe(previous.proofId);
+    accountFrom(await link("oauth", input));
+    expect(
+      (await prisma.platformAccount.findUniqueOrThrow({ where })).proofId,
+    ).toBe(renewed.proofId);
+    await remove("oauth", "gitlab");
   });
   it("rejects a GitLab link authenticated before a newer disconnect", async () => {
     const subject = prefix + "oauth";

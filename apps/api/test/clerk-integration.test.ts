@@ -403,3 +403,82 @@ it("revokes GitLab proof on signed disconnect and ignores stale deliveries", asy
     await prisma.clerkSyncState.deleteMany({ where: { subject: identity } });
   }
 });
+
+it("revokes GitLab proof when a replacement Clerk connection arrives before its disconnect", async () => {
+  const subject = "gitlab-" + randomUUID();
+  const user = await prisma.user.create({
+    data: { clerkUserId: subject, candidateProfile: { create: {} } },
+    include: { candidateProfile: true },
+  });
+  const where = { candidateProfileId: user.candidateProfile!.id };
+  const handle = "lab_" + randomUUID().slice(0, 8);
+  let externalAccountId = "eac_first";
+  const platform = express().use(
+    requestId,
+    express.json(),
+    (req, _res, next) => {
+      req.authUser = {
+        id: user.id,
+        clerkUserId: subject,
+        role: "candidate",
+        onboardingComplete: true,
+        name: null,
+        email: null,
+        clerkUpdatedAtMs: base + 3,
+        gitlab: { handle, providerId: "78123", externalAccountId },
+      };
+      next();
+    },
+    createPlatformRouter(),
+    errorHandler,
+  );
+  const link = async () => {
+    const res = await request(platform)
+      .put("/")
+      .send({ platform: "gitlab", handle })
+      .expect(200);
+    expect(res.body.data.isVerified).toBe(true);
+    expect(JSON.stringify(res.body)).not.toContain(externalAccountId);
+    return prisma.platformAccount.findFirstOrThrow({ where });
+  };
+  const update = (offset: number, connection?: string) =>
+    send({
+      type: "user.updated",
+      timestamp: base + offset,
+      data: {
+        id: subject,
+        external_accounts: connection
+          ? [
+              {
+                id: connection,
+                provider: "oauth_gitlab",
+                provider_user_id: "78123",
+                username: handle,
+                verification: { status: "verified" },
+              },
+            ]
+          : [],
+      },
+    }).expect(200);
+  try {
+    const original = await link();
+    await update(1, externalAccountId);
+    expect((await link()).proofId).toBe(original.proofId);
+    externalAccountId = "eac_second";
+    await update(3, externalAccountId);
+    await update(2);
+    expect(await prisma.platformAccount.findFirst({ where })).toMatchObject({
+      isVerified: false,
+      ownershipEndedAt: expect.any(Date),
+      lastSyncedAt: null,
+    });
+    const renewed = await link();
+    expect(renewed.proofId).not.toBe(original.proofId);
+    externalAccountId = "eac_third";
+    expect((await link()).proofId).not.toBe(renewed.proofId);
+  } finally {
+    await prisma.auditLog.deleteMany({ where: { actorUserId: user.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+    await prisma.clerkSyncState.deleteMany({ where: { subject } });
+  }
+});

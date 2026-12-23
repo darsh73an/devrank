@@ -40,6 +40,7 @@ const eventSchema = z.object({
     external_accounts: z
       .array(
         z.object({
+          id: z.string().optional(),
           provider: z.string(),
           provider_user_id: z.string().optional(),
           username: z.string().nullable().optional(),
@@ -185,11 +186,6 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
             user.role === "candidate" &&
             data.external_accounts !== undefined
           ) {
-            const gitlab = data.external_accounts.find((account) =>
-              ["gitlab", "oauth_gitlab"].includes(
-                account.provider.toLowerCase(),
-              ),
-            );
             const candidate = await lockCandidateProfile(tx, user.id);
             if (candidate) {
               const current = await tx.platformAccount.findUnique({
@@ -200,17 +196,27 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
                   },
                 },
               });
+              // A reconnect can overtake the disconnect. Match the original
+              // Clerk connection even when the GitLab user ID is unchanged.
               if (
                 current?.isVerified &&
                 current.proofSource === "clerk" &&
-                (!gitlab ||
-                  (gitlab.verification !== undefined &&
-                    gitlab.verification?.status !== "verified") ||
-                  (gitlab.provider_user_id !== undefined &&
-                    gitlab.provider_user_id !== current.providerId) ||
-                  (gitlab.username !== undefined &&
-                    gitlab.username?.toLowerCase() !==
-                      current.handle.toLowerCase()))
+                !data.external_accounts.some(
+                  (account) =>
+                    ["gitlab", "oauth_gitlab"].includes(
+                      account.provider.toLowerCase(),
+                    ) &&
+                    (account.id === undefined ||
+                      !current.clerkExternalAccountId ||
+                      account.id === current.clerkExternalAccountId) &&
+                    (account.verification === undefined ||
+                      account.verification?.status === "verified") &&
+                    (account.provider_user_id === undefined ||
+                      account.provider_user_id === current.providerId) &&
+                    (account.username === undefined ||
+                      account.username?.toLowerCase() ===
+                        current.handle.toLowerCase()),
+                )
               )
                 await tx.platformAccount.update({
                   where: { id: current.id },

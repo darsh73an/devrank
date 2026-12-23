@@ -265,3 +265,48 @@ it("uses the shared theme preference and follows system appearance changes", asy
   });
   expect(document.documentElement.classList.contains("light")).toBe(true);
 });
+
+it.each([false, true])(
+  "reports GitLab OAuth verification accurately when isVerified is %s",
+  async (isVerified) => {
+    const gitlab = {
+      ...account,
+      platform: "gitlab" as const,
+      profileUrl: "https://gitlab.com/existing-handle",
+      verifiedAt: null,
+      isVerified: false,
+      lastSyncedAt: null,
+    };
+    await act(() => root.render(<ConnectedSettings initial={[gitlab]} />));
+    vi.mocked(linkAccount).mockResolvedValueOnce({
+      data: {
+        ...gitlab,
+        isVerified,
+        ownershipStatus: isVerified ? "verified" : "linked",
+        verifiedAt: isVerified ? account.verifiedAt : null,
+      },
+    });
+    const notices: { tone: string; message: string }[] = [];
+    const listen = (event: Event) =>
+      notices.push((event as CustomEvent).detail);
+    window.addEventListener("devrank:toast", listen);
+    try {
+      await click("Check GitLab OAuth");
+      expect(notices).toEqual([
+        expect.objectContaining({
+          tone: isVerified ? "success" : "warning",
+          message: expect.stringContaining(
+            isVerified
+              ? "GitLab ownership verified"
+              : "No matching verified GitLab identity found",
+          ),
+        }),
+      ]);
+      expect(host.textContent?.includes("Check GitLab OAuth")).toBe(
+        !isVerified,
+      );
+    } finally {
+      window.removeEventListener("devrank:toast", listen);
+    }
+  },
+);

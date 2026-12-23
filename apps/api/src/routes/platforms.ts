@@ -156,6 +156,9 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
               ? req.authUser!.gitlab?.providerId
               : req.authUser!.githubProviderId,
             authorizedLeetCode,
+            platform === "gitlab"
+              ? identity.gitlab?.externalAccountId
+              : undefined,
           );
           if (input.platform === "github" && account.isVerified)
             await tx.candidateProfile.update({

@@ -21,7 +21,7 @@ export type AuthenticatedUser = {
   verifiedGithubHandle?: string;
   githubProviderId?: string;
   clerkUpdatedAtMs?: number;
-  gitlab?: { handle: string; providerId: string };
+  gitlab?: { handle: string; providerId: string; externalAccountId: string };
 };
 
 export function requestId(req: Request, res: Response, next: NextFunction) {

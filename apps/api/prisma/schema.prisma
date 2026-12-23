@@ -306,6 +306,7 @@ model RecruiterProfile {
 model PlatformAccount {
   proofSource String?
   providerId String?
+  clerkExternalAccountId String?
   proofId String?
   proofExpiresAt DateTime?
   ownershipEndedAt DateTime?

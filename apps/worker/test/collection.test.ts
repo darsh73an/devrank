@@ -1951,6 +1951,79 @@ describe("GitLab public repository collection", () => {
       ).detectedSignals,
     ).not.toHaveProperty("ownershipProofId");
   });
+  it("stops before listing a reassigned GitLab username with a different numeric ID", async () => {
+    const gitlab = fixture();
+    const runtime = await setup({ gitlab }, { attempts: 1 }, cacheTtls);
+    await runtime.start();
+    const id = await candidate({
+      platformAccounts: [{ ...account, providerId: "43" }],
+    });
+    cleanups.push(async () => {
+      await prisma.platformAccount.deleteMany({
+        where: { candidateProfileId: id },
+      });
+    });
+    const run = await evaluateRun(runtime, id);
+    const where = { collectionRunId: run.id };
+    expect(gitlab).toHaveBeenCalledTimes(1);
+    expect(await prisma.platformSnapshot.count({ where })).toBe(0);
+    expect(await prisma.repositoryEvidence.count({ where })).toBe(0);
+    expect(await runtime.cacheKeys("repository")).toHaveLength(0);
+  });
+  it("isolates GitLab analysis on same-row proof renewal and consent regrant", async () => {
+    const gitlab = fixture();
+    const runtime = await setup({ gitlab }, { attempts: 1 }, cacheTtls);
+    await runtime.start();
+    const id = await candidate({ platformAccounts: [account] });
+    const where = { candidateProfileId: id };
+    cleanups.push(async () => {
+      await prisma.platformAccount.deleteMany({ where });
+    });
+    await evaluateRun(runtime, id);
+    await prisma.platformAccount.updateMany({
+      where,
+      data: {
+        isVerified: false,
+        lastSyncedAt: null,
+        ownershipEndedAt: new Date(),
+      },
+    });
+    await prisma.platformAccount.updateMany({
+      where,
+      data: {
+        isVerified: true,
+        verifiedAt: new Date(),
+        ownershipEndedAt: null,
+        proofId: "new-proof",
+      },
+    });
+    const fresh = await evaluateRun(runtime, id);
+    expect(callsAt(gitlab, /blobs/)).toBe(2);
+    expect(
+      (
+        await prisma.repositoryEvidence.findFirstOrThrow({
+          where: { collectionRunId: fresh.id },
+        })
+      ).detectedSignals,
+    ).toMatchObject({ ownershipProofId: "new-proof" });
+    await prisma.candidateConsent.updateMany({
+      where,
+      data: { granted: false },
+    });
+    const requests = gitlab.mock.calls.length;
+    const denied = await createRun(id);
+    await runtime.enqueue(denied.id);
+    expect((await terminal(denied.id, "failed")).state.lastFailure?.code).toBe(
+      "consent_required",
+    );
+    expect(gitlab).toHaveBeenCalledTimes(requests);
+    await prisma.candidateConsent.updateMany({
+      where,
+      data: { granted: true },
+    });
+    await evaluateRun(runtime, id);
+    expect(callsAt(gitlab, /blobs/)).toBe(3);
+  });
   it("stops before listing GitLab projects if consent is withdrawn", async () => {
     const id = await candidate({ platformAccounts: [account] });
     const gitlab = vi.fn<typeof fetch>(async () => {

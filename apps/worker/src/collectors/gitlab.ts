@@ -36,7 +36,8 @@ const project = z.object({
     .refine((name) => name !== "." && name !== "..")
     .nullish(),
   star_count: count,
-  forks_count: count,
+  // Public issue-only projects may omit both default_branch and forks_count.
+  forks_count: count.optional(),
   description: z.string().nullable(),
   last_activity_at: IsoDateTimeSchema,
 });
@@ -96,6 +97,7 @@ export async function collectGitlab(
     candidateProfileId: string;
     collectionRunId: string;
     handle: string;
+    expectedProviderId?: string | null;
   },
   fetchHttp: typeof fetch,
   cache?: RepositoryAnalysisCache,
@@ -145,17 +147,27 @@ export async function collectGitlab(
     }
     return { rows, complete: false };
   }
-  const { handle, ...scope } = input;
+  const { handle, expectedProviderId, ...scope } = input;
   const [profile] = parse(
     user.array().max(1),
     await get("/users?username=" + encodeURIComponent(handle)),
   );
   if (!profile) throw new GithubRequestError(404);
-  if (profile.username.toLowerCase() !== handle.toLowerCase()) throw invalid();
+  // A recycled username must not populate even the private analysis cache.
+  if (
+    profile.username.toLowerCase() !== handle.toLowerCase() ||
+    (expectedProviderId != null && String(profile.id) !== expectedProviderId)
+  )
+    throw invalid();
   const projects = await list(
     `/users/${profile.id}/projects?visibility=public&order_by=last_activity_at&sort=desc`,
     project
-      .pick({ id: true, path_with_namespace: true, namespace: true })
+      .pick({
+        id: true,
+        path_with_namespace: true,
+        namespace: true,
+        owner: true,
+      })
       .extend({ visibility: z.string().optional() }),
     3,
   );
@@ -189,6 +201,7 @@ export async function collectGitlab(
       p.id !== listing.id ||
       p.path_with_namespace !== listing.path_with_namespace ||
       p.visibility !== "public" ||
+      (listing.owner && listing.owner.id !== profile.id) ||
       (p.owner && p.owner.id !== profile.id) ||
       (!personal && (!p.owner || p.namespace || listing.namespace)) ||
       p.path_with_namespace !== profile.username + "/" + p.path
@@ -197,6 +210,7 @@ export async function collectGitlab(
       continue;
     }
     if (p.forked_from_project || !p.default_branch) continue;
+    if (p.forks_count === undefined) throw invalid();
     // REST can omit forked_from_project even on a fork. Do not infer
     // originality from that omission or accept a moved/replaced project.
     const query = `{project(fullPath:${JSON.stringify(p.path_with_namespace)}){id fullPath isForked}}`;

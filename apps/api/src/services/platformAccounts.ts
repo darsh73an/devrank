@@ -84,6 +84,7 @@ export async function linkPlatformAccount(
   verifiedProviderHandle?: string,
   providerId?: string,
   authorizedLeetCode = false,
+  clerkExternalAccountId?: string,
 ) {
   const { platform } = input;
   const { handle, profileUrl } = normalizePlatformAccount(
@@ -97,7 +98,8 @@ export async function linkPlatformAccount(
   const existing = await tx.platformAccount.findUnique({ where });
   const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase();
   const oauthVerified =
-    (platform === "github" || platform === "gitlab") &&
+    (platform === "github" ||
+      (platform === "gitlab" && !!clerkExternalAccountId)) &&
     Boolean(providerId?.trim()) &&
     verifiedProviderHandle?.toLowerCase() === handle.toLowerCase();
   const existingVerified = !!existing && hasDirectOwnership(existing);
@@ -105,7 +107,9 @@ export async function linkPlatformAccount(
     sameHandle &&
     existingVerified &&
     (platform === "gitlab"
-      ? oauthVerified && existing.providerId === providerId
+      ? oauthVerified &&
+        existing.providerId === providerId &&
+        existing.clerkExternalAccountId === clerkExternalAccountId
       : !oauthVerified ||
         existing.proofSource === "challenge" ||
         existing.providerId === providerId);
@@ -120,11 +124,15 @@ export async function linkPlatformAccount(
     );
   const manualStats =
     input.manualStats ?? (sameHandle ? undefined : Prisma.DbNull);
+  const proofChanged =
+    !sameHandle || newProof || (existingVerified && !retainProof);
   const state = {
-    ...(!sameHandle || newProof || (existingVerified && !retainProof)
+    ...(proofChanged
       ? {
           proofSource: newProof ? "clerk" : null,
           providerId: newProof ? providerId : null,
+          clerkExternalAccountId:
+            newProof && platform === "gitlab" ? clerkExternalAccountId : null,
           proofId: newProof ? randomUUID() : null,
           proofExpiresAt: null,
           ownershipEndedAt: newProof
@@ -150,7 +158,10 @@ export async function linkPlatformAccount(
       sameHandle && !oauthVerified ? existing.verificationToken : null,
     verificationExpiresAt:
       sameHandle && !oauthVerified ? existing.verificationExpiresAt : null,
-    lastSyncedAt: sameHandle ? existing.lastSyncedAt : null,
+    lastSyncedAt:
+      sameHandle && (platform !== "gitlab" || !proofChanged)
+        ? existing.lastSyncedAt
+        : null,
   };
   const account = await tx.platformAccount.upsert({
     where,

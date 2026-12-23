@@ -1,3 +1,5 @@
+import { Webhook } from "svix";
+import { createWebhooksRouter } from "../src/routes/webhooks";
 import Redis from "ioredis";
 import { streamPersonalData } from "../src/services/personalData";
 import { seedScoringRules } from "../prisma/seed";
@@ -2109,9 +2111,9 @@ it("uses the timestamp and metrics of the proof-bound coding row and rechecks it
   });
 });
 
-it("publishes only proof-bound GitLab projects and withdraws them on unlink", async () => {
+async function publishedGitlab(label: string) {
   await seedScoringRules(prisma);
-  const label = "gitlab-review";
+
   const { id: candidateProfileId } = await reviewCandidate(label);
   const { id: collectionRunId } = await prisma.collectionRun.create({
     data: { candidateProfileId, status: "done" },
@@ -2252,10 +2254,127 @@ it("publishes only proof-bound GitLab projects and withdraws them on unlink", as
       }).expect(200)
     ).body.data,
   ).toContainEqual(expect.objectContaining({ candidateProfileId }));
+  return { account, detail, handle, candidateProfileId };
+}
+
+it("publishes only proof-bound GitLab projects and withdraws them on unlink", async () => {
+  const { account, detail } = await publishedGitlab("gitlab-review");
   await prisma.platformAccount.delete({ where: { id: account.id } });
   expect(await detail()).toMatchObject({
     overallScore: null,
     verifiedPlatforms: [],
     topSkills: [],
   });
+});
+
+it("withdraws recruiter evidence on signed GitLab disconnect and keeps it withheld after reconnect", async () => {
+  const label = "gitlab-disconnect";
+  const subject = actor(label);
+  const { account, detail, handle, candidateProfileId } =
+    await publishedGitlab(label);
+  const currentObservations = async () =>
+    (
+      await request(app)
+        .get("/api/v1/candidate/dashboard")
+        .set(headers(label))
+        .expect(200)
+    ).body.data.observations;
+  const where = { id: account.id };
+  const now = new Date();
+  const version = now.getTime();
+  await prisma.platformAccount.update({ where, data: { lastSyncedAt: now } });
+  const secret = "whsec_" + Buffer.from(randomUUID()).toString("base64");
+  vi.stubEnv("CLERK_WEBHOOK_SECRET", secret);
+  const hook = express().use(
+    requestId,
+    express.raw({ type: "application/json" }),
+    createWebhooksRouter(),
+    errorHandler,
+  );
+  const id = randomUUID();
+  const payload = JSON.stringify({
+    type: "user.updated",
+    timestamp: version,
+    data: { id: subject, updated_at: version, external_accounts: [] },
+  });
+  try {
+    await request(hook)
+      .post("/clerk")
+      .set("Content-Type", "application/json")
+      .set("svix-id", id)
+      .set("svix-timestamp", String(Math.floor(version / 1000)))
+      .set("svix-signature", new Webhook(secret).sign(id, now, payload))
+      .send(payload)
+      .expect(200);
+    expect(await prisma.platformAccount.findUnique({ where })).toMatchObject({
+      isVerified: false,
+      ownershipEndedAt: expect.any(Date),
+      lastSyncedAt: null,
+    });
+    const withheld = {
+      overallScore: null,
+      verifiedPlatforms: [],
+      topSkills: [],
+    };
+    expect(await detail()).toMatchObject(withheld);
+    expect(await currentObservations()).toEqual([]);
+    expect(
+      (
+        await getCandidates({
+          verifiedPlatform: "gitlab",
+          blindReview: false,
+        }).expect(200)
+      ).body.data,
+    ).not.toContainEqual(expect.objectContaining({ candidateProfileId }));
+    await consent(label, "data_collection", false).expect(200);
+    await consent(label, "recruiter_discovery", false).expect(200);
+    const reconnect = createRequireAuth({
+      resolveToken: async () => ({
+        userId: subject,
+        email: null,
+        name: null,
+        updatedAtMs: version + 1,
+        gitlab: {
+          handle,
+          providerId: account.providerId!,
+          externalAccountId: "eac_reconnected",
+        },
+      }),
+    });
+    const candidateApp = express().use(
+      requestId,
+      express.json(),
+      createCandidateRouter(reconnect),
+      errorHandler,
+    );
+    await request(candidateApp)
+      .put("/platforms")
+      .set(headers(label))
+      .send({ platform: "gitlab", handle })
+      .expect(200);
+    const renewed = await prisma.platformAccount.findUniqueOrThrow({ where });
+    expect(renewed).toMatchObject({
+      isVerified: true,
+      proofId: expect.any(String),
+      lastSyncedAt: null,
+    });
+    expect(renewed.proofId).not.toBe(account.proofId);
+    expect(await currentObservations()).toEqual([]);
+    expect(
+      (await request(app).get(consentPath).set(headers(label)).expect(200)).body
+        .data.permissions,
+    ).toMatchObject({ data_collection: false, recruiter_discovery: false });
+    await request(app)
+      .get(candidates + "/" + candidateProfileId)
+      .set(headers())
+      .expect(404);
+    await consent(label, "data_collection", true).expect(200);
+    await consent(label, "recruiter_discovery", true).expect(200);
+    expect(await detail()).toMatchObject(withheld);
+    expect(await currentObservations()).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+    await prisma.clerkSyncState.deleteMany({ where: { subject } });
+    await prisma.clerkDelivery.deleteMany({ where: { id } });
+  }
 });

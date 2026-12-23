@@ -191,7 +191,7 @@ export function createEvidenceCollection(options: {
           case "gitlab":
             await onScanStart();
             repositoryCollection = await collectGitlab(
-              input,
+              { ...input, expectedProviderId: account.providerId },
               transport.wrap(platform, transports.gitlab),
               (repo, load) =>
                 cache.remember(

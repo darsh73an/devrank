@@ -93,6 +93,13 @@ export async function getCandidateDashboard(userId: string) {
           AND snapshot."collectionMethod" = 'auto_fetched'
           AND snapshot."fetchedAt" >= account."createdAt"
           AND lower(snapshot."normalizedMetrics"->>'handle') = lower(account.handle)
+          -- A GitLab username can survive revocation or move to a new owner.
+          -- Keep exploratory observations separate from proof-bound counts.
+          AND (account.platform <> 'gitlab' OR CASE WHEN account."isVerified"
+            THEN snapshot."normalizedMetrics"->>'ownershipProofId' = account."proofId"
+            ELSE snapshot."normalizedMetrics"->>'ownershipProofId' IS NULL
+              AND (account."ownershipEndedAt" IS NULL OR snapshot."fetchedAt" >= account."ownershipEndedAt")
+          END)
           AND (
             jsonb_typeof(snapshot."normalizedMetrics"->'publicRepositoryCount') = 'number'
             OR (account.platform='gitlab' AND jsonb_typeof(snapshot."normalizedMetrics"->'eligibleRepositoryCount') = 'number')

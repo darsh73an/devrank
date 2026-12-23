@@ -13,7 +13,7 @@ export type ClerkIdentity = {
   imageUrl?: string;
   verifiedGithubHandle?: string;
   githubProviderId?: string;
-  gitlab?: { handle: string; providerId: string };
+  gitlab?: AuthenticatedUser["gitlab"];
   updatedAtMs?: number;
 };
 export type AuthDependencies = {
@@ -74,12 +74,14 @@ async function resolveClerkToken(token: string): Promise<ClerkIdentity> {
   return {
     userId,
     ...(gitlab?.username &&
-    gitlab.providerUserId &&
+    gitlab.id &&
+    typeof gitlab.providerUserId === "string" &&
     /^[1-9]\d*$/.test(gitlab.providerUserId)
       ? {
           gitlab: {
             handle: gitlab.username,
             providerId: gitlab.providerUserId,
+            externalAccountId: gitlab.id,
           },
         }
       : {}),
