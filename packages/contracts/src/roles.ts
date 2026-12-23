@@ -136,6 +136,8 @@ export const PlatformSchema = z.enum([
   "atcoder",
   "gfg",
   "codechef",
+  "gitlab",
+  "hackerrank",
 ]);
 export type Platform = z.infer<typeof PlatformSchema>;
 
@@ -165,6 +167,19 @@ function defaultPlatformSupport(platform: Platform) {
 }
 
 export const PLATFORM_METADATA: Record<Platform, PlatformMetadata> = {
+  gitlab: {
+    platform: "gitlab",
+    displayName: "GitLab",
+    ...defaultPlatformSupport("gitlab"),
+    buildProfileUrl: (handle) => `https://gitlab.com/${encodeHandle(handle)}`,
+  },
+  hackerrank: {
+    platform: "hackerrank",
+    displayName: "HackerRank",
+    ...defaultPlatformSupport("hackerrank"),
+    buildProfileUrl: (handle) =>
+      `https://www.hackerrank.com/profile/${encodeHandle(handle)}`,
+  },
   github: {
     platform: "github",
     displayName: "GitHub",

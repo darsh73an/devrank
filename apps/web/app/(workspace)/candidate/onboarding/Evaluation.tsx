@@ -330,7 +330,7 @@ export function Evaluation({
                   {account?.manualStats && (
                     <span className="mr-2">Saved for next evaluation</span>
                   )}
-                  {account && platform !== "github" ? (
+                  {account && platform !== "github" && platform !== "gitlab" ? (
                     <Button
                       type="button"
                       size="sm"

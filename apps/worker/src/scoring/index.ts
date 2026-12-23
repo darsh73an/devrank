@@ -144,7 +144,7 @@ type Repository = RepositoryEvidenceSet["repositories"][number];
 const projectQualityFloor = 12;
 
 function bestRepository(
-  catalog: RepositoryEvidenceSet,
+  catalog: RepositoryEvidenceSet["activity"],
   evaluate: (repo: Repository) => number,
   incomplete: (repo: Repository) => boolean,
   basis: string,
@@ -186,7 +186,7 @@ function projectIncomplete(repo: Repository) {
 }
 
 function scoreGithubActivity(
-  catalog: RepositoryEvidenceSet,
+  catalog: RepositoryEvidenceSet["activity"],
   version: ScoringVersion,
 ): ComponentScore {
   const dayMs = 86_400_000;
@@ -263,7 +263,7 @@ function repositoryScores(
       "implementation depth",
       version,
     ),
-    githubActivity: scoreGithubActivity(catalog, version),
+    githubActivity: scoreGithubActivity(catalog.activity, version),
     frameworkRepos: withSignal(
       "frontend_framework",
       65,

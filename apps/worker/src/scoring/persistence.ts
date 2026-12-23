@@ -151,8 +151,13 @@ export function scoreCollectionRun(
     const platformInputs = platforms.filter((row) =>
       matchesAccount(row.normalizedMetrics, row.platform),
     );
+    function host(row: { repoUrl: string }) {
+      return row.repoUrl.startsWith("https://gitlab.com/")
+        ? ("gitlab" as const)
+        : ("github" as const);
+    }
     const repositoryInputs = repos.filter((row) =>
-      matchesAccount(row.detectedSignals, "github"),
+      matchesAccount(row.detectedSignals, host(row)),
     );
     const accounts = new Map(
       platformAccounts.map((account) => [account.platform, account]),
@@ -168,7 +173,7 @@ export function scoreCollectionRun(
         fetched: row.collectionMethod === "auto_fetched",
       })),
       ...repositoryInputs.map((row) => ({
-        platform: "github" as const,
+        platform: host(row),
         evidence: row.detectedSignals,
         fetched: true,
       })),
@@ -254,9 +259,9 @@ export function scoreCollectionRun(
         ),
         repositories: inputs.repositories?.filter(
           (row) =>
-            bindings.has("github") &&
+            bindings.has(host(row)) &&
             row.detectedSignals.ownershipProofId ===
-              bindings.get("github")?.proofId,
+              bindings.get(host(row))?.proofId,
         ),
       },
       SUPPORTED_SCORING_VERSION,

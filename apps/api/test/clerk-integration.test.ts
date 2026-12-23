@@ -340,3 +340,61 @@ it("uses event time to order updates sharing an object version", async () => {
     await prisma.clerkSyncState.deleteMany({ where: { subject: identity } });
   }
 });
+
+it("revokes GitLab proof on signed disconnect and ignores stale deliveries", async () => {
+  const identity = "gitlab-" + randomUUID();
+  const user = await prisma.user.create({
+    data: {
+      clerkUserId: identity,
+      candidateProfile: {
+        create: {
+          platformAccounts: {
+            create: {
+              platform: "gitlab",
+              handle: "alice",
+              providerId: "911",
+              proofId: randomUUID(),
+              proofSource: "clerk",
+              verifiedAt: new Date(),
+              isVerified: true,
+            },
+          },
+        },
+      },
+    },
+    include: { candidateProfile: true },
+  });
+  const where = { candidateProfileId: user.candidateProfile!.id };
+  const linked = [
+    {
+      provider: "oauth_gitlab",
+      provider_user_id: "911",
+      username: "alice",
+      verification: { status: "verified" },
+    },
+  ];
+  const update = (offset: number, accounts: typeof linked) =>
+    send({
+      type: "user.updated",
+      timestamp: base + offset,
+      data: { id: identity, external_accounts: accounts },
+    });
+  try {
+    expect((await update(1, linked)).status).toBe(200);
+    expect(await prisma.platformAccount.findFirst({ where })).toMatchObject({
+      isVerified: true,
+    });
+    expect((await update(3, [])).status).toBe(200);
+    await update(2, linked);
+    expect(await prisma.platformAccount.findFirst({ where })).toMatchObject({
+      isVerified: false,
+      ownershipEndedAt: expect.any(Date),
+    });
+    await prisma.platformAccount.deleteMany({ where });
+    await update(4, linked);
+    expect(await prisma.platformAccount.count({ where })).toBe(0);
+  } finally {
+    await prisma.user.delete({ where: { id: user.id } });
+    await prisma.clerkSyncState.deleteMany({ where: { subject: identity } });
+  }
+});

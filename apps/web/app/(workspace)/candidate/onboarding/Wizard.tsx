@@ -512,10 +512,10 @@ export function Wizard({
         <>
           <p className="text-sm text-foreground-muted">
             You can grant or revoke each permission independently. Evaluation
-            uses public coding activity, selected GitHub repository signals,
-            deployment reachability, and any self-reported stats you add. These
-            inputs support your private score and feedback. Scores for
-            recruiters and shared reports use only fetched evidence tied to
+            uses public coding activity, selected GitHub and GitLab repository
+            signals, deployment reachability, and any self-reported stats you
+            add. These inputs support your private score and feedback. Scores
+            for recruiters and shared reports use only fetched evidence tied to
             verified accounts. When configured, OpenAI receives selected,
             sanitized assessment signals to help generate feedback.
           </p>

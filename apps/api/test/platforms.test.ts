@@ -21,6 +21,8 @@ import { platformWriteError } from "../src/services/platformAccounts";
 import { normalizePlatformAccount } from "../src/services/platformNormalizer";
 
 const examples: [Platform, string, string][] = [
+  ["gitlab", "lab_dev", "https://gitlab.com/lab_dev"],
+  ["hackerrank", "rank_dev", "https://www.hackerrank.com/profile/rank_dev"],
   ["github", "GitHubDev", "https://github.com/GitHubDev"],
   ["leetcode", "leet_dev", "https://leetcode.com/u/leet_dev"],
   ["codeforces", "CF.Dev", "https://codeforces.com/profile/CF.Dev"],
@@ -77,6 +79,7 @@ const auth = createRequireAuth({
     name: null,
     ...(label === "oauth"
       ? {
+          gitlab: { handle: "lab_user", providerId: "123456" },
           verifiedGithubHandle: githubHandle,
           githubProviderId: "fixture-github",
         }
@@ -166,6 +169,42 @@ describe("candidate platform API", () => {
     await pool.end();
   });
 
+  it("binds only matching GitLab OAuth identities and drops proof on unlink", async () => {
+    const platform = "gitlab";
+    expect(
+      accountFrom(await link("oauth", { platform, handle: "different" }))
+        .isVerified,
+    ).toBe(false);
+    const verified = accountFrom(
+      await link("oauth", { platform, handle: "lab_user" }),
+    );
+    expect(verified.isVerified).toBe(true);
+    expect(
+      (await manual("oauth", platform, { problemsSolved: 5 })).status,
+    ).toBe(400);
+    expect((await remove("oauth", platform)).status).toBe(200);
+    expect(
+      accountFrom(await link("other", { platform, handle: "lab_user" }))
+        .isVerified,
+    ).toBe(false);
+    await remove("other", platform);
+  });
+  it("stores private HackerRank claims without elevating ownership", async () => {
+    const platform = "hackerrank";
+    await link("other", { platform, handle: "lab_user", isVerified: true });
+    const stats = {
+      problemsSolved: 12,
+      sqlBadge: "Gold",
+      languageSkills: "Java",
+      certifications: "SQL Basic",
+    };
+    expect(accountFrom(await manual("other", platform, stats))).toMatchObject({
+      manualStats: stats,
+      isVerified: false,
+      collectionMethod: "manual_entry",
+    });
+    await remove("other", platform);
+  });
   it.each(examples)(
     "links %s by handle and URL and lists the account",
     async (platform, handle, profileUrl) => {

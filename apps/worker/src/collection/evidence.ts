@@ -1,3 +1,4 @@
+import { collectGitlab } from "../collectors/gitlab";
 import { hasDirectOwnership } from "@devrank/api/platform-ownership";
 import {
   ManualPlatformStatsSchema,
@@ -31,6 +32,7 @@ import {
 import { type AutoPlatform, type createCollectionTransport } from "./transport";
 
 export type CollectionTransports = {
+  gitlab?: typeof fetch;
   github?: typeof fetch;
   codeforces?: typeof fetch;
   authorizedLeetCode?: typeof fetch;
@@ -170,8 +172,10 @@ export function createEvidenceCollection(options: {
       : undefined;
     let issues: unknown[] = [];
     let snapshot: PlatformSnapshot | null = null;
-    let github:
-      Awaited<ReturnType<ReturnType<typeof createGithubCollector>>> | undefined;
+    let repositoryCollection:
+      | Awaited<ReturnType<typeof collectGitlab>>
+      | Awaited<ReturnType<ReturnType<typeof createGithubCollector>>>
+      | undefined;
     const automatic = capabilities[platform].automaticMetrics !== "unavailable";
     let fallback =
       platform === "leetcode" &&
@@ -184,8 +188,43 @@ export function createEvidenceCollection(options: {
       const base = { sleep: transport.wait };
       try {
         switch (platform) {
+          case "gitlab":
+            await onScanStart();
+            repositoryCollection = await collectGitlab(
+              input,
+              transport.wrap(platform, transports.gitlab),
+              (repo, load) =>
+                cache.remember(
+                  "repository",
+                  [
+                    "gitlab-analysis-v1",
+                    revision,
+                    String(repo.repositoryId),
+                    repo.repoFullName,
+                    repo.defaultBranch,
+                    repo.commitSha,
+                    repo.treeSha,
+                  ],
+                  (value) => readRepositoryAnalysis(value, repo, "gitlab_rest"),
+                  load,
+                ),
+            );
+            snapshot = repositoryCollection.snapshot;
+            issues = repositoryCollection.repositoryScans.flatMap(
+              ({ detectedSignals }) =>
+                Array.isArray(detectedSignals.issues)
+                  ? detectedSignals.issues
+                      .filter((i) => i.stage !== "metadata")
+                      .map((i) => ({
+                        reason: i.reason,
+                        status: i.httpStatus,
+                        retryAt: i.retryAt,
+                      }))
+                  : [],
+            );
+            break;
           case "github":
-            github = await createGithubCollector({
+            repositoryCollection = await createGithubCollector({
               ...base,
               fetch: transport.wrap(platform, transports.github),
               deferRateLimits: true,
@@ -224,19 +263,21 @@ export function createEvidenceCollection(options: {
                   load,
                 ),
             })(input);
-            snapshot = github.snapshot;
+            snapshot = repositoryCollection.snapshot;
             issues = [
               ...githubMetricsSchema.parse(snapshot.normalizedMetrics).issues,
-              ...github.repositoryScans.flatMap(({ detectedSignals }) => {
-                const issues = detectedSignals.issues;
-                return Array.isArray(issues)
-                  ? issues.map((issue) => ({
-                      reason: issue.reason,
-                      status: issue.httpStatus,
-                      retryAt: issue.retryAt,
-                    }))
-                  : [];
-              }),
+              ...repositoryCollection.repositoryScans.flatMap(
+                ({ detectedSignals }) => {
+                  const issues = detectedSignals.issues;
+                  return Array.isArray(issues)
+                    ? issues.map((issue) => ({
+                        reason: issue.reason,
+                        status: issue.httpStatus,
+                        retryAt: issue.retryAt,
+                      }))
+                    : [];
+                },
+              ),
             ];
             break;
           case "codeforces":
@@ -295,10 +336,11 @@ export function createEvidenceCollection(options: {
       );
     const manual = ManualPlatformStatsSchema.safeParse(manualStats).data;
     fallback ||=
-      platform !== "github" && (!snapshot ? !manual || !!issue : !!issue);
+      capabilities[platform].manualFallback &&
+      (!snapshot ? !manual || !!issue : !!issue);
     const savedAt = new Date().toISOString();
     const fallbackSnapshot =
-      manual && platform !== "github"
+      manual && capabilities[platform].manualFallback
         ? PlatformSnapshotSchema.parse({
             id: digest(collectionRunId, key),
             ...scope,
@@ -325,13 +367,13 @@ export function createEvidenceCollection(options: {
         });
         if (!current || accountRevision(current) !== revision)
           throw new Error("Platform account changed during collection");
-        const observedGithub = snapshot?.rawPayload.profile;
-        const githubId =
-          observedGithub &&
-          typeof observedGithub === "object" &&
-          !Array.isArray(observedGithub) &&
-          "id" in observedGithub
-            ? String(observedGithub.id)
+        const observedProfile = snapshot?.rawPayload.profile;
+        const providerId =
+          observedProfile &&
+          typeof observedProfile === "object" &&
+          !Array.isArray(observedProfile) &&
+          "id" in observedProfile
+            ? String(observedProfile.id)
             : undefined;
         const proofId =
           ownership &&
@@ -340,15 +382,15 @@ export function createEvidenceCollection(options: {
           snapshot &&
           current.verifiedAt &&
           Date.parse(snapshot.fetchedAt) >= current.verifiedAt.getTime() &&
-          (platform !== "github" ||
-            (githubId && githubId === current.providerId))
+          ((platform !== "github" && platform !== "gitlab") ||
+            (providerId && providerId === current.providerId))
             ? ownership
             : undefined;
         if (snapshot)
           await saveSnapshot(tx, scope, snapshot, revision, proofId);
         if (fallbackSnapshot)
           await saveSnapshot(tx, scope, fallbackSnapshot, revision);
-        if (!github) return;
+        if (!repositoryCollection) return;
         const repositoryOwners = new Map(
           (
             (snapshot?.rawPayload.repositories ?? []) as {
@@ -360,13 +402,13 @@ export function createEvidenceCollection(options: {
             owner.id?.toString(),
           ]),
         );
-        const repos = github.repositoryScans.flatMap((scan) => {
-          const meta = github.repositories.find(
+        const repos = repositoryCollection.repositoryScans.flatMap((scan) => {
+          const meta = repositoryCollection.repositories.find(
             ({ repoFullName }) => repoFullName === scan.repoFullName,
           );
           if (!meta || !scan.deduplicationKey || scan.qualityScore === null)
             return [];
-          // The GitHub snapshot retains a null commit count for these technical-only observations.
+          // The platform snapshot retains a null commit count for these technical-only observations.
           const evidence =
             scan.evidence ??
             RepositoryEvidenceSchema.parse({
@@ -388,7 +430,10 @@ export function createEvidenceCollection(options: {
               ...evidence,
               ...scope,
               // Keep each distinct retry observation available for auditing.
-              id: digest(github.snapshot.id, scan.deduplicationKey),
+              id: digest(
+                repositoryCollection.snapshot.id,
+                scan.deduplicationKey,
+              ),
               detectedSignals: {
                 ...evidence.detectedSignals,
                 accountRevision: revision,
@@ -412,23 +457,28 @@ export function createEvidenceCollection(options: {
     retryFailures,
     async coding() {
       const accounts = await client.platformAccount.findMany({
-        where: { candidateProfileId, platform: { not: "github" } },
+        where: {
+          candidateProfileId,
+          platform: { notIn: ["github", "gitlab"] },
+        },
         select: accountSelect,
         orderBy: { platform: "asc" },
       });
       for (const account of accounts) await collectAccount(account);
     },
-    async github() {
-      const account = await client.platformAccount.findUnique({
-        where: {
-          candidateProfileId_platform: {
-            candidateProfileId,
-            platform: "github",
+    async repositories() {
+      for (const platform of ["github", "gitlab"] as const) {
+        const account = await client.platformAccount.findUnique({
+          where: {
+            candidateProfileId_platform: {
+              candidateProfileId,
+              platform,
+            },
           },
-        },
-        select: accountSelect,
-      });
-      if (account) await collectAccount(account);
+          select: accountSelect,
+        });
+        if (account) await collectAccount(account);
+      }
     },
     async deployments() {
       const { deploymentUrls } =

@@ -185,6 +185,7 @@ export async function analyzeRepository(
   >();
   const issues = [...requestIssues];
   const incomplete = new Set<Signal>();
+  const gitlab = source.repoUrl.startsWith("https://gitlab.com/");
   const texts = new Map<string, string | GithubRequestError>();
 
   function cite(
@@ -206,7 +207,7 @@ export async function analyzeRepository(
       blobSha: file.sha,
       basis,
       url: source.commitSha
-        ? `${source.repoUrl}/blob/${source.commitSha}/${file.path.split("/").map(encodeURIComponent).join("/")}`
+        ? `${source.repoUrl}${gitlab ? "/-" : ""}/blob/${source.commitSha}/${file.path.split("/").map(encodeURIComponent).join("/")}`
         : null,
     });
   }
@@ -248,9 +249,9 @@ export async function analyzeRepository(
     }
     for (const file of matching.slice(0, rule.limit)) {
       try {
-        if (file.size === undefined)
+        if (file.size === undefined && !gitlab)
           throw new GithubRequestError(200, "invalid_response");
-        if (file.size > maxBlobBytes) {
+        if (file.size !== undefined && file.size > maxBlobBytes) {
           for (const signal of rule.signals) incomplete.add(signal);
           issues.push({
             stage: "blob",
@@ -380,7 +381,7 @@ export async function analyzeRepository(
       scanStatus === "partial" &&
       [...incomplete].some((signal) => signalWeights[signal] > 0),
     provenance: {
-      source: "github_rest",
+      source: gitlab ? "gitlab_rest" : "github_rest",
       defaultBranch: source.defaultBranch,
       commitSha: source.commitSha,
       treeSha: source.treeSha,

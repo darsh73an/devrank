@@ -205,6 +205,8 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
               const commit = githubFile(
                 repoFullName,
                 provenance?.commitSha ?? null,
+                undefined,
+                provenance?.source === "gitlab_rest",
               );
               return (
                 <details
@@ -212,6 +214,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                   className="rounded-md border border-line px-3 py-2"
                 >
                   <summary className="cursor-pointer break-all text-sm font-medium">
+                    {provenance?.source === "gitlab_rest" ? "GitLab · " : ""}
                     {repoFullName}{" "}
                     <ObservationBadges
                       trust={repository.evidenceTrust}
@@ -240,8 +243,23 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                         "Commit reference unavailable"
                       )}
                     </p>
+                    {repository.gitlabProject && (
+                      <p className={`break-words text-xs ${muted}`}>
+                        {repository.gitlabProject.primaryLanguage ??
+                          "Language unavailable"}{" "}
+                        ·{" "}
+                        {repository.gitlabProject.projectCommitCountIsLowerBound
+                          ? "≥ "
+                          : ""}
+                        {repository.gitlabProject.projectCommitCount} project
+                        commits · Last activity{" "}
+                        {reportDate(repository.gitlabProject.lastActivityAt)}.
+                        Commit authorship unavailable.
+                      </p>
+                    )}
                     {!!repository.qualityFlags?.length && (
                       <RepositoryQualityFlags
+                        gitlab={provenance?.source === "gitlab_rest"}
                         repo={repoFullName}
                         commit={provenance?.commitSha ?? null}
                         flags={repository.qualityFlags}
@@ -255,6 +273,7 @@ export function EvidenceDrawer({ evidence }: { evidence: Report["evidence"] }) {
                               repoFullName,
                               provenance.commitSha,
                               path,
+                              provenance.source === "gitlab_rest",
                             );
                             return (
                               <li

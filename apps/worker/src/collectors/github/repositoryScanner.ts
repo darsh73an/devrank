@@ -34,8 +34,14 @@ const blobSchema = z.object({
 });
 
 export async function scanGithubRepository(
-  client: GithubClient,
-  repo: GithubRepository,
+  client:
+    | GithubClient
+    | {
+        head: { sha: string; commit: { tree: { sha: string } } };
+        inventory: z.infer<typeof githubTreeSchema>;
+        blob: (sha: string) => Promise<unknown>;
+      },
+  repo: Pick<GithubRepository, "size" | "fork" | "is_template">,
   metadata: GithubRepositoryEvidence,
   record: {
     candidateProfileId: string;
@@ -83,6 +89,8 @@ export async function scanGithubRepository(
   }
 
   async function read<T>(path: `/${string}`, schema: z.ZodType<T>) {
+    if (!("request" in client))
+      throw new GithubRequestError(200, "invalid_response");
     const { data } = await client.request(path);
     const result = schema.safeParse(data);
     if (!result.success) throw new GithubRequestError(200, "invalid_response");
@@ -93,10 +101,13 @@ export async function scanGithubRepository(
     if (metadata.defaultBranch === "." || metadata.defaultBranch === "..")
       throw new GithubRequestError(200, "invalid_response");
     const branchRef = encodeURIComponent(`heads/${metadata.defaultBranch}`);
-    const head = await read(
-      `${base}/commits/${branchRef}?per_page=1`,
-      branchHeadSchema,
-    );
+    const head =
+      "head" in client
+        ? client.head
+        : await read(
+            `${base}/commits/${branchRef}?per_page=1`,
+            branchHeadSchema,
+          );
     source.commitSha = head.sha;
     source.treeSha = head.commit.tree.sha;
     deduplicationKey = `github-tree:${source.treeSha.toLowerCase()}`;
@@ -117,10 +128,13 @@ export async function scanGithubRepository(
   async function loadAnalysis() {
     if (source.treeSha) {
       try {
-        const tree = await read(
-          `${base}/git/trees/${source.treeSha}?recursive=1`,
-          githubTreeSchema,
-        );
+        const tree =
+          "inventory" in client
+            ? client.inventory
+            : await read(
+                `${base}/git/trees/${source.treeSha}?recursive=1`,
+                githubTreeSchema,
+              );
         if (tree.sha !== source.treeSha)
           throw new GithubRequestError(200, "invalid_response");
         inventory = tree;
@@ -131,12 +145,16 @@ export async function scanGithubRepository(
     const analysis = await analyzeRepository(
       inventory,
       async (file) => {
-        const blob = await read(`${base}/git/blobs/${file.sha}`, blobSchema);
+        const blob =
+          "blob" in client
+            ? blobSchema.safeParse(await client.blob(file.sha)).data
+            : await read(`${base}/git/blobs/${file.sha}`, blobSchema);
+        if (!blob) throw new GithubRequestError(200, "invalid_response");
         const encoded = blob.content.replace(/\s+/g, "");
         const decoded = Buffer.from(encoded, "base64");
         if (
           file.sha !== blob.sha ||
-          file.size !== blob.size ||
+          (file.size !== undefined && file.size !== blob.size) ||
           decoded.length !== blob.size ||
           decoded.toString("base64") !== encoded
         )

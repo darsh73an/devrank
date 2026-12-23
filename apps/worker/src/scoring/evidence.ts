@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 import type { DeploymentVerificationResult } from "../collectors/deployment";
 import type { createGithubCollector } from "../collectors/github";
+import { gitlabMetricsSchema } from "../collectors/gitlab";
 import { githubMetricsSchema } from "../collectors/github/schemas";
 
 type GithubCollection = Awaited<
@@ -47,7 +48,7 @@ export function compareText(a: string, b: string) {
 }
 
 const codingPlatforms = PlatformSchema.options.filter(
-  (platform) => platform !== "github",
+  (platform) => platform !== "github" && platform !== "gitlab",
 );
 const autoSources = {
   leetcode: "leetcode_graphql",
@@ -154,6 +155,9 @@ export function preparePlatforms(evidence: ScoringEvidence) {
     }
   }
 
+  const gitlabSnapshot = current.find(
+    (s) => s.platform === "gitlab" && s.collectionMethod === "auto_fetched",
+  );
   const githubSnapshot = current.find(
     (s) => s.platform === "github" && s.collectionMethod === "auto_fetched",
   );
@@ -161,6 +165,11 @@ export function preparePlatforms(evidence: ScoringEvidence) {
     coding,
     codingUnavailable,
     platformsLinked: accounts.size,
+    gitlabSnapshot,
+    gitlabMetrics: gitlabMetricsSchema.safeParse(
+      gitlabSnapshot?.normalizedMetrics,
+    ).data,
+    gitlabExpected: accounts.has("gitlab") || !!gitlabSnapshot,
     githubSnapshot,
     githubMetrics: githubMetricsSchema.safeParse(
       githubSnapshot?.normalizedMetrics,

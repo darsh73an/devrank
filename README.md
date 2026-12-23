@@ -20,7 +20,7 @@ DevRank helps developers and recruiters assess engineering evidence that is scat
 | API | Express, Clerk, Zod contracts shared with the web and worker |
 | Persistence | PostgreSQL 16, Prisma |
 | Queue and cache | Redis 7, BullMQ, separate worker process |
-| Evidence | GitHub REST, Codeforces API, LeetCode GraphQL with an authorized transport, structured manual stats, and bounded deployment probes |
+| Evidence | GitHub and GitLab REST, Codeforces API, LeetCode GraphQL with an authorized transport, structured manual stats, and bounded deployment probes |
 | Advisory reports | OpenAI Responses API Structured Outputs and deterministic fallback |
 
 ```text
@@ -32,6 +32,16 @@ Browser → Next.js → Express → PostgreSQL (users, consents, runs, snapshots
 ```
 
 The API reserves a run and writes its queue intent in one PostgreSQL transaction. The worker resumes saved checkpoints after interruption, checks current collection consent, fetches evidence under shared upstream rate limits, and saves the score before generating advisory reports. A candidate lock, stable job ID, and token-owned worker lease protect different stages of the lifecycle. [Architecture and API behavior](docs/ARCHITECTURE.md)
+
+## Nine supported platforms
+
+GitHub, GitLab, Codeforces, LeetCode, Codewars, AtCoder, GeeksforGeeks, CodeChef and HackerRank support linking. See the [capability matrix](docs/R2-PLATFORM-OWNERSHIP.md) for the difference between ownership proof and metrics.
+
+- **GitLab.com** supports automatic public personal project analysis. In production, enable [GitLab in Clerk](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/gitlab), register the redirect URI supplied by Clerk with GitLab, request `read_user`, and enter the GitLab Application ID and Secret in Clerk. Keep Clerk's signed `user.updated` delivery enabled and configure `CLERK_WEBHOOK_SECRET`. Connect GitLab under Sign-in & devices, then link the matching username or use Check GitLab OAuth. The worker needs no GitLab token.
+- **HackerRank** supports a username or `https://www.hackerrank.com/profile/<handle>`. Enter problems solved and optional statistics, SQL badge, language skills and certifications. These claims stay private. There is no automatic community collector, ownership proof or credential to configure.
+- **Upgrade** with `./node_modules/.bin/prisma migrate deploy --config apps/api/prisma.config.ts` and `./node_modules/.bin/prisma generate --config apps/api/prisma.config.ts`. Deploy matching contracts, API, worker and web builds together. Migration `20261223000000_gitlab_hackerrank` extends the platform enum. No reseeding or assessment rewrite is needed.
+
+Repository signals apply across roles. Exact Git trees count once. GitLab project history cannot supply candidate-authored GitHub activity. Roles that weight this component return Insufficient Data when GitLab is the only repository source. See [scoring](docs/SCORING.md).
 
 ## Scoring
 

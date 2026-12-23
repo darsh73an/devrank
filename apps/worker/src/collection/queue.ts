@@ -242,7 +242,7 @@ export function startCollectionWorker(options: {
         scheduleEvidenceRetry();
       }
       if (phase === "collecting" || phase === "scanning") {
-        await evidence.github();
+        await evidence.repositories();
         await enterScanning();
         await evidence.deployments();
         scheduleEvidenceRetry();

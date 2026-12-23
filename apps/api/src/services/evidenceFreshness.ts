@@ -11,6 +11,8 @@ const dayMs = 86_400_000;
 // cadence. Contest ratings can move several times in that same interval.
 export const platformFreshnessDays: Partial<Record<Platform, number>> = {
   github: 30,
+  gitlab: 30,
+  hackerrank: 30,
   codeforces: 14,
   leetcode: 30,
 };
@@ -62,6 +64,7 @@ export function discoveryFreshness(now: number) {
       FROM (
         SELECT platform."fetchedAt" AS at, policy.days
         FROM jsonb_array_elements(
+          jsonb_path_query_array(score."evidenceSummary", '$.provenance.gitlabSnapshotId ? (@.type() == "string")') ||
           jsonb_path_query_array(score."evidenceSummary", '$.provenance.githubSnapshotId ? (@.type() == "string")') ||
           jsonb_path_query_array(score."evidenceSummary", '$.provenance.coding[*].snapshotId ? (@.type() == "string")')
         ) ref

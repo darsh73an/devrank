@@ -185,6 +185,39 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
             user.role === "candidate" &&
             data.external_accounts !== undefined
           ) {
+            const gitlab = data.external_accounts.find((account) =>
+              ["gitlab", "oauth_gitlab"].includes(
+                account.provider.toLowerCase(),
+              ),
+            );
+            const candidate = await lockCandidateProfile(tx, user.id);
+            if (candidate) {
+              const current = await tx.platformAccount.findUnique({
+                where: {
+                  candidateProfileId_platform: {
+                    candidateProfileId: candidate.id,
+                    platform: "gitlab",
+                  },
+                },
+              });
+              if (
+                current?.isVerified &&
+                current.proofSource === "clerk" &&
+                (!gitlab ||
+                  gitlab.verification?.status !== "verified" ||
+                  gitlab.provider_user_id !== current.providerId ||
+                  gitlab.username?.toLowerCase() !==
+                    current.handle.toLowerCase())
+              )
+                await tx.platformAccount.update({
+                  where: { id: current.id },
+                  data: {
+                    isVerified: false,
+                    ownershipEndedAt: new Date(),
+                    lastSyncedAt: null,
+                  },
+                });
+            }
             const providerAccount = data.external_accounts.find((account) =>
               ["github", "oauth_github"].includes(
                 account.provider.toLowerCase(),
@@ -198,7 +231,7 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
                 providerAccount.username === undefined)
             )
               return;
-            const profile = await lockCandidateProfile(tx, user.id);
+            const profile = candidate;
             const preferences =
               profile &&
               (await tx.candidateProfile.findUnique({

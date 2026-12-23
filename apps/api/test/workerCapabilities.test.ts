@@ -18,6 +18,8 @@ describe("worker platform capabilities", () => {
           ...Object.values(caps),
         ]),
       ).toEqual([
+        ["gitlab", true, "oauth", "public_api", false],
+        ["hackerrank", true, "unavailable", "unavailable", true],
         ["github", true, "provider_or_challenge", "public_api", false],
         ["codeforces", true, "challenge", "public_api", true],
         ["leetcode", true, "unavailable", "unavailable", true],

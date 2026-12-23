@@ -170,6 +170,8 @@ describe("roles and platform metadata contracts", () => {
       "atcoder",
       "gfg",
       "codechef",
+      "gitlab",
+      "hackerrank",
     ]);
     expect(CollectionMethodSchema.options).toEqual([
       "auto_fetched",

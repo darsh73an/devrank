@@ -366,6 +366,8 @@ describe("admin operational metrics", () => {
       });
       expect(data.collectionTriggerAbuse).toEqual({ penaltiesApplied: 2 });
       expect(data.externalFetchFailures).toEqual({
+        gitlab: { observedRuns: 0, recordedFailures: null },
+        hackerrank: { observedRuns: 0, recordedFailures: null },
         github: { observedRuns: 1, recordedFailures: 2 },
         codeforces: { observedRuns: 1, recordedFailures: 0 },
         leetcode: { observedRuns: 1, recordedFailures: 2 },

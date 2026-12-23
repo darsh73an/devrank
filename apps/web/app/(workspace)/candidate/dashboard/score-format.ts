@@ -28,15 +28,18 @@ export function githubFile(
   repository: string,
   commit: string | null,
   file?: string,
+  gitlab = false,
 ) {
   if (
     !commit ||
     !/^[\da-f]{40}$/i.test(commit) ||
-    !/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repository) ||
+    !/^[a-z\d_][a-z\d_.-]*\/[a-z\d_.-]+$/i.test(repository) ||
     /\/\.{1,2}$/.test(repository)
   )
     return undefined;
-  const root = `https://github.com/${repository}`;
+  const root = gitlab
+    ? `https://gitlab.com/${repository}/-`
+    : `https://github.com/${repository}`;
   if (file === undefined) return `${root}/commit/${commit}`;
   const segments = file.split("/");
   if (

@@ -28,7 +28,7 @@ import {
   checkCrossLinks,
 } from "./actions";
 import { Icon } from "../../../../components/ui/Icon";
-import { manualFields, manualInput } from "./forms";
+import { hackerRankFields, manualFields, manualInput } from "./forms";
 import { type Operation, useOperation } from "../../../../lib/use-operation";
 
 export const inputClass = "form-control";
@@ -103,15 +103,22 @@ export function ManualStatsDialog({
           <Alert variant="error">{operation.message.text}</Alert>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          {(Object.keys(manualFields) as (keyof typeof manualFields)[]).map(
-            (field) => (
+          {(Object.keys(manualFields) as (keyof typeof manualFields)[])
+            .filter(
+              (field) =>
+                account.platform === "hackerrank" ||
+                !Object.hasOwn(hackerRankFields, field),
+            )
+            .map((field) => (
               <label key={field} className="grid gap-1 text-sm">
                 {manualFields[field]}
                 {field !== "problemsSolved" && " (optional)"}
                 <input
                   className={inputClass}
                   name={field}
-                  type="number"
+                  type={
+                    Object.hasOwn(hackerRankFields, field) ? "text" : "number"
+                  }
                   step={
                     ["contestRating", "maxRating", "codingScore"].includes(
                       field,
@@ -124,8 +131,7 @@ export function ManualStatsDialog({
                   defaultValue={account.manualStats?.[field]}
                 />
               </label>
-            ),
-          )}
+            ))}
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button
@@ -209,11 +215,13 @@ export function PlatformSteps({
     const { ownership, automaticMetrics, manualFallback } =
       capabilities[platform];
     const proof =
-      ownership === "provider_or_challenge"
-        ? "Provider identity or ownership challenge"
-        : ownership === "challenge"
-          ? "Ownership challenge"
-          : "Ownership verification unavailable";
+      ownership === "oauth"
+        ? "GitLab OAuth"
+        : ownership === "provider_or_challenge"
+          ? "Provider identity or ownership challenge"
+          : ownership === "challenge"
+            ? "Ownership challenge"
+            : "Ownership verification unavailable";
     const metrics =
       automaticMetrics === "authorized_transport"
         ? "Authorized automatic metrics"
@@ -290,6 +298,17 @@ export function PlatformSteps({
         </label>
       )}
       <label className="grid min-w-0 flex-1 basis-52 gap-1 text-sm">
+        {selected === "gitlab" && (
+          <span className="text-xs text-foreground-muted">
+            Use your GitLab.com username. Connect GitLab in Sign-in &amp;
+            devices for OAuth verification.
+          </span>
+        )}
+        {selected === "hackerrank" && (
+          <span className="text-xs text-foreground-muted">
+            Public profile link only. Manual claims stay private and unverified.
+          </span>
+        )}
         {current && (
           <span className="text-xs text-foreground-muted [overflow-wrap:anywhere]">
             Linked as {current.handle}. Replacing this account clears its
@@ -367,7 +386,9 @@ export function PlatformSteps({
           />
         </div>
       )}
-      {accounts.some(({ platform }) => platform !== "github") && (
+      {accounts.some(
+        ({ platform }) => capabilities[platform].manualFallback,
+      ) && (
         <p className="text-sm text-foreground-muted">
           You can enter manual stats for linked coding platforms even if
           verification or automatic collection is unavailable. DevRank records
@@ -383,7 +404,8 @@ export function PlatformSteps({
           {platforms.map((platform) => {
             const account = accounts.find((item) => item.platform === platform);
             const label = platformLabel(platform);
-            const icon = platform === "github" ? "git" : "code";
+            const icon =
+              platform === "github" || platform === "gitlab" ? "git" : "code";
             if (!account)
               return (
                 <li key={platform} className="space-y-3 px-3 py-3.5">
@@ -516,7 +538,40 @@ export function PlatformSteps({
                 </div>
                 {(verification || settings) &&
                   !isVerified &&
-                  (instructions ? (
+                  (platform === "gitlab" ? (
+                    <div className="space-y-2 text-sm">
+                      <p>
+                        Connect GitLab under{" "}
+                        <a
+                          href="/settings/security"
+                          className="text-accent underline"
+                        >
+                          Sign-in &amp; devices
+                        </a>
+                        , then check the linked username.
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={operation.busy}
+                        onClick={() =>
+                          void operation.execute(
+                            () =>
+                              linkAccount({ platform, handle: account.handle }),
+                            (updated) => {
+                              onAccount(updated);
+                              return updated.isVerified
+                                ? "GitLab ownership verified."
+                                : "No matching verified GitLab identity found.";
+                            },
+                          )
+                        }
+                      >
+                        Check GitLab OAuth
+                      </Button>
+                    </div>
+                  ) : instructions ? (
                     <div className="space-y-2">
                       {expired && (
                         <p className="text-sm text-foreground-muted">
@@ -612,7 +667,7 @@ export function PlatformSteps({
                   ))}
                 {(!verification || platform !== "github") && (
                   <div className="flex flex-wrap gap-2">
-                    {platform !== "github" && (
+                    {capabilities[platform].manualFallback && (
                       <Button
                         type="button"
                         size="sm"

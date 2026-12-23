@@ -91,14 +91,14 @@ export async function readOperationalMetrics(queuePrefix: string) {
         SELECT "id", platform, true AS failed
         FROM events
         WHERE step = 'evidence_partial'
-          AND platform IN ('github', 'leetcode', 'codeforces')
+          AND platform IN ('github','gitlab', 'leetcode', 'codeforces')
           AND message IN (${Prisma.join(fetchIssueMessages)})
         UNION ALL
         SELECT run."id", snapshot."platform"::text, false
         FROM instrumented run
         JOIN "PlatformSnapshot" snapshot ON snapshot."collectionRunId" = run."id"
         WHERE snapshot."collectionMethod" IN ('auto_fetched', 'hybrid')
-          AND snapshot."platform" IN ('github', 'leetcode', 'codeforces')
+          AND snapshot."platform" IN ('github','gitlab', 'leetcode', 'codeforces')
       ),
       platform_counts AS (
         SELECT platform, count(DISTINCT "id") AS "observedRuns",

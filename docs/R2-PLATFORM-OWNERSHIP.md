@@ -9,12 +9,16 @@ even after the account owner completes a challenge.
 | Platform      | Link a profile | Direct ownership                                                  | Automatic metrics         | Manual stats |
 | ------------- | -------------- | ----------------------------------------------------------------- | ------------------------- | ------------ |
 | GitHub        | Yes            | Clerk OAuth with stable GitHub ID, or a public bio/name challenge | GitHub REST               | Unavailable  |
+| GitLab        | Yes            | Clerk OAuth with matching username and stable GitLab ID           | Public GitLab.com REST    | Unavailable  |
+| HackerRank    | Yes            | Unavailable                                                       | Unavailable               | Private only |
 | Codeforces    | Yes            | Public first/last name challenge                                  | Codeforces API            | Yes          |
 | LeetCode      | Yes            | Unavailable for new proofs                                        | Authorized transport only | Yes          |
 | Codewars      | Yes            | Public name challenge                                             | Unavailable               | Yes          |
 | AtCoder       | Yes            | Public affiliation challenge                                      | Unavailable               | Yes          |
 | GeeksforGeeks | Yes            | Unavailable                                                       | Unavailable               | Yes          |
 | CodeChef      | Yes            | Unavailable                                                       | Unavailable               | Yes          |
+
+GitLab requires explicit linking. Clerk must supply a verified external identity, username and numeric provider ID. A signed account update that removes or changes that identity invalidates proof. Linking again after revocation requires a fresh proof and evaluation. Removing a DevRank link does not disconnect the sign-in provider. Subsequent webhook delivery cannot recreate a GitLab link. Provider-side changes take effect when Clerk observes and delivers them. DevRank cannot introspect an OAuth token held by Clerk.
 
 A GitHub bio, website field, profile README or social link can record a
 cross-reference to any linked coding profile. DevRank records when it observed

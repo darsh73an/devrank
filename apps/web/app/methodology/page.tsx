@@ -81,6 +81,19 @@ export default function MethodologyPage() {
               </SectionHeader>
               <dl className="space-y-3 [&_dt]:font-semibold [&_dt]:text-foreground">
                 <div>
+                  <dt>GitLab and HackerRank</dt>
+                  <dd>
+                    GitLab OAuth verifies a linked identity. Public projects
+                    contribute repository signals. Identical Git trees count
+                    once across hosts. Project commits do not establish
+                    authorship or contribute to GitHub activity. Missing
+                    authored activity can leave the assessment incomplete.
+                    HackerRank statistics, SQL badges, skills and certifications
+                    are self-reported and private. Only coding statistics enter
+                    the exploratory formula.
+                  </dd>
+                </div>
+                <div>
                   <dt>Repositories and GitHub activity</dt>
                   <dd>
                     Eligible public repositories can show technical signals such
@@ -146,7 +159,8 @@ export default function MethodologyPage() {
                   <dt>Insufficient Data</dt>
                   <dd>
                     The baseline takes precedence. Default rules require GitHub
-                    evidence and one eligible repository, or two for Full Stack.
+                    or GitLab evidence and one eligible repository, or two for
+                    Full Stack.
                   </dd>
                 </div>
               </dl>
@@ -189,13 +203,13 @@ export default function MethodologyPage() {
                   What the Data Trust ratio counts
                 </summary>
                 <p className="mt-2">
-                  The numerator counts one combined GitHub observation when a
-                  repository component is observed, each selected fetched
-                  coding-platform observation, and one deployment observation
-                  when the scorer observes a reachability result. The
-                  denominator adds each selected self-reported coding-platform
-                  observation. With no selected observations, Data Trust is
-                  unavailable.
+                  The numerator counts one combined GitHub and GitLab
+                  observation when a repository component is observed, each
+                  selected fetched coding-platform observation, and one
+                  deployment observation when the scorer observes a reachability
+                  result. The denominator adds each selected self-reported
+                  coding-platform observation. With no selected observations,
+                  Data Trust is unavailable.
                 </p>
               </details>
             </section>

@@ -132,6 +132,9 @@ export const DeleteCandidateProfileResponseSchema = z.object({
  * Structured self-reported coding statistics for manual entry or API fallback.
  */
 export const ManualPlatformStatsSchema = z.object({
+  sqlBadge: z.string().trim().min(1).max(60).optional(),
+  languageSkills: z.string().trim().min(1).max(240).optional(),
+  certifications: z.string().trim().min(1).max(240).optional(),
   problemsSolved: z.number().int().min(0).max(50000),
   easySolved: z.number().int().min(0).max(50000).optional(),
   mediumSolved: z.number().int().min(0).max(50000).optional(),

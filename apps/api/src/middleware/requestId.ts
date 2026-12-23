@@ -20,6 +20,7 @@ export type AuthenticatedUser = {
   onboardingComplete: boolean;
   verifiedGithubHandle?: string;
   githubProviderId?: string;
+  gitlab?: { handle: string; providerId: string };
 };
 
 export function requestId(req: Request, res: Response, next: NextFunction) {

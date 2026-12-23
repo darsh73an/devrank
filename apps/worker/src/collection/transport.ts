@@ -4,7 +4,7 @@ import { CodingRequestError } from "../collectors/coding";
 import { GithubRequestError } from "../collectors/github";
 import { platformRetryAfter } from "../collectors/http";
 
-export type AutoPlatform = "github" | "codeforces" | "leetcode";
+export type AutoPlatform = "gitlab" | "github" | "codeforces" | "leetcode";
 
 const extendWindow = `
   if redis.call('PTTL', KEYS[1]) < tonumber(ARGV[1]) then
@@ -40,7 +40,7 @@ export function createCollectionTransport(
         const ttl = await redis.pttl(key(platform));
         if (ttl <= 0) return;
         const retryAt = new Date(Date.now() + ttl);
-        throw platform === "github"
+        throw platform === "github" || platform === "gitlab"
           ? new GithubRequestError(429, "rate_limited", retryAt)
           : new CodingRequestError("rate_limited", 429, retryAt);
       };

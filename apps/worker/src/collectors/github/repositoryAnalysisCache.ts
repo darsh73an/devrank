@@ -86,7 +86,7 @@ const analysisSchema = z.object({
       })
       .array(),
     provenance: z.object({
-      source: z.literal("github_rest"),
+      source: z.enum(["github_rest", "gitlab_rest"]),
       defaultBranch: z.string(),
       commitSha: gitShaSchema,
       treeSha: gitShaSchema,
@@ -104,12 +104,14 @@ const analysisSchema = z.object({
 export function readRepositoryAnalysis(
   value: unknown,
   revision: RepositoryRevision,
+  source: "github_rest" | "gitlab_rest" = "github_rest",
 ): RepositoryAnalysis | undefined {
   const analysis = analysisSchema.safeParse(value).data;
   if (!analysis) return;
   const { detectedSignals } = analysis;
   const { provenance, signals } = detectedSignals;
   if (
+    provenance.source !== source ||
     provenance.commitSha !== revision.commitSha ||
     provenance.treeSha !== revision.treeSha ||
     provenance.defaultBranch !== revision.defaultBranch ||
@@ -134,7 +136,7 @@ export function readRepositoryAnalysis(
             file.blobSha,
             file.basis === "tree_path" ? file.path : null,
           ]),
-          url: `https://github.com/${revision.repoFullName}/blob/${revision.commitSha}/${file.path.split("/").map(encodeURIComponent).join("/")}`,
+          url: `https://${source === "github_rest" ? "github" : "gitlab"}.com/${revision.repoFullName}${source === "github_rest" ? "" : "/-"}/blob/${revision.commitSha}/${file.path.split("/").map(encodeURIComponent).join("/")}`,
         })),
       },
     },

@@ -3,7 +3,12 @@ import type { Platform } from "./roles";
 
 const capability = z.object({
   linking: z.literal(true),
-  ownership: z.enum(["provider_or_challenge", "challenge", "unavailable"]),
+  ownership: z.enum([
+    "provider_or_challenge",
+    "challenge",
+    "oauth",
+    "unavailable",
+  ]),
   automaticMetrics: z.enum([
     "public_api",
     "authorized_transport",
@@ -20,6 +25,8 @@ export const PlatformCapabilitiesSchema = z.record(
     "atcoder",
     "gfg",
     "codechef",
+    "gitlab",
+    "hackerrank",
   ]),
   capability,
 );
@@ -29,6 +36,18 @@ export function platformCapabilities(
   authorizedLeetCode = false,
 ): PlatformCapabilities {
   return {
+    gitlab: {
+      linking: true,
+      ownership: "oauth",
+      automaticMetrics: "public_api",
+      manualFallback: false,
+    },
+    hackerrank: {
+      linking: true,
+      ownership: "unavailable",
+      automaticMetrics: "unavailable",
+      manualFallback: true,
+    },
     github: {
       linking: true,
       ownership: "provider_or_challenge",

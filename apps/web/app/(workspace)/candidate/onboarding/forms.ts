@@ -63,7 +63,13 @@ export function projectInput(form: FormData) {
   });
 }
 
+export const hackerRankFields = {
+  sqlBadge: "SQL badge",
+  languageSkills: "Language skills",
+  certifications: "Certifications",
+};
 export const manualFields = {
+  ...hackerRankFields,
   problemsSolved: "Problems solved",
   easySolved: "Easy solved",
   mediumSolved: "Medium solved",
@@ -105,6 +111,8 @@ export function manualInput(form: FormData, platform: Platform) {
     Object.fromEntries(
       Object.keys(manualFields).map((name) => {
         const raw = value(form, name);
+        if (Object.hasOwn(hackerRankFields, name))
+          return [name, platform === "hackerrank" && raw ? raw : undefined];
         return [name, raw === "" ? undefined : Number(raw)];
       }),
     ),

@@ -176,7 +176,7 @@ export const ReportPlatformMetricsSchema = z.object({
 
 const sha = z.string().regex(/^[a-f0-9]{40}$/i);
 export const ReportRepositoryProvenanceSchema = z.object({
-  source: z.literal("github_rest"),
+  source: z.enum(["github_rest", "gitlab_rest"]),
   commitSha: sha.nullable(),
   treeSha: sha.nullable(),
   files: z.array(
@@ -189,15 +189,22 @@ export const ReportRepositoryProvenanceSchema = z.object({
   ),
 });
 
-const githubRepositoryName = z
+const repositoryName = z
   .string()
-  .regex(/^[a-z\d-]+\/[a-z\d_.-]+$/i)
+  .regex(/^[a-z\d_][a-z\d_.-]*\/[a-z\d_.-]+$/i)
   .refine((name) => !/\/\.{1,2}$/.test(name));
 
+export const GitlabProjectSummarySchema = z.object({
+  projectCommitCount: count,
+  projectCommitCountIsLowerBound: z.boolean(),
+  lastActivityAt: IsoDateTimeSchema,
+  primaryLanguage: z.string().max(80).nullable(),
+});
 export const ReportRepositoryQualityExclusionSchema = z.object({
-  repoFullName: githubRepositoryName,
+  platform: z.literal("gitlab").optional(),
+  repoFullName: repositoryName,
   reason: z.enum(["starter_template", "duplicate_tree"]),
-  duplicateOf: githubRepositoryName.optional(),
+  duplicateOf: repositoryName.optional(),
   provenance: z.object({
     commitSha: sha.optional(),
     treeSha: sha.optional(),
@@ -252,6 +259,7 @@ export const CandidateReportEvidenceSchema = z.object({
       origin: z.literal("fetched"),
       status: z.enum(["complete", "partial", "empty", "unavailable"]),
       commitCountIsLowerBound: z.boolean(),
+      gitlabProject: GitlabProjectSummarySchema.optional(),
       provenance: ReportRepositoryProvenanceSchema.nullable(),
       qualityFlags: RepositoryQualityFlagSchema.array().max(5).optional(),
       evidenceTrust: EvidenceTrustSchema.optional(),

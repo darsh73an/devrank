@@ -93,9 +93,13 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
         throw parsed.error;
       }
       const input = parsed.data;
-      if (platform === "github" && input.manualStats)
+      if ((platform === "github" || platform === "gitlab") && input.manualStats)
         throw Object.assign(
-          new Error("GitHub metrics are collected through the GitHub API."),
+          new Error(
+            platform === "gitlab"
+              ? "GitLab metrics are collected through the GitLab API."
+              : "GitHub metrics are collected through the GitHub API.",
+          ),
           { status: 400 },
         );
       const authorizedLeetCode =
@@ -109,8 +113,12 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
             tx,
             profileId,
             input,
-            req.authUser!.verifiedGithubHandle,
-            req.authUser!.githubProviderId,
+            platform === "gitlab"
+              ? req.authUser!.gitlab?.handle
+              : req.authUser!.verifiedGithubHandle,
+            platform === "gitlab"
+              ? req.authUser!.gitlab?.providerId
+              : req.authUser!.githubProviderId,
             authorizedLeetCode,
           );
           if (input.platform === "github" && account.isVerified)
@@ -135,9 +143,13 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
   router.post("/:platform/manual", limits.platform, async (req, res, next) => {
     try {
       const platform = requireSupportedPlatform(req.params.platform);
-      if (platform === "github")
+      if (platform === "github" || platform === "gitlab")
         throw Object.assign(
-          new Error("GitHub metrics are collected through the GitHub API."),
+          new Error(
+            platform === "gitlab"
+              ? "GitLab metrics are collected through the GitLab API."
+              : "GitHub metrics are collected through the GitHub API.",
+          ),
           { status: 400 },
         );
       const manualStats = ManualPlatformStatsSchema.parse(req.body);

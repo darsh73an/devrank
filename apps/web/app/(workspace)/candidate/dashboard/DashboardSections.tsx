@@ -98,6 +98,8 @@ export function Recommendations({
 
 const platformIcons: Record<PlatformAccount["platform"], IconName> = {
   github: "git",
+  gitlab: "git",
+  hackerrank: "code",
   leetcode: "code",
   codeforces: "chart",
   codewars: "shield",

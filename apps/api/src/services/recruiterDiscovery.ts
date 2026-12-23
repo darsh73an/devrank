@@ -81,10 +81,10 @@ export const verifiedSkills = Prisma.sql`
             AND (score."evidenceSummary" #> '{provenance,repositoryEvidenceIds}') ? repo.id
             AND EXISTS (
               SELECT 1 FROM jsonb_array_elements(score."evidenceSummary" #> '{ownershipAttribution,bindings}') AS binding
-              WHERE binding->>'platform' = 'github' AND binding->>'proofId' = repo."detectedSignals"->>'ownershipProofId'
+              WHERE binding->>'platform' = CASE WHEN repo."detectedSignals" #>> '{provenance,source}' = 'gitlab_rest' THEN 'gitlab' ELSE 'github' END AND binding->>'proofId' = repo."detectedSignals"->>'ownershipProofId'
             )
             AND NOT repo."isFork" AND NOT repo."isDuplicate"
-            AND repo."detectedSignals" #>> '{provenance,source}' = 'github_rest'
+            AND repo."detectedSignals" #>> '{provenance,source}' IN ('github_rest','gitlab_rest')
             AND repo."detectedSignals" #>> '{provenance,commitSha}' ~ '^[a-fA-F0-9]{40}$'
             AND repo."detectedSignals" #>> '{provenance,treeSha}' ~ '^[a-fA-F0-9]{40}$'
         ) derived ON true

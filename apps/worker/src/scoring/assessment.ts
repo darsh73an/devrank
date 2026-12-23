@@ -71,7 +71,11 @@ function supportedInputs(evidence: ScoringEvidence): ScoringEvidence {
         snapshot.collectionMethod === "auto_fetched" &&
         platforms.has(snapshot.platform),
     ),
-    repositories: platforms.has("github") ? evidence.repositories : [],
+    repositories: evidence.repositories?.filter((repo) =>
+      platforms.has(
+        repo.repoUrl.startsWith("https://gitlab.com/") ? "gitlab" : "github",
+      ),
+    ),
     github: platforms.has("github") ? evidence.github : undefined,
     // Reachability is not evidence of authorship, even on HTTPS.
   };
@@ -104,15 +108,24 @@ export function assessCandidate(
     compareText(a.endpoint, b.endpoint),
   );
   const observedPlatforms = platforms.coding.map(({ platform }) => platform);
-  const observed = githubObserved
-    ? ["github" as const, ...observedPlatforms]
-    : observedPlatforms;
+  const observed: (typeof minimums.requiredPlatforms)[number][] = [
+    ...observedPlatforms,
+  ];
+  if (platforms.gitlabMetrics) observed.unshift("gitlab");
+  if (platforms.githubMetrics || (githubObserved && !platforms.gitlabMetrics))
+    observed.unshift("github");
+  // Both hosts satisfy one repository baseline. Mirrors cannot add a platform.
+  const bothHosts = observed.includes("github") && observed.includes("gitlab");
   const missingPlatforms = [...new Set(minimums.requiredPlatforms)]
-    .filter((platform) => !observed.includes(platform))
+    .filter(
+      (platform) =>
+        !observed.includes(platform) &&
+        !(platform === "github" && observed.includes("gitlab")),
+    )
     .sort(compareText);
   const platformShortfall = Math.max(
     0,
-    minimums.minPlatforms - observed.length,
+    minimums.minPlatforms - observed.length + Number(bothHosts),
   );
   const repositoryShortfall = Math.max(
     0,
@@ -144,6 +157,13 @@ export function assessCandidate(
     platformShortfall > 0 ||
     repositoryShortfall > 0 ||
     observedWeight === 0 ||
+    (!!platforms.gitlabMetrics &&
+      components.some(
+        (component) =>
+          component.key === "githubActivity" &&
+          component.status === "unavailable" &&
+          weights[component.key] > 0,
+      )) ||
     (supported &&
       (missingRequiredComponents.length > 0 ||
         components.some(
@@ -290,6 +310,9 @@ export function assessCandidate(
       ).length,
       missingRequiredComponents,
       provenance: {
+        ...(platforms.gitlabSnapshot
+          ? { gitlabSnapshotId: platforms.gitlabSnapshot.id }
+          : {}),
         githubSnapshotId: platforms.githubSnapshot?.id ?? null,
         coding: platforms.coding.map(
           ({ platform, source, snapshotId, accountId }) => ({

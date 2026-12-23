@@ -28,6 +28,8 @@ enum Platform {
   atcoder
   gfg
   codechef
+  gitlab
+  hackerrank
 }
 
 enum ExperienceLevel {

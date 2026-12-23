@@ -20,3 +20,18 @@ it.each([
     expect(ManualPlatformStatsSchema.safeParse(stats).success).toBe(true);
   },
 );
+
+it("keeps HackerRank text claims distinct from numeric coding stats", () => {
+  const form = new FormData();
+  form.set("problemsSolved", "42");
+  form.set("sqlBadge", "Gold");
+  form.set("languageSkills", "Python");
+  form.set("certifications", "SQL Basic");
+  expect(manualInput(form, "hackerrank").data).toMatchObject({
+    problemsSolved: 42,
+    sqlBadge: "Gold",
+    languageSkills: "Python",
+    certifications: "SQL Basic",
+  });
+  expect(manualInput(form, "codewars").data?.certifications).toBeUndefined();
+});

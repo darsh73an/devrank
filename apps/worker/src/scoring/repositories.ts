@@ -90,26 +90,59 @@ export function prepareRepositories(
   evidence: ScoringEvidence,
   platforms: ReturnType<typeof preparePlatforms>,
 ) {
-  const { githubSnapshot, githubMetrics } = platforms;
+  const primary = providerRepositories(evidence, platforms, "github");
+  if (!platforms.gitlabExpected) return { ...primary, activity: primary };
+  const secondary = providerRepositories(evidence, platforms, "gitlab");
+  const trees = new Set(primary.repositories.map((repo) => repo.treeKey));
+  return {
+    activity:
+      platforms.githubExpected || primary.repositories.length
+        ? primary
+        : { ...primary, incomplete: true },
+    repositories: [
+      ...primary.repositories,
+      ...secondary.repositories.filter((repo) => !trees.has(repo.treeKey)),
+    ],
+    hasEvidence: primary.hasEvidence || secondary.hasEvidence,
+    incomplete: primary.incomplete || secondary.incomplete,
+    fetchedAt: primary.fetchedAt ?? secondary.fetchedAt,
+  };
+}
+function providerRepositories(
+  evidence: ScoringEvidence,
+  platforms: ReturnType<typeof preparePlatforms>,
+  provider: "github" | "gitlab",
+) {
+  const lab = provider === "gitlab";
+  const snapshot = lab ? platforms.gitlabSnapshot : platforms.githubSnapshot;
+  const metricsForHost = lab
+    ? platforms.gitlabMetrics
+    : platforms.githubMetrics;
+  const expected = lab ? platforms.gitlabExpected : platforms.githubExpected;
   const metadata = new Map(
-    githubMetrics?.repositories.map((repo) => [
+    metricsForHost?.repositories.map((repo) => [
       repo.repoFullName.toLowerCase(),
       repo,
     ]),
   );
   const exclusions = new Set(
-    githubMetrics?.repositoryScan?.exclusions.map((repo) =>
+    metricsForHost?.repositoryScan?.exclusions.map((repo) =>
       repo.repoFullName.toLowerCase(),
     ),
   );
   const scans =
-    githubSnapshot &&
-    evidence.github?.snapshot.id === githubSnapshot.id &&
+    !lab &&
+    snapshot &&
+    evidence.github?.snapshot.id === snapshot.id &&
     isFromRun(evidence.github.snapshot, evidence)
       ? evidence.github.repositoryScans
       : [];
   const stored = (evidence.repositories ?? [])
-    .filter((repo) => isFromRun(repo, evidence))
+    .filter(
+      (repo) =>
+        isFromRun(repo, evidence) &&
+        repo.repoUrl.startsWith("https://gitlab.com/") === lab,
+    )
     .sort(
       (a, b) =>
         Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
@@ -119,10 +152,12 @@ export function prepareRepositories(
   const attempted = new Set(exclusions);
   const names = new Set<string>();
   const trees = new Set<string>();
-  const githubIds = new Set<number>();
+  const repositoryIds = new Set<number>();
   const repositories: Repository[] = [];
   let unkeyedScan = false;
-  const handle = platforms.githubHandle ?? githubMetrics?.handle.toLowerCase();
+  const handle =
+    (lab ? undefined : platforms.githubHandle) ??
+    metricsForHost?.handle.toLowerCase();
 
   // Live scans can preserve confirmed technical signals even when commit counts failed.
   // The collector can emit a later canonical record for a tree whose first scan lacked metadata.
@@ -134,6 +169,7 @@ export function prepareRepositories(
       compareText(a.repoFullName.toLowerCase(), b.repoFullName.toLowerCase()),
   )) {
     const name = scan.repoFullName.toLowerCase();
+    if (lab && !metadata.has(name)) continue;
     if (handle && name.split("/")[0] !== handle) continue;
     const record = "isFork" in scan ? scan : scan.evidence;
     if (exclusions.has(name) || record?.isFork || record?.isDuplicate) {
@@ -152,17 +188,17 @@ export function prepareRepositories(
       continue;
     }
     const metrics = metadata.get(name);
-    const githubId = metrics?.githubRepositoryId;
+    const repositoryId = metrics?.githubRepositoryId;
     attempted.add(name);
     if (
       names.has(name) ||
       trees.has(key) ||
-      (githubId !== undefined && githubIds.has(githubId))
+      (repositoryId !== undefined && repositoryIds.has(repositoryId))
     )
       continue;
     names.add(name);
     trees.add(key);
-    if (githubId !== undefined) githubIds.add(githubId);
+    if (repositoryId !== undefined) repositoryIds.add(repositoryId);
     repositories.push({
       repoFullName: scan.repoFullName,
       treeKey: key,
@@ -181,18 +217,18 @@ export function prepareRepositories(
 
   return {
     repositories,
-    hasEvidence: platforms.githubExpected || stored.length > 0,
+    hasEvidence: expected || stored.length > 0,
     incomplete:
       unkeyedScan ||
-      (githubMetrics
-        ? !githubMetrics.repositoryListingComplete ||
-          githubMetrics.eligibleRepositoryCount > metadata.size ||
-          !!githubMetrics.repositoryScan?.exclusions.some(
+      (metricsForHost
+        ? !metricsForHost.repositoryListingComplete ||
+          metricsForHost.eligibleRepositoryCount > metadata.size ||
+          !!metricsForHost.repositoryScan?.exclusions.some(
             (repo) => repo.reason === "scan_cap",
           ) ||
           [...metadata.keys()].some((name) => !attempted.has(name))
-        : platforms.githubExpected),
-    fetchedAt: githubSnapshot?.fetchedAt,
+        : expected),
+    fetchedAt: snapshot?.fetchedAt,
   };
 }
 

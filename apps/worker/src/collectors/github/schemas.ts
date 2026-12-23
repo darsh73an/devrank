@@ -79,7 +79,7 @@ export type GithubRepositoryEvidence = z.infer<
   typeof githubRepositoryEvidenceSchema
 >;
 
-const repositoryExclusionSchema = z.object({
+export const repositoryExclusionSchema = z.object({
   githubRepositoryId: count.positive(),
   repoFullName: z.string().min(1),
   reason: z.enum([

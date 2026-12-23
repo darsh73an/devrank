@@ -81,8 +81,8 @@ export const assessmentWithheldReason = Prisma.sql`CASE
         AND account."proofId" = binding->>'proofId'
         AND account."isVerified" AND account."verifiedAt" <= score."scoredAt"
         AND (
-          (account."proofSource" = 'challenge' AND account."proofExpiresAt" > CURRENT_TIMESTAMP)
-          OR (account.platform = 'github' AND account."proofSource" = 'clerk'
+          (account.platform NOT IN ('gitlab','hackerrank') AND account."proofSource" = 'challenge' AND account."proofExpiresAt" > CURRENT_TIMESTAMP)
+          OR (account.platform IN ('github','gitlab') AND account."proofSource" = 'clerk'
             AND nullif(btrim(account."providerId"), '') IS NOT NULL)
         )
     )

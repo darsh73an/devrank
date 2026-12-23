@@ -7,6 +7,18 @@ DevRank is a TypeScript monorepo for developer assessment and recruitment. The r
 - `apps/worker`: asynchronous collection, repository analysis, scoring, and report generation workers. Redis and BullMQ provide queueing and evidence caching.
 - `packages/contracts`: shared TypeScript contracts and Zod schemas.
 
+## GitLab and HackerRank
+
+The shared registry declares nine linkable platforms. GitLab ownership uses [Clerk GitLab OAuth](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/gitlab) independently of collection. DevRank stores a stable ID and proof binding. The worker sends no OAuth credentials. Collection checks the public profile ID against the verified provider ID and each personal project's owner ID before attaching that proof to fetched evidence. GitHub and GitLab IDs have separate namespaces.
+
+The repository phase uses the existing candidate lease, per-request consent checks, Redis provider cooldown, retry checkpoints and candidate-scoped analysis cache. GitLab requests use a fixed GitLab.com REST v4 origin, reject redirects, time out after 10 seconds and cap JSON at 8 MiB. The worker resolves the exact [username](https://docs.gitlab.com/api/users/), pages through up to 300 [project listings](https://docs.gitlab.com/api/projects/) and checks details for up to ten recent personal projects. It skips forks identified by the API. Public visibility, matching personal namespace, owner and default branch are required. Group projects, private repositories and self-managed hosts are outside scope.
+
+[Commit history](https://docs.gitlab.com/api/commits/) and the [recursive tree](https://docs.gitlab.com/api/repositories/) use the observed default branch head. History stops at 300 commits with a lower-bound flag. Trees that reach the 2,000-entry limit without confirming completion cannot score. The worker reconstructs the Git root tree ID from immediate child entries and uses the same tree key as GitHub. The shared scanner validates blob bytes, applies the 64 KiB content limit and detects implementation, test, CI configuration, Docker and documentation signals. Configuration alone cannot show that a pipeline passed. Project language percentages and last activity are observations at collection time. The existing optional AI code review remains GitHub-only.
+
+Project visibility and head are read on every run. Only validated complete analysis can be reused under the repository TTL. Keys include the provider, account revision, project ID, path, branch, commit and tree. A relink changes the revision. Forced refresh changes the cache generation. Missing attribution prevents external use. A failed metadata request can leave the entire GitLab observation unavailable.
+
+[HackerRank's API overview](https://support.hackerrank.com/articles/2067417637-api-overview) documents enterprise hiring workflows. We found no documented community profile API or dependable ownership flow for this use. DevRank issues no HackerRank requests. A public link or a claimed [certification](https://help.hackerrank.com/articles/2563639100) supplies no proof. The manual form stores bounded claims with the account and private manual snapshot. Supported assessments exclude manual observations.
+
 ## Data and processing
 
 PostgreSQL 16 is the system of record, accessed through Prisma from the API and worker. Redis 7 supports background jobs and cache entries. The API accepts requests from the web app and coordinates durable workflows with the worker. External platform data is collected with provenance, deterministic role-based scoring produces all numerical results, and OpenAI is limited to evidence-grounded explanations and summaries.

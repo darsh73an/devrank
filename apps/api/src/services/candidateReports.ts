@@ -21,6 +21,7 @@ import {
   PlatformSchema,
   OwnershipAttributionSchema,
   ReportPlatformMetricsSchema,
+  GitlabProjectSummarySchema,
   ReportRepositoryProvenanceSchema,
   ReportRepositoryQualityExclusionSchema,
   ReportScoringVersionsSchema,
@@ -46,6 +47,7 @@ import {
 type ReportQuery = z.infer<typeof CandidateReportQuerySchema>;
 const provenanceSchema = z.object({
   githubSnapshotId: IdSchema.nullish(),
+  gitlabSnapshotId: IdSchema.nullish(),
   coding: z
     .array(
       z.object({
@@ -90,7 +92,7 @@ export const coverageSchema = z.object({
     .default([]),
 });
 
-const githubScanExclusions = z.object({
+const scanExclusions = z.object({
   repositoryScan: z.object({ exclusions: z.array(z.unknown()) }),
 });
 
@@ -236,6 +238,7 @@ const snapshotIds = (
   provenance: z.infer<typeof provenanceSchema> | undefined,
 ) => [
   provenance?.githubSnapshotId,
+  provenance?.gitlabSnapshotId,
   ...(provenance?.coding.map(({ snapshotId }) => snapshotId) ?? []),
 ];
 
@@ -408,6 +411,11 @@ function presentEvidence(
 
   const platforms = platformRows
     .filter((row) => {
+      if (row.platform === "gitlab")
+        return (
+          row.id === provenance?.gitlabSnapshotId &&
+          row.collectionMethod === "auto_fetched"
+        );
       if (row.platform === "github")
         return (
           row.id === provenance?.githubSnapshotId &&
@@ -430,16 +438,40 @@ function presentEvidence(
       repoDetails.safeParse(detectedSignals).data,
     ]),
   );
-  const github = platforms.find(({ platform }) => platform === "github");
-  const excluded = githubScanExclusions.safeParse(
-    github?.normalizedMetrics,
-  ).data;
-  const repositoryQualityExclusions =
-    excluded?.repositoryScan.exclusions.flatMap((entry) => {
-      const exclusion =
-        ReportRepositoryQualityExclusionSchema.safeParse(entry).data;
-      return exclusion ? [exclusion] : [];
-    });
+  const repositoryHosts = platforms.filter(
+    (row) => row.platform === "github" || row.platform === "gitlab",
+  );
+  const gitlab = repositoryHosts.find((row) => row.platform === "gitlab");
+  const projects = z
+    .object({
+      repositories: GitlabProjectSummarySchema.extend({
+        repoFullName: z.string(),
+        latestCommitSha: z.string(),
+      }).array(),
+    })
+    .safeParse(gitlab?.normalizedMetrics).data?.repositories;
+  const repositoryQualityExclusions = repositoryHosts.length
+    ? repositoryHosts.flatMap((row) => {
+        const excluded = scanExclusions.safeParse(row.normalizedMetrics).data;
+        return (
+          excluded?.repositoryScan.exclusions.flatMap((entry) => {
+            const exclusion =
+              ReportRepositoryQualityExclusionSchema.safeParse(entry).data;
+            return exclusion
+              ? [
+                  {
+                    ...exclusion,
+                    platform:
+                      row.platform === "gitlab"
+                        ? ("gitlab" as const)
+                        : undefined,
+                  },
+                ]
+              : [];
+          }) ?? []
+        );
+      })
+    : undefined;
   const attribution = OwnershipAttributionSchema.safeParse(
     summary.ownershipAttribution,
   ).data;
@@ -512,7 +544,7 @@ function presentEvidence(
     repositoryEvidences: repos.flatMap(
       ({ id, repoFullName, qualityScore, commitCount, createdAt }) => {
         if (
-          !/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repoFullName) ||
+          !/^[a-z\d_][a-z\d_.-]*\/[a-z\d_.-]+$/i.test(repoFullName) ||
           /\/\.{1,2}$/.test(repoFullName)
         )
           return [];
@@ -525,9 +557,17 @@ function presentEvidence(
             id,
             repoFullName,
             qualityScore,
+            gitlabProject:
+              facts?.provenance?.source === "gitlab_rest"
+                ? projects?.find(
+                    (project) =>
+                      project.repoFullName === repoFullName &&
+                      project.latestCommitSha === facts.provenance?.commitSha,
+                  )
+                : undefined,
             qualityFlags: facts?.qualityFlags,
             commitCount,
-            repoUrl: `https://github.com/${repoFullName}`,
+            repoUrl: `https://${facts?.provenance?.source === "gitlab_rest" ? "gitlab" : "github"}.com/${repoFullName}`,
             origin: "fetched",
             status: facts?.scanStatus ?? "unavailable",
             commitCountIsLowerBound: facts?.commitCountIsLowerBound ?? false,

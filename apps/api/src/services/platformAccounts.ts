@@ -81,8 +81,8 @@ export async function linkPlatformAccount(
   tx: Prisma.TransactionClient,
   candidateProfileId: string,
   input: LinkPlatformAccount,
-  verifiedGithubHandle?: string,
-  githubProviderId?: string,
+  verifiedProviderHandle?: string,
+  providerId?: string,
   authorizedLeetCode = false,
 ) {
   const { platform } = input;
@@ -97,16 +97,18 @@ export async function linkPlatformAccount(
   const existing = await tx.platformAccount.findUnique({ where });
   const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase();
   const oauthVerified =
-    platform === "github" &&
-    Boolean(githubProviderId?.trim()) &&
-    verifiedGithubHandle?.toLowerCase() === handle.toLowerCase();
+    (platform === "github" || platform === "gitlab") &&
+    Boolean(providerId?.trim()) &&
+    verifiedProviderHandle?.toLowerCase() === handle.toLowerCase();
   const existingVerified = !!existing && hasDirectOwnership(existing);
   const retainProof =
     sameHandle &&
     existingVerified &&
-    (!oauthVerified ||
-      existing.proofSource === "challenge" ||
-      existing.providerId === githubProviderId);
+    (platform === "gitlab"
+      ? oauthVerified && existing.providerId === providerId
+      : !oauthVerified ||
+        existing.proofSource === "challenge" ||
+        existing.providerId === providerId);
   const newProof = oauthVerified && !retainProof;
   if (newProof)
     await requireAvailablePlatformHandle(
@@ -114,15 +116,15 @@ export async function linkPlatformAccount(
       candidateProfileId,
       platform,
       handle,
-      githubProviderId,
+      providerId,
     );
   const manualStats =
     input.manualStats ?? (sameHandle ? undefined : Prisma.DbNull);
   const state = {
-    ...(!sameHandle || newProof
+    ...(!sameHandle || newProof || (existingVerified && !retainProof)
       ? {
           proofSource: newProof ? "clerk" : null,
-          providerId: newProof ? githubProviderId : null,
+          providerId: newProof ? providerId : null,
           proofId: newProof ? randomUUID() : null,
           proofExpiresAt: null,
           ownershipEndedAt: newProof

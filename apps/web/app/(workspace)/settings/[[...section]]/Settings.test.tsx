@@ -183,7 +183,7 @@ const account: PlatformAccount = {
 
 it("lists supported platforms, preserves real sync status, and reuses linking, verification and confirmed disconnect", async () => {
   await act(() => root.render(<ConnectedSettings initial={[account]} />));
-  expect(host.querySelectorAll("li")).toHaveLength(7);
+  expect(host.querySelectorAll("li")).toHaveLength(9);
   expect(host.querySelectorAll("time")).toHaveLength(1);
   expect(host.querySelector("time")?.dateTime).toBe(account.lastSyncedAt);
   expect(

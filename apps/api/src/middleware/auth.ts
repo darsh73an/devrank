@@ -13,6 +13,7 @@ export type ClerkIdentity = {
   imageUrl?: string;
   verifiedGithubHandle?: string;
   githubProviderId?: string;
+  gitlab?: { handle: string; providerId: string };
   updatedAtMs?: number;
 };
 export type AuthDependencies = {
@@ -64,9 +65,24 @@ async function resolveClerkToken(token: string): Promise<ClerkIdentity> {
       ["github", "oauth_github"].includes(account.provider.toLowerCase()) &&
       account.verification?.status === "verified",
   );
+  const gitlab = user.externalAccounts.find(
+    (account) =>
+      ["gitlab", "oauth_gitlab"].includes(account.provider.toLowerCase()) &&
+      account.verification?.status === "verified",
+  );
   const username = github?.username;
   return {
     userId,
+    ...(gitlab?.username &&
+    gitlab.providerUserId &&
+    /^[1-9]\d*$/.test(gitlab.providerUserId)
+      ? {
+          gitlab: {
+            handle: gitlab.username,
+            providerId: gitlab.providerUserId,
+          },
+        }
+      : {}),
     updatedAtMs: user.updatedAt,
     email: primary,
     name: [user.firstName, user.lastName].filter(Boolean).join(" ") || null,
@@ -125,6 +141,7 @@ async function syncIdentity(
         await cancelApplications(tx, user.id);
     }
     return {
+      gitlab: identity.gitlab,
       githubProviderId: identity.githubProviderId,
       id: user.id,
       clerkUserId: user.clerkUserId,

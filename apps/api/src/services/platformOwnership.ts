@@ -13,12 +13,15 @@ type Ownership = Pick<
 
 export function hasDirectOwnership(account: Ownership, now = Date.now()) {
   return Boolean(
+    account.platform !== "hackerrank" &&
     account.isVerified &&
     account.proofId &&
     account.verifiedAt &&
     (account.proofSource === "challenge"
-      ? account.proofExpiresAt && account.proofExpiresAt.getTime() > now
-      : account.platform === "github" &&
+      ? account.platform !== "gitlab" &&
+        account.proofExpiresAt &&
+        account.proofExpiresAt.getTime() > now
+      : (account.platform === "github" || account.platform === "gitlab") &&
         account.proofSource === "clerk" &&
         account.providerId?.trim()),
   );

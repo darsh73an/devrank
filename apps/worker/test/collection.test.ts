@@ -1771,3 +1771,155 @@ it("advances reconciliation past persistent earlier rows and wraps", async () =>
   await worker.reconcileInterruptedRuns();
   expect(await runtime.queue.getWaitingCount()).toBe(51);
 });
+
+describe("GitLab public repository collection", () => {
+  const account = {
+    platform: "gitlab",
+    handle: "dev_lab",
+    providerId: "42",
+    isVerified: true,
+    verifiedAt: new Date(date),
+    proofSource: "clerk",
+    proofId: "lab-proof",
+  } as const;
+  const source = Buffer.from(
+    'import express from "express"; const app = express(); app.get("/api/tasks", (req, res) => res.json([{id: 1}]));',
+  );
+  const sha = createHash("sha1")
+    .update(`blob ${source.length}\0`)
+    .update(source)
+    .digest("hex");
+  function fixture() {
+    return vi.fn<typeof fetch>(async (url, options) => {
+      expect(options?.redirect).toBe("error");
+      expect(new Headers(options?.headers).has("authorization")).toBe(false);
+      const { pathname, origin } = new URL(String(url));
+      expect(origin).toBe("https://gitlab.com");
+      const head = { id: "c".repeat(40), committed_date: date };
+      if (pathname.endsWith("/users"))
+        return Response.json([{ id: 42, username: "dev_lab" }]);
+      if (pathname.endsWith("/projects"))
+        return Response.json([
+          { id: 13, path_with_namespace: "dev_lab/project" },
+        ]);
+      if (pathname.endsWith("/projects/13"))
+        return Response.json({
+          id: 13,
+          owner: { id: 42 },
+          path: "project",
+          path_with_namespace: "dev_lab/project",
+          visibility: "public",
+          default_branch: "main",
+          star_count: 4,
+          forks_count: 0,
+          description: null,
+          last_activity_at: date,
+        });
+      if (pathname.endsWith("/commits/main")) return Response.json(head);
+      if (pathname.endsWith("/commits")) return Response.json([head]);
+      if (pathname.endsWith("/languages"))
+        return Response.json({ TypeScript: 99.5 });
+      if (pathname.endsWith("/tree"))
+        return Response.json([
+          { path: "server.ts", type: "blob", mode: "100644", id: sha },
+        ]);
+      if (pathname.endsWith("/blobs/" + sha))
+        return Response.json({
+          sha,
+          size: source.length,
+          content: source.toString("base64"),
+          encoding: "base64",
+        });
+      throw Error("unexpected GitLab route");
+    });
+  }
+  it("pins GitLab scans, reuses immutable analysis, excludes private claims and invalidates on relink", async () => {
+    const gitlab = fixture();
+    const runtime = await setup({ gitlab }, { attempts: 1 }, cacheTtls);
+    await runtime.start();
+    const id = await candidate({
+      platformAccounts: [
+        account,
+        {
+          platform: "hackerrank",
+          handle: "rank",
+          collectionMethod: "manual_entry",
+          manualStats: { problemsSolved: 300, certifications: "SQL" },
+        },
+      ],
+    });
+    const first = await evaluateRun(runtime, id);
+    const where = { collectionRunId: first.id };
+    const lab = await prisma.platformSnapshot.findFirstOrThrow({
+      where: { ...where, platform: "gitlab" },
+    });
+    expect(lab.normalizedMetrics).toMatchObject({
+      ownershipProofId: "lab-proof",
+      repositories: [
+        {
+          projectCommitCount: 1,
+          commitCount: null,
+          languagePercentages: { TypeScript: 99.5 },
+        },
+      ],
+    });
+    const repo = await prisma.repositoryEvidence.findFirstOrThrow({ where });
+    expect(repo.detectedSignals).toMatchObject({
+      ownershipProofId: "lab-proof",
+      provenance: { source: "gitlab_rest", commitSha: "c".repeat(40) },
+    });
+    const score = await prisma.candidateScore.findFirstOrThrow({ where });
+    expect(score.evidenceSummary).toMatchObject({
+      provenance: {
+        gitlabSnapshotId: lab.id,
+        coding: [{ platform: "hackerrank", source: "self_reported" }],
+      },
+      supportedAssessment: {
+        isInsufficientData: true,
+        evidenceSummary: {
+          ownershipAttribution: { bindings: [{ platform: "gitlab" }] },
+          provenance: { coding: [] },
+        },
+      },
+    });
+    await evaluateRun(runtime, id);
+    expect(callsAt(gitlab, /blobs/)).toBe(1);
+    await prisma.platformAccount.deleteMany({
+      where: { candidateProfileId: id, platform: "gitlab" },
+    });
+    await prisma.platformAccount.create({
+      data: {
+        candidateProfileId: id,
+        platform: "gitlab",
+        handle: account.handle,
+      },
+    });
+    const next = await evaluateRun(runtime, id);
+    expect(callsAt(gitlab, /blobs/)).toBe(2);
+    expect(
+      (
+        await prisma.repositoryEvidence.findFirstOrThrow({
+          where: { collectionRunId: next.id },
+        })
+      ).detectedSignals,
+    ).not.toHaveProperty("ownershipProofId");
+  });
+  it("stops before listing GitLab projects if consent is withdrawn", async () => {
+    const id = await candidate({ platformAccounts: [account] });
+    const gitlab = vi.fn<typeof fetch>(async () => {
+      await prisma.candidateConsent.updateMany({
+        where: { candidateProfileId: id },
+        data: { granted: false },
+      });
+      return Response.json([{ id: 42, username: account.handle }]);
+    });
+    const runtime = await setup({ gitlab }, { attempts: 1 });
+    await runtime.start();
+    const run = await createRun(id);
+    await runtime.enqueue(run.id);
+    expect((await terminal(run.id, "failed")).state.lastFailure?.code).toBe(
+      "consent_required",
+    );
+    expect(gitlab).toHaveBeenCalledTimes(1);
+  });
+});

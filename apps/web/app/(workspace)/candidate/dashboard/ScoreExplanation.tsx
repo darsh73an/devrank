@@ -131,10 +131,10 @@ export function TrustExplanation({ score }: { score: ReportScore }) {
             : "Share of counted source observations from fetched data or a completed deployment check. Source counts are unavailable for this snapshot."}
       </p>
       <p>
-        Each observed coding platform counts once. GitHub repository evidence
-        and deployment checks each count at most once. An HTTP failure can count
-        as a deployment observation. Skill, evidence completeness, and freshness
-        are outside this ratio.
+        Each observed coding platform counts once. GitHub and GitLab repository
+        evidence together and deployment checks each count at most once. An HTTP
+        failure can count as a deployment observation. Skill, evidence
+        completeness, and freshness are outside this ratio.
       </p>
       <a href="#evidence-coverage" className={linkStyle}>
         View provenance and freshness
