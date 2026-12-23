@@ -1512,6 +1512,13 @@ describe("Redis evidence cache", () => {
       }),
     ).toBe(0);
     expect(callsAt(github, /^\/users\/dev$/)).toBe(2);
+    await prisma.candidateConsent.updateMany({
+      where: { candidateProfileId: id },
+      data: { granted: true },
+    });
+    await evaluateRun(runtime, id);
+    expect(callsAt(github, /^\/users\/dev$/)).toBe(3);
+    expect(callsAt(github, /\/git\/trees\//)).toBe(3);
   });
 
   it("discards materialized cache hits from an account relinked before scoring", async () => {
@@ -1789,7 +1796,8 @@ describe("GitLab public repository collection", () => {
     .update(`blob ${source.length}\0`)
     .update(source)
     .digest("hex");
-  function fixture() {
+  function fixture(isForked = false, namespaceId = 37) {
+    const namespace = { id: 37, kind: "user", full_path: "dev_lab" };
     return vi.fn<typeof fetch>(async (url, options) => {
       expect(options?.redirect).toBe("error");
       expect(new Headers(options?.headers).has("authorization")).toBe(false);
@@ -1800,12 +1808,22 @@ describe("GitLab public repository collection", () => {
         return Response.json([{ id: 42, username: "dev_lab" }]);
       if (pathname.endsWith("/projects"))
         return Response.json([
-          { id: 13, path_with_namespace: "dev_lab/project" },
+          { id: 13, path_with_namespace: "dev_lab/project", namespace },
         ]);
+      if (pathname === "/api/graphql")
+        return Response.json({
+          data: {
+            project: {
+              id: "gid://gitlab/Project/13",
+              fullPath: "dev_lab/project",
+              isForked,
+            },
+          },
+        });
       if (pathname.endsWith("/projects/13"))
         return Response.json({
           id: 13,
-          owner: { id: 42 },
+          namespace: { ...namespace, id: namespaceId },
           path: "project",
           path_with_namespace: "dev_lab/project",
           visibility: "public",
@@ -1833,6 +1851,28 @@ describe("GitLab public repository collection", () => {
       throw Error("unexpected GitLab route");
     });
   }
+  it.each([
+    [true, 37],
+    [false, 38],
+  ] as const)(
+    "rejects forks and changed namespaces (%s, %i)",
+    async (forked, namespaceId) => {
+      const gitlab = fixture(forked, namespaceId);
+      const runtime = await setup({ gitlab }, { attempts: 1 });
+      await runtime.start();
+      const id = await candidate({
+        platformAccounts: [{ platform: "gitlab", handle: account.handle }],
+      });
+      const run = await evaluateRun(runtime, id);
+      expect(callsAt(gitlab, /projects\/13/)).toBe(1);
+      expect(callsAt(gitlab, /commits/)).toBe(0);
+      expect(
+        await prisma.repositoryEvidence.count({
+          where: { collectionRunId: run.id },
+        }),
+      ).toBe(0);
+    },
+  );
   it("pins GitLab scans, reuses immutable analysis, excludes private claims and invalidates on relink", async () => {
     const gitlab = fixture();
     const runtime = await setup({ gitlab }, { attempts: 1 }, cacheTtls);
@@ -1853,6 +1893,13 @@ describe("GitLab public repository collection", () => {
     const lab = await prisma.platformSnapshot.findFirstOrThrow({
       where: { ...where, platform: "gitlab" },
     });
+    expect(
+      (
+        await prisma.platformAccount.findFirstOrThrow({
+          where: { candidateProfileId: id, platform: "gitlab" },
+        })
+      ).lastSyncedAt,
+    ).toEqual(lab.fetchedAt);
     expect(lab.normalizedMetrics).toMatchObject({
       ownershipProofId: "lab-proof",
       repositories: [

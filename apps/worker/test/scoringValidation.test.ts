@@ -492,3 +492,130 @@ describe("reviewed dataset workflow", () => {
     ).toThrow();
   });
 });
+
+it.each(rules)(
+  "isolates HackerRank claims, GitLab mirrors and outages for $role",
+  (rule) => {
+    const base = benchmark.pairs.find(
+      (row) =>
+        row.scenario === "deployment_omitted" &&
+        row.baseline.role === rule.role,
+    )!.baseline.evidence;
+    const [github, coding] = base.platformAccounts!;
+    const [snapshot, practice] = base.platformSnapshots!;
+    const expected = assessCandidate(rule, base, 3);
+    const lab = { ...github, platform: "gitlab" as const };
+    const claim = {
+      ...github,
+      platform: "hackerrank" as const,
+      isVerified: false,
+      manualStats: {
+        problemsSolved: 50000,
+        contestsParticipated: 10000,
+        certifications: "private credential",
+      },
+    };
+    const copies = base.repositories!.map((repo, index) => ({
+      ...repo,
+      id: "lab-" + index,
+      repoUrl: repo.repoUrl.replace("github.com", "gitlab.com"),
+      detectedSignals: {
+        ...repo.detectedSignals,
+        provenance: {
+          ...(repo.detectedSignals.provenance as object),
+          source: "gitlab_rest",
+          commitSha: "f".repeat(40),
+        },
+      },
+    }));
+    const labSnapshot = {
+      ...snapshot,
+      id: "lab",
+      platform: lab.platform,
+      normalizedMetrics: {
+        handle: lab.handle,
+        repositoryListingComplete: true,
+        eligibleRepositoryCount: copies.length,
+        repositoryScan: { exclusions: [] },
+        provenance: { source: "gitlab_rest" },
+        repositories: copies.map((repo, i) => ({
+          ...repo,
+          githubRepositoryId: i + 1,
+          defaultBranch: "main",
+          languages: null,
+          commitCount: null,
+          commitCountIsLowerBound: false,
+          lastCommitAt: null,
+          latestCommitSha: "f".repeat(40),
+          projectCommitCount: 10000,
+          projectCommitCountIsLowerBound: true,
+          languagePercentages: {},
+          lastActivityAt: date,
+          lastProjectCommitAt: date,
+        })),
+      },
+    };
+    const mixed = {
+      ...base,
+      platformAccounts: [github, coding, lab, claim],
+      platformSnapshots: [snapshot, practice, labSnapshot],
+      repositories: [...base.repositories!, ...copies],
+    };
+    const score = assessCandidate(rule, mixed, 3);
+    expect(score.overallScore).toBe(expected.overallScore);
+    expect(score.evidenceSummary.provenance.repositoryEvidenceIds).toEqual(
+      expected.evidenceSummary.provenance.repositoryEvidenceIds,
+    );
+    expect(score.evidenceSummary.feedbackEvidence.observedPlatforms).toContain(
+      "gitlab",
+    );
+    expect(JSON.stringify(score)).not.toContain("private credential");
+    expect(
+      assessCandidate(
+        rule,
+        {
+          ...mixed,
+          platformAccounts: [
+            github,
+            coding,
+            { ...lab, isVerified: false },
+            claim,
+          ],
+        },
+        3,
+      ),
+    ).toEqual(expected);
+    const only = {
+      ...mixed,
+      platformAccounts: [coding, lab, claim],
+      platformSnapshots: [practice, labSnapshot],
+      repositories: copies,
+    };
+    expect(assessCandidate(rule, only, 3).isInsufficientData).toBe(
+      rule.role !== "full_stack",
+    );
+    expect(
+      assessCandidate(rule, { ...only, platformSnapshots: [practice] }, 3)
+        .isInsufficientData,
+    ).toBe(true);
+    expect(
+      assessCandidate(
+        rule,
+        {
+          ...only,
+          repositories: copies.map((repo) => ({
+            ...repo,
+            detectedSignals: {
+              ...repo.detectedSignals,
+              provenance: {
+                ...repo.detectedSignals.provenance,
+                commitSha: "e".repeat(40),
+              },
+            },
+          })),
+        },
+        3,
+      ).isInsufficientData,
+    ).toBe(true);
+  },
+);

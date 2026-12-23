@@ -44,7 +44,9 @@ const listResponse = ApiSuccessResponseSchema(PlatformAccountSchema.array());
 function ownershipUnavailable(platform: Platform) {
   return new PlatformError(
     "ownership_unavailable",
-    `${PLATFORM_METADATA[platform].displayName} has no supported ownership verification. You can link the profile and enter self-reported stats.`,
+    platform === "gitlab"
+      ? "Connect GitLab through OAuth and check the linked username. GitLab does not support profile challenges."
+      : `${PLATFORM_METADATA[platform].displayName} has no supported ownership verification. You can link the profile and enter self-reported stats.`,
   );
 }
 

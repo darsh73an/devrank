@@ -116,6 +116,8 @@ function platformStats(
   return [
     metrics.publicRepositoryCount != null &&
       `${scoreText(metrics.publicRepositoryCount)} public repos`,
+    metrics.eligibleRepositoryCount != null &&
+      `${scoreText(metrics.eligibleRepositoryCount)} eligible projects observed`,
     metrics.commitCount != null &&
       `${metrics.commitCountIsLowerBound ? "≥ " : ""}${scoreText(metrics.commitCount)} observed commits`,
     metrics.problemsSolved != null &&

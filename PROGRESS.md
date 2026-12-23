@@ -1294,3 +1294,23 @@ DevRank now supports nine linked platforms. Setup, settings, worker dispatch, pr
 - Used disposable PostgreSQL 18 and Redis. Tested migration from empty and from the preceding schema with an existing user, which survived. No existing database was reset. Typecheck, lint, formatting, isolated production build and git diff --check passed. The first clean build lacked generated Prisma types during the web step. Generating Prisma Client before rerunning the build resolved it.
 - Chromium checked account controls, the HackerRank dialog and methodology at 375, 820 and 1440 pixels in light and dark themes with synthetic data. No horizontal overflow. Tests used fixture transports, Clerk identities and locally signed webhook events. Live provider behavior, production OAuth setup and immediate upstream token revocation were not verified.
 - Stopped temporary services and removed disposable data, test servers and isolated copies. No deployment, commit or push.
+
+## 2026-12-23 — Independent integration audit
+
+Traced all nine platforms from linking through ownership, collection and evaluation to settings, private reports and recruiter reads. The [capability matrix](docs/R2-PLATFORM-OWNERSHIP.md) distinguishes available proofs, metrics and manual entry.
+
+### Findings and repairs
+
+- Live GitLab.com anonymous REST project details omitted the owner field required by the collector. The previous fixture supplied it. The worker now checks the numeric user's personal listing, matching namespace and project identity, and explicit GraphQL fork status. Contradictory identity or missing fork data cannot qualify a repository. Repeated project or commit IDs invalidate a page sequence. Truncated trees mark coverage incomplete. Scoring rejects stale GitLab revisions from earlier attempts.
+- A newer signed Clerk update can overtake an authenticated link request. The API now checks event ordering under the candidate lock. Partial provider fields no longer imply removal. A changed identity or explicit disconnect revokes proof. Active historical LeetCode challenges retain their expiry.
+- Collection cache keys now include the consent revision. Regranting consent cannot reuse observations from the old grant. Successful automatic observations update sync timestamps without changing the account revision. The dashboard now includes GitLab project counts.
+- The API rejects HackerRank-only claims on other platforms. Candidate controls explain certification limits, and recruiter filters exclude platforms without attributable metrics. Concurrent scoring returned one immutable result. Recruiter results omitted private claims and lost both score and derived skills on GitLab unlink.
+- Four-role regression tests covered mirrors, failed collection, stale revisions, unverified accounts and maximum manual claims. Existing weights and thresholds are unchanged. GitLab-only repository evidence can meet the Full Stack baseline. SDE, Frontend and Backend still need GitHub activity. The synthetic validation report covered 12 base cases and 76 paired comparisons without human reference outcomes.
+
+### Verification and release limits
+
+- Passed 855 tests in 71 files. Contracts 18, web 184, API 325, worker 328. Typecheck, lint, formatting, production build with synthetic auth settings and git diff --check passed.
+- Used disposable PostgreSQL 18 and Redis. Fresh Prisma migration deployment succeeded. A separate database received preceding migration SQL, seed data and a historical score before applying the enum migration. The score and version remained unchanged. No existing database was reset.
+- Live anonymous GitLab checks covered two small listing pages, fork and non-fork responses and a scan with the listing restricted to one public project. The scan completed in 11 requests. Clerk identity and signed webhook tests used local fixtures. HackerRank review used provider documentation and manual fixtures. No live OAuth, HackerRank profile collection, certification validation or other provider calls were used for the test suite.
+- Chromium rendered the actual components with synthetic data and stubbed actions at 375 and 1440 pixels in both themes. Checked linking, verification, settings, manual entry, dashboard, evidence drawer and recruiter discovery. No horizontal overflow. This did not exercise hosted authentication.
+- Before release, validate the deployed Clerk GitLab connection, stable provider ID, signed disconnect and loss of recruiter access end to end. Confirm worker network access to both GitLab API endpoints. Upstream revocation depends on Clerk delivery. Diverged mirrors can count separately. No deployment, commit or push.

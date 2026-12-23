@@ -81,9 +81,10 @@ export const assessmentWithheldReason = Prisma.sql`CASE
         AND account."proofId" = binding->>'proofId'
         AND account."isVerified" AND account."verifiedAt" <= score."scoredAt"
         AND (
-          (account.platform NOT IN ('gitlab','hackerrank') AND account."proofSource" = 'challenge' AND account."proofExpiresAt" > CURRENT_TIMESTAMP)
+          (account.platform IN ('github','codeforces','atcoder','codewars','leetcode') AND account."proofSource" = 'challenge' AND account."proofExpiresAt" > CURRENT_TIMESTAMP)
           OR (account.platform IN ('github','gitlab') AND account."proofSource" = 'clerk'
-            AND nullif(btrim(account."providerId"), '') IS NOT NULL)
+            AND nullif(btrim(account."providerId"), '') IS NOT NULL
+            AND (account.platform <> 'gitlab' OR account."providerId" ~ '^[1-9][0-9]*$'))
         )
     )
   ) THEN 'Renew ownership verification and run a fresh evaluation for the currently linked accounts.'

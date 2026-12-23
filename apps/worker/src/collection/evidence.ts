@@ -386,8 +386,20 @@ export function createEvidenceCollection(options: {
             (providerId && providerId === current.providerId))
             ? ownership
             : undefined;
-        if (snapshot)
+        if (snapshot) {
           await saveSnapshot(tx, scope, snapshot, revision, proofId);
+          // Sync timestamps are observations, not account edits. Preserve the
+          // revision used by cache keys and the scoring checkpoint.
+          if (
+            !issue &&
+            snapshot.collectionMethod === "auto_fetched" &&
+            (!ownership || proofId)
+          ) {
+            const observedAt = new Date(snapshot.fetchedAt);
+            await tx.$executeRaw`UPDATE "PlatformAccount" SET "lastSyncedAt" = ${observedAt}
+              WHERE id = ${current.id} AND ("lastSyncedAt" IS NULL OR "lastSyncedAt" < ${observedAt})`;
+          }
+        }
         if (fallbackSnapshot)
           await saveSnapshot(tx, scope, fallbackSnapshot, revision);
         if (!repositoryCollection) return;

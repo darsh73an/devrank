@@ -25,6 +25,9 @@ const project = z.object({
   path: segment,
   path_with_namespace: z.string(),
   visibility: z.string(),
+  namespace: z
+    .object({ id: count.positive(), kind: z.string(), full_path: z.string() })
+    .optional(),
   owner: z.object({ id: count }).optional(),
   forked_from_project: z.unknown().optional(),
   default_branch: z
@@ -97,15 +100,20 @@ export async function collectGitlab(
   fetchHttp: typeof fetch,
   cache?: RepositoryAnalysisCache,
 ) {
-  async function get(path: string) {
+  async function get(path: string, graphql = false) {
     return withRequestTimeout(
       10000,
       async (signal) => {
         try {
-          const response = await fetchHttp("https://gitlab.com/api/v4" + path, {
-            redirect: "error",
-            signal,
-          });
+          const response = await fetchHttp(
+            (graphql
+              ? "https://gitlab.com/api/graphql?query="
+              : "https://gitlab.com/api/v4") + path,
+            {
+              redirect: "error",
+              signal,
+            },
+          );
           if (!response.ok) {
             void response.body?.cancel().catch(() => {});
             const retry = platformRetryAfter(response, Date.now());
@@ -147,7 +155,7 @@ export async function collectGitlab(
   const projects = await list(
     `/users/${profile.id}/projects?visibility=public&order_by=last_activity_at&sort=desc`,
     project
-      .pick({ id: true, path_with_namespace: true })
+      .pick({ id: true, path_with_namespace: true, namespace: true })
       .extend({ visibility: z.string().optional() }),
     3,
   );
@@ -158,6 +166,8 @@ export async function collectGitlab(
       (!p.visibility || p.visibility === "public") &&
       p.path_with_namespace.startsWith(profile.username + "/"),
   );
+  if (new Set(candidates.map((row) => row.id)).size !== candidates.length)
+    throw invalid();
   const repositories: z.infer<typeof repository>[] = [];
   const exclusions: RepositoryExclusion[] = [];
   const repositoryScans = [];
@@ -167,20 +177,46 @@ export async function collectGitlab(
   for (const listing of candidates.slice(0, 10)) {
     const base = "/projects/" + listing.id;
     const p = parse(project, await get(base));
+    // The numeric user listing scopes projects to a personal namespace.
+    // Anonymous details omit owner. Namespace IDs are distinct from user IDs.
+    const personal =
+      listing.namespace?.kind === "user" &&
+      listing.namespace.full_path === profile.username &&
+      p.namespace?.kind === "user" &&
+      p.namespace.id === listing.namespace.id &&
+      p.namespace.full_path === profile.username;
     if (
       p.id !== listing.id ||
       p.path_with_namespace !== listing.path_with_namespace ||
       p.visibility !== "public" ||
-      p.owner?.id !== profile.id ||
+      (p.owner && p.owner.id !== profile.id) ||
+      (!personal && (!p.owner || p.namespace || listing.namespace)) ||
       p.path_with_namespace !== profile.username + "/" + p.path
     ) {
       complete = false;
       continue;
     }
     if (p.forked_from_project || !p.default_branch) continue;
+    // REST can omit forked_from_project even on a fork. Do not infer
+    // originality from that omission or accept a moved/replaced project.
+    const query = `{project(fullPath:${JSON.stringify(p.path_with_namespace)}){id fullPath isForked}}`;
+    const forkStatus = parse(
+      z.object({
+        errors: z.never().optional(),
+        data: z.object({
+          project: z.object({
+            id: z.literal(`gid://gitlab/Project/${p.id}`),
+            fullPath: z.literal(p.path_with_namespace),
+            isForked: z.boolean(),
+          }),
+        }),
+      }),
+      await get(encodeURIComponent(query), true),
+    );
+    if (forkStatus.data.project.isForked) continue;
     owners.push({
       name: p.path,
-      owner: { login: profile.username, id: p.owner.id },
+      owner: { login: profile.username, id: profile.id },
     });
     const defaultBranch = p.default_branch;
     const head = parse(
@@ -195,7 +231,11 @@ export async function collectGitlab(
       commit,
       3,
     );
-    if (history.rows[0]?.id !== head.id) throw invalid();
+    if (
+      history.rows[0]?.id !== head.id ||
+      new Set(history.rows.map((row) => row.id)).size !== history.rows.length
+    )
+      throw invalid();
     const languages = parse(
       repository.shape.languagePercentages,
       await get(base + "/languages"),
@@ -205,7 +245,10 @@ export async function collectGitlab(
       entry,
       20,
     );
-    if (!files.complete) continue;
+    if (!files.complete) {
+      complete = false;
+      continue;
+    }
     const sha = rootTree(files.rows);
     const inventory = parse(githubTreeSchema, {
       sha,

@@ -141,6 +141,7 @@ async function syncIdentity(
         await cancelApplications(tx, user.id);
     }
     return {
+      clerkUpdatedAtMs: identity.updatedAtMs,
       gitlab: identity.gitlab,
       githubProviderId: identity.githubProviderId,
       id: user.id,

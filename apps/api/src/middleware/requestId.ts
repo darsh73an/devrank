@@ -20,6 +20,7 @@ export type AuthenticatedUser = {
   onboardingComplete: boolean;
   verifiedGithubHandle?: string;
   githubProviderId?: string;
+  clerkUpdatedAtMs?: number;
   gitlab?: { handle: string; providerId: string };
 };
 

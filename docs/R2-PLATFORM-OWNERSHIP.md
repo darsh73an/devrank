@@ -9,7 +9,7 @@ even after the account owner completes a challenge.
 | Platform      | Link a profile | Direct ownership                                                  | Automatic metrics         | Manual stats |
 | ------------- | -------------- | ----------------------------------------------------------------- | ------------------------- | ------------ |
 | GitHub        | Yes            | Clerk OAuth with stable GitHub ID, or a public bio/name challenge | GitHub REST               | Unavailable  |
-| GitLab        | Yes            | Clerk OAuth with matching username and stable GitLab ID           | Public GitLab.com REST    | Unavailable  |
+| GitLab        | Yes            | Clerk OAuth with matching username and stable GitLab ID           | Public REST and GraphQL   | Unavailable  |
 | HackerRank    | Yes            | Unavailable                                                       | Unavailable               | Private only |
 | Codeforces    | Yes            | Public first/last name challenge                                  | Codeforces API            | Yes          |
 | LeetCode      | Yes            | Unavailable for new proofs                                        | Authorized transport only | Yes          |
@@ -18,7 +18,7 @@ even after the account owner completes a challenge.
 | GeeksforGeeks | Yes            | Unavailable                                                       | Unavailable               | Yes          |
 | CodeChef      | Yes            | Unavailable                                                       | Unavailable               | Yes          |
 
-GitLab requires explicit linking. Clerk must supply a verified external identity, username and numeric provider ID. A signed account update that removes or changes that identity invalidates proof. Linking again after revocation requires a fresh proof and evaluation. Removing a DevRank link does not disconnect the sign-in provider. Subsequent webhook delivery cannot recreate a GitLab link. Provider-side changes take effect when Clerk observes and delivers them. DevRank cannot introspect an OAuth token held by Clerk.
+GitLab requires explicit linking. Clerk must supply a verified external identity, username and numeric provider ID. A signed account update that removes or changes that identity invalidates proof. Omitted fields on an existing provider entry do not imply a disconnect. Linking rejects identity data older than the latest processed Clerk update. Linking again after revocation requires a fresh proof and evaluation. Removing a DevRank link does not disconnect the sign-in provider. Subsequent webhook delivery cannot recreate a GitLab link. Provider-side changes take effect when Clerk observes and delivers them. DevRank cannot introspect an OAuth token held by Clerk.
 
 A GitHub bio, website field, profile README or social link can record a
 cross-reference to any linked coding profile. DevRank records when it observed
@@ -29,6 +29,8 @@ Account replacement, disconnect and proof renewal change which proof can support
 an assessment. Only an active direct proof reserves a handle. Expired claims
 release the reservation when another owner completes a supported proof. A
 case-insensitive handle index and a stable provider ID index are the final exclusivity guards.
+
+Recruiter platform filters cover providers that can contribute proof-bound automatic observations. Existing unexpired LeetCode challenge proofs remain eligible until expiry. DevRank cannot issue new LeetCode challenges. Codewars and AtCoder challenges verify ownership only. HackerRank badge, skill and certification fields are accepted only on HackerRank accounts and remain self-reported, even if a GitHub link points at the same handle.
 
 ### Authorized LeetCode transport
 

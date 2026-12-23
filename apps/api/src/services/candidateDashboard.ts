@@ -77,6 +77,7 @@ export async function getCandidateDashboard(userId: string) {
                'contestsParticipated', observation.metrics->'contestsParticipated',
                'contestRating', observation.metrics->'contestRating',
                'publicRepositoryCount', observation.metrics->'publicRepositoryCount',
+               'eligibleRepositoryCount', CASE WHEN account.platform='gitlab' THEN observation.metrics->'eligibleRepositoryCount' END,
                'commitCount', observation.metrics->'commitCount',
                'commitCountIsLowerBound', observation.metrics->'commitCountIsLowerBound'
              )) AS metrics
@@ -94,6 +95,7 @@ export async function getCandidateDashboard(userId: string) {
           AND lower(snapshot."normalizedMetrics"->>'handle') = lower(account.handle)
           AND (
             jsonb_typeof(snapshot."normalizedMetrics"->'publicRepositoryCount') = 'number'
+            OR (account.platform='gitlab' AND jsonb_typeof(snapshot."normalizedMetrics"->'eligibleRepositoryCount') = 'number')
             OR jsonb_typeof(snapshot."normalizedMetrics"->'commitCount') = 'number'
             OR jsonb_typeof(snapshot."normalizedMetrics"->'problemsSolved') = 'number'
             OR jsonb_typeof(snapshot."normalizedMetrics"->'contestRating') = 'number'

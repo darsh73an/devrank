@@ -97,7 +97,9 @@ export function ManualStatsDialog({
         </h3>
         <p className="text-sm text-foreground-muted">
           Enter the totals shown on your profile. DevRank records this data as
-          self-reported.
+          self-reported.{" "}
+          {account.platform === "hackerrank" &&
+            "DevRank does not verify these certifications or show these claims to recruiters."}
         </p>
         {operation.message?.error && (
           <Alert variant="error">{operation.message.text}</Alert>

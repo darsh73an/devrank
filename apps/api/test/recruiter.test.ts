@@ -2108,3 +2108,154 @@ it("uses the timestamp and metrics of the proof-bound coding row and rechecks it
     verifiedPlatforms: [],
   });
 });
+
+it("publishes only proof-bound GitLab projects and withdraws them on unlink", async () => {
+  await seedScoringRules(prisma);
+  const label = "gitlab-review";
+  const { id: candidateProfileId } = await reviewCandidate(label);
+  const { id: collectionRunId } = await prisma.collectionRun.create({
+    data: { candidateProfileId, status: "done" },
+  });
+  const scope = { candidateProfileId, collectionRunId };
+  const handle = "lab_" + randomUUID().slice(0, 8);
+  const proofId = randomUUID();
+  const account = await prisma.platformAccount.create({
+    data: {
+      candidateProfileId,
+      platform: "gitlab",
+      handle,
+      providerId: "982716",
+      proofSource: "clerk",
+      proofId,
+      verifiedAt: new Date(0),
+      isVerified: true,
+    },
+  });
+  await prisma.platformAccount.create({
+    data: {
+      candidateProfileId,
+      platform: "hackerrank",
+      handle,
+      collectionMethod: "manual_entry",
+      manualStats: {
+        problemsSolved: 50000,
+        certifications: "private certificate",
+      },
+    },
+  });
+  const now = new Date().toISOString();
+  const repositories = ["a", "b"].map((name, i) => ({
+    githubRepositoryId: i + 1,
+    repoFullName: handle + "/" + name,
+    repoUrl: "https://gitlab.com/" + handle + "/" + name,
+    description: null,
+    primaryLanguage: "TypeScript",
+    stars: 0,
+    forks: 0,
+    lastPushedAt: null,
+    defaultBranch: "main",
+    languages: null,
+    commitCount: null,
+    commitCountIsLowerBound: false,
+    lastCommitAt: null,
+    latestCommitSha: sha,
+    languagePercentages: { TypeScript: 100 },
+    projectCommitCount: 10,
+    projectCommitCountIsLowerBound: false,
+    lastActivityAt: now,
+    lastProjectCommitAt: now,
+  }));
+  await prisma.platformSnapshot.create({
+    data: {
+      ...scope,
+      platform: "gitlab",
+      collectionMethod: "auto_fetched",
+      trustWeight: 1,
+      rawPayload: {},
+      normalizedMetrics: {
+        handle,
+        ownershipProofId: proofId,
+        repositoryListingComplete: true,
+        eligibleRepositoryCount: 2,
+        repositories,
+        repositoryScan: { exclusions: [] },
+        provenance: { source: "gitlab_rest" },
+      },
+    },
+  });
+  for (const [i, repo] of repositories.entries()) {
+    await prisma.repositoryEvidence.create({
+      data: {
+        ...scope,
+        repoFullName: repo.repoFullName,
+        repoUrl: repo.repoUrl,
+        qualityScore: 80,
+        detectedSignals: {
+          ownershipProofId: proofId,
+          scanStatus: "complete",
+          signals: [
+            "api_routes",
+            "frontend_framework",
+            "database_schema",
+            "unit_tests",
+          ],
+          provenance: {
+            source: "gitlab_rest",
+            treeSha: (i ? "b" : "a").repeat(40),
+            commitSha: sha,
+          },
+        },
+      },
+    });
+  }
+  const scores = await Promise.all(
+    [1, 2].map(() =>
+      scoreCollectionRun(prisma, candidateProfileId, collectionRunId),
+    ),
+  );
+  expect(scores[0].id).toBe(scores[1].id);
+  const report = (
+    await request(app).get("/api/v1/report").set(headers(label)).expect(200)
+  ).body.data;
+  const dashboard = await request(app)
+    .get("/api/v1/candidate/dashboard")
+    .set(headers(label))
+    .expect(200);
+  expect(dashboard.body.data.observations).toMatchObject([
+    { platform: "gitlab", metrics: { eligibleRepositoryCount: 2 } },
+  ]);
+  expect(report.evidence.repositoryEvidences[0]).toMatchObject({
+    provenance: { source: "gitlab_rest" },
+    gitlabProject: { projectCommitCount: 10 },
+  });
+  expect(report.supportedScore.verifiedOwnershipPlatforms).toEqual(["gitlab"]);
+  const detail = async () =>
+    (
+      await request(app)
+        .get(candidates + "/" + candidateProfileId)
+        .query({ blindReview: false })
+        .set(headers())
+        .expect(200)
+    ).body.data;
+  const result = await detail();
+  expect(result.overallScore).toBeGreaterThan(0);
+  expect(result.overallScore).toBe(report.supportedScore.overallScore);
+  expect(result.topSkills).toContain("API development");
+  expect(JSON.stringify(result)).not.toMatch(
+    /hackerrank|private certificate|982716/i,
+  );
+  expect(
+    (
+      await getCandidates({
+        verifiedPlatform: "gitlab",
+        blindReview: false,
+      }).expect(200)
+    ).body.data,
+  ).toContainEqual(expect.objectContaining({ candidateProfileId }));
+  await prisma.platformAccount.delete({ where: { id: account.id } });
+  expect(await detail()).toMatchObject({
+    overallScore: null,
+    verifiedPlatforms: [],
+    topSkills: [],
+  });
+});

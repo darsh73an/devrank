@@ -1,3 +1,4 @@
+import { PLATFORM_VERIFICATION_INSTRUCTIONS } from "@devrank/contracts";
 import type { PlatformAccount } from "../generated/prisma/client";
 
 type Ownership = Pick<
@@ -18,11 +19,18 @@ export function hasDirectOwnership(account: Ownership, now = Date.now()) {
     account.proofId &&
     account.verifiedAt &&
     (account.proofSource === "challenge"
-      ? account.platform !== "gitlab" &&
+      ? // Existing LeetCode challenges remain valid until expiry. New ones are disabled.
+        (account.platform === "leetcode" ||
+          Object.hasOwn(
+            PLATFORM_VERIFICATION_INSTRUCTIONS,
+            account.platform,
+          )) &&
         account.proofExpiresAt &&
         account.proofExpiresAt.getTime() > now
       : (account.platform === "github" || account.platform === "gitlab") &&
         account.proofSource === "clerk" &&
-        account.providerId?.trim()),
+        account.providerId?.trim() &&
+        (account.platform !== "gitlab" ||
+          /^[1-9]\d*$/.test(account.providerId))),
   );
 }

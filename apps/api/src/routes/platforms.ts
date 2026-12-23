@@ -6,6 +6,7 @@ import {
   DeletePlatformAccountResponseSchema,
   LinkPlatformAccountSchema,
   ManualPlatformStatsSchema,
+  type ManualPlatformStats,
   PlatformAccountSchema,
   PlatformCapabilitiesSchema,
   invalidPlatformHandleMessage,
@@ -35,6 +36,19 @@ const listResponse = ApiSuccessResponseSchema(PlatformAccountSchema.array());
 const deleteResponse = ApiSuccessResponseSchema(
   DeletePlatformAccountResponseSchema,
 );
+
+function checkManualFields(platform: string, stats?: ManualPlatformStats) {
+  if (
+    platform !== "hackerrank" &&
+    (stats?.sqlBadge || stats?.languageSkills || stats?.certifications)
+  )
+    throw Object.assign(
+      new Error(
+        "SQL badges, language skills and certifications are only available for HackerRank.",
+      ),
+      { status: 400 },
+    );
+}
 
 function notFound(message: string) {
   return Object.assign(new Error(message), { status: 404 });
@@ -93,6 +107,7 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
         throw parsed.error;
       }
       const input = parsed.data;
+      checkManualFields(platform, input.manualStats);
       if ((platform === "github" || platform === "gitlab") && input.manualStats)
         throw Object.assign(
           new Error(
@@ -109,6 +124,27 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
       const response = await withCandidateProfile(
         req.authUser!.id,
         async (tx, profileId, userId) => {
+          // A disconnect webhook can win the profile lock after authentication.
+          // Never restore a proof from an older Clerk observation.
+          const identity = req.authUser!;
+          if (
+            platform === "gitlab" &&
+            identity.gitlab &&
+            identity.clerkUpdatedAtMs !== undefined
+          ) {
+            const newer = await tx.clerkSyncState.findFirst({
+              where: {
+                subject: identity.clerkUserId,
+                updatedAtMs: { gt: BigInt(identity.clerkUpdatedAtMs) },
+              },
+              select: { subject: true },
+            });
+            if (newer)
+              throw new PlatformError(
+                "account_changed",
+                "GitLab identity changed. Refresh and check the account again.",
+              );
+          }
           const account = await linkPlatformAccount(
             tx,
             profileId,
@@ -153,6 +189,7 @@ export function createPlatformRouter(fetchers?: VerificationFetchers) {
           { status: 400 },
         );
       const manualStats = ManualPlatformStatsSchema.parse(req.body);
+      checkManualFields(platform, manualStats);
       const authorizedLeetCode =
         platform === "leetcode" &&
         (await readWorkerCapabilities()).leetcode.automaticMetrics ===

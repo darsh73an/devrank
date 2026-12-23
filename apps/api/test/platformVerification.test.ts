@@ -610,7 +610,7 @@ describe("candidate verification API", () => {
     });
   });
 
-  it("records all six one-sided GitHub cross-links and ignores off-domain or mismatched links", async () => {
+  it("records all eight one-sided GitHub cross-links and ignores off-domain or mismatched links", async () => {
     const linkedPlatforms: Platform[] = [
       "leetcode",
       "codeforces",
@@ -618,6 +618,8 @@ describe("candidate verification API", () => {
       "atcoder",
       "gfg",
       "codechef",
+      "gitlab",
+      "hackerrank",
     ];
     expectError(await post("cross", "github/cross-links"), 404, "NOT_FOUND");
     expect(accountData(await link("cross", "github")).isVerified).toBe(true);
@@ -683,7 +685,7 @@ describe("candidate verification API", () => {
           action: "candidate.platform_cross_referenced",
         },
       }),
-    ).toBe(6);
+    ).toBe(8);
   });
 
   it("allows references and simultaneous challenges but grants only one case-insensitive claim", async () => {

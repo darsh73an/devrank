@@ -194,11 +194,12 @@ export function startCollectionWorker(options: {
               select: { id: true },
             })
           : null;
+      const grant = await state.consentRevision();
       const cache = createEvidenceCache(
         cacheRedis,
         prefix,
         candidateProfileId,
-        refresh?.id ?? "",
+        JSON.stringify([refresh?.id, grant.id, grant.updatedAt]),
         cacheTtls,
         state.checkConsent,
       );

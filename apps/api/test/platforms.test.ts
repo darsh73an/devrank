@@ -79,6 +79,7 @@ const auth = createRequireAuth({
     name: null,
     ...(label === "oauth"
       ? {
+          updatedAtMs: 100,
           gitlab: { handle: "lab_user", providerId: "123456" },
           verifiedGithubHandle: githubHandle,
           githubProviderId: "fixture-github",
@@ -189,6 +190,20 @@ describe("candidate platform API", () => {
     ).toBe(false);
     await remove("other", platform);
   });
+  it("rejects a GitLab link authenticated before a newer disconnect", async () => {
+    const subject = prefix + "oauth";
+    await prisma.clerkSyncState.create({
+      data: { subject, updatedAtMs: 101n },
+    });
+    try {
+      expect(
+        (await link("oauth", { platform: "gitlab", handle: "lab_user" }))
+          .status,
+      ).toBe(409);
+    } finally {
+      await prisma.clerkSyncState.delete({ where: { subject } });
+    }
+  });
   it("stores private HackerRank claims without elevating ownership", async () => {
     const platform = "hackerrank";
     await link("other", { platform, handle: "lab_user", isVerified: true });
@@ -203,6 +218,16 @@ describe("candidate platform API", () => {
       isVerified: false,
       collectionMethod: "manual_entry",
     });
+    expect(
+      (
+        await link("other", {
+          platform: "codeforces",
+          handle: "rank",
+          manualStats: stats,
+        })
+      ).status,
+    ).toBe(400);
+    expect((await manual("other", "codeforces", stats)).status).toBe(400);
     await remove("other", platform);
   });
   it.each(examples)(

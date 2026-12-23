@@ -381,6 +381,11 @@ it("revokes GitLab proof on signed disconnect and ignores stale deliveries", asy
     });
   try {
     expect((await update(1, linked)).status).toBe(200);
+    await send({
+      type: "user.updated",
+      timestamp: base + 2,
+      data: { id: identity, external_accounts: [{ provider: "oauth_gitlab" }] },
+    });
     expect(await prisma.platformAccount.findFirst({ where })).toMatchObject({
       isVerified: true,
     });

@@ -169,7 +169,19 @@ function providerRepositories(
       compareText(a.repoFullName.toLowerCase(), b.repoFullName.toLowerCase()),
   )) {
     const name = scan.repoFullName.toLowerCase();
-    if (lab && !metadata.has(name)) continue;
+    if (lab) {
+      const project = metadata.get(name);
+      const pinned = scan.detectedSignals.provenance;
+      if (
+        !project ||
+        (project.latestCommitSha &&
+          (!pinned ||
+            typeof pinned !== "object" ||
+            !("commitSha" in pinned) ||
+            pinned.commitSha !== project.latestCommitSha))
+      )
+        continue;
+    }
     if (handle && name.split("/")[0] !== handle) continue;
     const record = "isFork" in scan ? scan : scan.evidence;
     if (exclusions.has(name) || record?.isFork || record?.isDuplicate) {

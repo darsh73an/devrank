@@ -29,7 +29,7 @@ const failureDescriptions: Record<string, string> = {
     "Data collection permission was withdrawn. Grant it before trying again.",
   target_role_required: "Select a target role before trying again.",
   upstream_retry:
-    "A platform did not respond. Check your links or add manual stats before retrying.",
+    "A platform did not respond. Check your links before retrying. Some coding platforms also support manual stats.",
 };
 
 export function Evaluation({

@@ -91,10 +91,11 @@ export function createCollectionState(
         },
       },
       orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-      select: { granted: true },
+      select: { granted: true, id: true, updatedAt: true },
     });
     if (!consent?.granted)
       throw new CollectionStopped({ code: "consent_required" });
+    return consent;
   }
 
   async function mutate(
@@ -176,7 +177,10 @@ export function createCollectionState(
   }
 
   return {
-    checkConsent,
+    consentRevision: checkConsent,
+    async checkConsent() {
+      await checkConsent();
+    },
     async initializePending(queuePrefix: string) {
       return mutate(async ({ run, state }) => {
         if (state.queuePrefix === queuePrefix) return;

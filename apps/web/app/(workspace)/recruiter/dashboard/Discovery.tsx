@@ -15,6 +15,7 @@ import {
   EXPERIENCE_LEVEL_METADATA,
   PLATFORM_METADATA,
   PlatformSchema,
+  platformCapabilities,
   type JobPosting,
   type PaginationMeta,
 } from "@devrank/contracts";
@@ -358,11 +359,21 @@ function DiscoveryFilters({
               defaultValue={value("verifiedPlatform")}
             >
               <option value="">Any platform</option>
-              {PlatformSchema.options.map((item) => (
-                <option key={item} value={item}>
-                  {PLATFORM_METADATA[item].displayName}
-                </option>
-              ))}
+              {PlatformSchema.options
+                .filter((platform) => {
+                  // Historical LeetCode proofs can still be current.
+                  if (platform === "leetcode") return true;
+                  const capability = platformCapabilities()[platform];
+                  return (
+                    capability.ownership !== "unavailable" &&
+                    capability.automaticMetrics !== "unavailable"
+                  );
+                })
+                .map((item) => (
+                  <option key={item} value={item}>
+                    {PLATFORM_METADATA[item].displayName}
+                  </option>
+                ))}
             </select>
           </Field>
           <Field name="Evidence freshness">

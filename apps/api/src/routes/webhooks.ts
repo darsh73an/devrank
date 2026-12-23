@@ -204,10 +204,13 @@ export function createWebhooksRouter(verify: WebhookVerifier = verifySvix) {
                 current?.isVerified &&
                 current.proofSource === "clerk" &&
                 (!gitlab ||
-                  gitlab.verification?.status !== "verified" ||
-                  gitlab.provider_user_id !== current.providerId ||
-                  gitlab.username?.toLowerCase() !==
-                    current.handle.toLowerCase())
+                  (gitlab.verification !== undefined &&
+                    gitlab.verification?.status !== "verified") ||
+                  (gitlab.provider_user_id !== undefined &&
+                    gitlab.provider_user_id !== current.providerId) ||
+                  (gitlab.username !== undefined &&
+                    gitlab.username?.toLowerCase() !==
+                      current.handle.toLowerCase()))
               )
                 await tx.platformAccount.update({
                   where: { id: current.id },
