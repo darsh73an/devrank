@@ -21,6 +21,7 @@ import {
   type CollectionConfig,
 } from "../collection";
 import { prisma } from "../db";
+import { readWorkerFleet } from "../collection/workerCapabilities";
 import type { CollectionRun, Prisma } from "../generated/prisma/client";
 import { readOperationalMetrics } from "./adminMetrics";
 import {
@@ -102,13 +103,17 @@ async function requireEligibleCandidate(
     );
 }
 
+const activeRun = {
+  status: { notIn: ["done", "failed"] },
+} satisfies Prisma.CollectionRunWhereInput;
+
 async function collectionAdmissionBlock(
   tx: Prisma.TransactionClient,
   candidateProfileId: string,
   config: CollectionConfig,
 ) {
   const active = await tx.collectionRun.findFirst({
-    where: { candidateProfileId, status: { notIn: ["done", "failed"] } },
+    where: { candidateProfileId, ...activeRun },
     select: { id: true },
   });
   if (active) return { reason: "in_progress" } as const;
@@ -262,21 +267,43 @@ export function createCollectionService(
     },
 
     async status(userId: string) {
-      const profile = await prisma.candidateProfile.findUnique({
-        where: { userId },
-        select: {
-          id: true,
-          collectionRuns: {
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            take: 1,
-          },
+      // Show the same reservation that blocks admission, even if a newer
+      // attempt finished first. Read both choices in one database snapshot.
+      const { candidateProfileId, run } = await prisma.$transaction(
+        async (tx) => {
+          const profile = await tx.candidateProfile.findUnique({
+            where: { userId },
+            select: { id: true },
+          });
+          if (!profile)
+            throw Object.assign(new Error("Candidate profile not found"), {
+              status: 404,
+            });
+          const where = { candidateProfileId: profile.id };
+          const orderBy = [
+            { createdAt: "desc" },
+            { id: "desc" },
+          ] satisfies Prisma.CollectionRunOrderByWithRelationInput[];
+          const run =
+            (await tx.collectionRun.findFirst({
+              where: { ...where, ...activeRun },
+              orderBy,
+            })) ?? (await tx.collectionRun.findFirst({ where, orderBy }));
+          return { candidateProfileId: profile.id, run };
         },
-      });
-      if (!profile)
-        throw Object.assign(new Error("Candidate profile not found"), {
-          status: 404,
-        });
-      const run = profile.collectionRuns[0];
+        { isolationLevel: "RepeatableRead" },
+      );
+      const terminal = run?.status === "done" || run?.status === "failed";
+      // A heartbeat is diagnostic only. Its absence cannot release a reservation.
+      const workerOnline =
+        run &&
+        !terminal &&
+        Date.now() - run.updatedAt.getTime() >= config().lockMs
+          ? await readWorkerFleet(options.redisUrl).then(
+              (fleet) => fleet.online,
+              () => undefined,
+            )
+          : undefined;
       const pipeline = run && readPipeline(run);
       const logs = (pipeline?.logs ?? [])
         .flatMap((entry) => {
@@ -296,12 +323,14 @@ export function createCollectionService(
         })
         .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
       return {
-        candidateProfileId: profile.id,
+        candidateProfileId,
+        workerOnline,
         collectionStatus: run?.status ?? "pending",
         latestRun: run ? serializeCollectionRun(run) : null,
-        progressPercentage:
-          pipeline?.progressPercentage ??
-          collectionProgress[run?.status ?? "pending"],
+        progressPercentage: terminal
+          ? collectionProgress[run.status]
+          : (pipeline?.progressPercentage ??
+            collectionProgress[run?.status ?? "pending"]),
         logs,
         manualFallbackPlatforms: [
           ...new Set(pipeline?.manualFallbackPlatforms ?? []),

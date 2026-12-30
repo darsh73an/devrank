@@ -77,7 +77,7 @@ export function ConfirmAction({
             if (lock.current) e.preventDefault();
           }}
           onClose={() => setOpen(false)}
-          className="m-auto w-[calc(100%-2rem)] max-w-sm space-y-3 rounded-xl border border-line bg-surface p-5 text-foreground shadow-lg backdrop:bg-scrim/60"
+          className="m-auto w-[calc(100%-2rem)] max-w-sm space-y-3 rounded-2xl border border-line bg-surface p-6 text-foreground shadow-[var(--shadow-raised)] backdrop:bg-scrim/60"
         >
           <h3 id={id} className="text-base font-semibold">
             {title}

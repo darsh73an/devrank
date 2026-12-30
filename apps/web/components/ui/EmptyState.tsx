@@ -20,7 +20,7 @@ export function EmptyState({
   return (
     <div
       className={clsx(
-        "flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-canvas px-4 py-7 text-center",
+        "flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-surface px-5 py-9 text-center",
         className,
       )}
     >

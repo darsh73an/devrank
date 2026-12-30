@@ -327,6 +327,85 @@ describe("candidate collection endpoints", () => {
     expect(snoop.text).not.toContain(data.id);
   });
 
+  it.each(["done", "failed"] as const)(
+    "admits one fresh submission after a %s run and keeps its history intact",
+    async (status) => {
+      const label = `fresh-${status}`;
+      const profile = await candidate(label);
+      const previous = await historicRun(profile.id, status);
+      const before = await prisma.collectionRun.update({
+        where: { id: previous.id },
+        data: {
+          metadata: {
+            pipeline: { queuePrefix: prefix, progressPercentage: 50 },
+          },
+        },
+      });
+      await prisma.candidateProfile.update({
+        where: { id: profile.id },
+        data: { collectionStatus: "scanning" },
+      });
+      const prior = statusResponse.parse((await poll(label)).body).data;
+      expect(prior).toMatchObject({
+        latestRun: { id: before.id, status },
+        collectionStatus: status,
+        progressPercentage: 100,
+      });
+      const results = await Promise.all([post(label), post(label)]);
+      expect(results.map((r) => r.status).sort()).toEqual([202, 409]);
+      const fresh = runResponse.parse(
+        results.find((r) => r.status === 202)!.body,
+      ).data;
+      expect(fresh.id).not.toBe(before.id);
+      expect(await queue.getJob(collectionJobId(fresh.id))).toBeTruthy();
+      expect(statusResponse.parse((await poll(label)).body).data).toMatchObject(
+        {
+          latestRun: { id: fresh.id, status: "pending" },
+          progressPercentage: 0,
+        },
+      );
+      expect(
+        await prisma.collectionRun.findUnique({ where: { id: before.id } }),
+      ).toEqual(before);
+    },
+  );
+
+  it("reports the outstanding reservation even when a newer attempt failed and Redis is unavailable", async () => {
+    const profile = await candidate("outstanding");
+    const old = new Date(Date.now() - 240_000);
+    const active = await prisma.collectionRun.create({
+      data: {
+        candidateProfileId: profile.id,
+        status: "scanning",
+        startedAt: old,
+        createdAt: old,
+        updatedAt: old,
+        metadata: {
+          pipeline: {
+            ...pendingCollectionPipeline(prefix, old),
+            progressPercentage: 50,
+          },
+        },
+      },
+    });
+    await historicRun(profile.id, "failed");
+    const unavailable = makeApp(prefix, unavailableUrl);
+    const current = statusResponse.parse(
+      (await poll("outstanding", unavailable)).body,
+    ).data;
+    expect(current).toMatchObject({
+      latestRun: { id: active.id, status: "scanning" },
+      progressPercentage: 50,
+    });
+    expect(current.workerOnline).toBeUndefined();
+    await post("outstanding", unavailable).expect(409);
+    expect(
+      await prisma.collectionRun.count({
+        where: { candidateProfileId: profile.id },
+      }),
+    ).toBe(2);
+  });
+
   it("atomically rejects duplicate concurrent triggers", async () => {
     const profile = await candidate("parallel");
     const results = await Promise.all(

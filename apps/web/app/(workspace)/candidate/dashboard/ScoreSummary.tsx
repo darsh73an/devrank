@@ -15,9 +15,13 @@ import { muted, percent, reportDate, scoreText } from "./score-format";
 
 type Score = Omit<ReturnType<typeof PublicScorecardSchema.parse>, "expiresAt">;
 
-function ScoreRing({ value }: { value: number }) {
+function ScoreRing({ value, compact }: { value: number; compact?: boolean }) {
   return (
-    <svg viewBox="0 0 72 72" className="score-ring" aria-hidden="true">
+    <svg
+      viewBox="0 0 72 72"
+      className={compact ? "score-ring score-ring-small" : "score-ring"}
+      aria-hidden="true"
+    >
       <circle
         cx="36"
         cy="36"
@@ -33,6 +37,7 @@ function ScoreRing({ value }: { value: number }) {
         fill="none"
         stroke="currentColor"
         strokeWidth="6"
+        strokeLinecap="round"
         pathLength="100"
         strokeDasharray={`${value} 100`}
         transform="rotate(-90 36 36)"
@@ -74,12 +79,15 @@ export function ScoreSummary({
           <dl className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-lg bg-accent-subtle p-3">
               <dt className="text-sm font-semibold">Developer Score</dt>
-              <dd className="my-1 text-3xl font-semibold tracking-tight text-accent tabular-nums">
+              <dd className="my-2 flex flex-wrap items-center gap-x-2 text-3xl font-semibold tracking-tight text-accent tabular-nums">
                 {overallScore === null
                   ? "Unavailable"
                   : scoreText(overallScore)}
                 {overallScore !== null && (
-                  <span className="ml-1 text-xs font-medium">/ 100</span>
+                  <>
+                    <span className="text-xs font-medium">/ 100</span>
+                    <ScoreRing value={overallScore} compact />
+                  </>
                 )}
               </dd>
               <dd className={`text-xs ${muted}`}>
@@ -109,6 +117,15 @@ export function ScoreSummary({
                   : percent(dataTrustScore)}
               </dd>
               <dd className={`text-xs ${muted}`}>
+                {dataTrustScore !== null && (
+                  <meter
+                    className="score-meter mb-2 block h-1.5 w-full"
+                    aria-label="Data Trust Score"
+                    min={0}
+                    max={1}
+                    value={dataTrustScore}
+                  />
+                )}
                 {dataTrustScore === null
                   ? "No trust ratio is available."
                   : score.scoringVersion === 3
@@ -150,7 +167,7 @@ export function ScoreSummary({
   }
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Card as="section" className="metric-card">
+      <Card as="section" className="metric-card metric-primary">
         <CardHeader>
           <h2>
             <Icon name="chart" />{" "}

@@ -38,7 +38,7 @@ import {
   CardContent,
 } from "../../../../components/ui";
 import { removeResume, updateProfile, uploadResume } from "./actions";
-import { Evaluation } from "./Evaluation";
+import { Evaluation, hasActiveEvaluation } from "./Evaluation";
 import { ConsentControls } from "./ConsentControls";
 import {
   nextSavedStep,
@@ -85,7 +85,7 @@ const stepPurpose = {
   ],
   evaluation: [
     "Final step",
-    "Review your evidence and submit. You can track the outcome here or from your dashboard.",
+    "Review your inputs before starting a new evaluation. You can track progress here or on your dashboard.",
   ],
 } satisfies Record<CandidateOnboardingStep, [string, string]>;
 
@@ -530,7 +530,7 @@ export function Wizard({
     case "evaluation":
       content = (
         <>
-          {!evaluation.latestRun && (
+          {!hasActiveEvaluation(evaluation) && (
             <section
               aria-label="Review assessment inputs"
               className="rounded-lg border border-line bg-canvas p-4"
@@ -602,6 +602,7 @@ export function Wizard({
             </section>
           )}
           <Evaluation
+            setup
             evaluation={evaluation}
             onEvaluation={setEvaluation}
             consent={consents.permissions.data_collection}
@@ -615,7 +616,7 @@ export function Wizard({
             resultAction={
               <Link
                 href="/candidate/dashboard#assessment-overview"
-                className="action action-primary"
+                className="action action-secondary"
               >
                 Review assessment results
               </Link>
@@ -722,9 +723,7 @@ export function Wizard({
               <Badge>{stepPurpose[section][0]}</Badge>
             </div>
             <p className="max-w-prose text-sm text-foreground-muted">
-              {section === "evaluation" && evaluation.latestRun
-                ? "View the latest worker status and available actions."
-                : stepPurpose[section][1]}
+              {stepPurpose[section][1]}
             </p>
           </header>
           <CardContent className="space-y-4 px-4 sm:px-6">

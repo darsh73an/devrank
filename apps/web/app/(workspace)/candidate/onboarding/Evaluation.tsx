@@ -3,7 +3,13 @@ import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import { Tooltip } from "../../../../components/ui/Tooltip";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   PLATFORM_METADATA,
   type CollectionStatusResponse,
@@ -25,12 +31,20 @@ const statusLabels = {
 };
 
 const failureDescriptions: Record<string, string> = {
+  stalled:
+    "The worker stopped before finishing this evaluation. You can start a new evaluation. Previous assessments are still available.",
   consent_required:
     "Data collection permission was withdrawn. Grant it before trying again.",
   target_role_required: "Select a target role before trying again.",
   upstream_retry:
     "A platform did not respond. Check your links before retrying. Some coding platforms also support manual stats.",
 };
+
+export function hasActiveEvaluation({ latestRun }: CollectionStatusResponse) {
+  return (
+    !!latestRun && latestRun.status !== "done" && latestRun.status !== "failed"
+  );
+}
 
 export function Evaluation({
   evaluation,
@@ -42,6 +56,7 @@ export function Evaluation({
   onConsent,
   onPlatforms,
   resultAction,
+  setup = false,
   showEvents = false,
   showCheckpoints = false,
 }: {
@@ -54,65 +69,57 @@ export function Evaluation({
   onConsent: () => void;
   onPlatforms?: () => void;
   resultAction?: ReactNode;
+  setup?: boolean;
   showEvents?: boolean;
   showCheckpoints?: boolean;
 }) {
-  const {
-    collectionStatus: status,
-    latestRun,
-    progressPercentage,
-  } = evaluation;
-  const active = !!latestRun && status !== "done" && status !== "failed";
+  const { latestRun, progressPercentage } = evaluation;
+  const status = latestRun?.status ?? "pending";
+  const active = hasActiveEvaluation(evaluation);
+  const [checking, setChecking] = useState(setup);
+  const request = useRef(0);
   const [pollError, setPollError] = useState("");
   const [expired, setExpired] = useState(false);
   const [retryAt, setRetryAt] = useState<string>();
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
+    const version = ++request.current;
     try {
       const result = await readEvaluation();
+      if (version !== request.current) return true;
       if ("data" in result) {
         onEvaluation(result.data);
         setPollError("");
         setExpired(false);
-      } else {
-        setPollError(result.error);
-        setExpired(result.status === 401);
+        setChecking(false);
+        return hasActiveEvaluation(result.data);
       }
+      setPollError(result.error);
+      setExpired(result.status === 401);
+      return result.status !== 401;
     } catch {
-      setPollError("Status is temporarily unavailable. Try refreshing.");
+      if (version === request.current)
+        setPollError("Status is temporarily unavailable. Retrying…");
+      return true;
     }
-  }
+  }, [onEvaluation]);
 
+  // The wizard can stay open for several minutes before the final step.
+  // Recheck its original snapshot on every entry, including back navigation.
   useEffect(() => {
-    if (!active || expired) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      try {
-        const result = await readEvaluation();
-        if (cancelled) return;
-        if ("data" in result) {
-          onEvaluation(result.data);
-          setPollError("");
-        } else {
-          setPollError(result.error);
-          if (result.status === 401) {
-            setExpired(true);
-            return;
-          }
-        }
-      } catch {
-        if (cancelled) return;
-        setPollError("Status is temporarily unavailable. Retrying…");
-      }
-      timer = setTimeout(poll, 4000);
+      if ((await refresh()) && !cancelled) timer = setTimeout(poll, 4000);
     }
-    timer = setTimeout(poll, 4000);
+    if (!expired && checking) void poll();
+    else if (!expired && active) timer = setTimeout(poll, 4000);
     return () => {
       cancelled = true;
+      request.current++;
       clearTimeout(timer);
     };
-  }, [active, expired, onEvaluation]);
+  }, [active, checking, expired, refresh]);
 
   useEffect(() => {
     if (!retryAt) return;
@@ -126,6 +133,8 @@ export function Evaluation({
 
   async function submit() {
     const result = await operation.execute(startEvaluation, (run) => {
+      // A status read started before admission must not replace the new run.
+      request.current++;
       onEvaluation({
         candidateProfileId: run.candidateProfileId,
         collectionStatus: run.status,
@@ -140,9 +149,39 @@ export function Evaluation({
     if (result && "error" in result) {
       setRetryAt(result.retryAt);
       if (result.status === 401) setExpired(true);
+      await refresh();
     }
-    if (!result || "error" in result) await refresh();
   }
+
+  const statusError = pollError && (
+    <Alert variant="error">
+      {pollError}
+      {!expired && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="ml-2"
+          onClick={() => void refresh()}
+        >
+          Retry status
+        </Button>
+      )}
+      {expired && (
+        <Link
+          prefetch={false}
+          href="/sign-in"
+          className="ml-2 font-medium underline"
+        >
+          Sign in
+        </Link>
+      )}
+    </Alert>
+  );
+  if (checking)
+    return (
+      statusError || <p role="status">Checking for an active evaluation…</p>
+    );
 
   const fallbackSaved = evaluation.manualFallbackPlatforms.every((platform) =>
     accounts.some(
@@ -160,16 +199,18 @@ export function Evaluation({
     <Button
       type="button"
       loading={operation.busy}
-      variant={status === "done" ? "secondary" : "primary"}
+      variant={!setup && status === "done" ? "secondary" : "primary"}
       disabled={Boolean(disabledReason)}
       className={disabledReason ? "pointer-events-none" : undefined}
       onClick={() => void submit()}
     >
-      {status === "failed"
-        ? "Retry evaluation"
-        : status === "done"
-          ? "Start a new evaluation"
-          : "Submit evaluation"}
+      {setup
+        ? "Start Evaluation"
+        : status === "failed"
+          ? "Retry evaluation"
+          : status === "done"
+            ? "Start a new evaluation"
+            : "Submit evaluation"}
     </Button>
   );
   return (
@@ -196,6 +237,11 @@ export function Evaluation({
       )}
       {latestRun && (
         <div className="space-y-3 rounded-lg border border-line bg-canvas p-3">
+          {setup && (
+            <h3 className="text-sm font-semibold">
+              {active ? "Evaluation in progress" : "Previous evaluation"}
+            </h3>
+          )}
           <div
             className="flex flex-wrap items-center justify-between gap-2"
             role="status"
@@ -248,37 +294,22 @@ export function Evaluation({
           )}
         </div>
       )}
-      {active && (
+      {active && evaluation.workerOnline === false && (
+        <Alert variant="warning">
+          No evaluation worker has checked in recently. Your progress is saved.
+          Recovery starts automatically when a worker returns. If this
+          continues, contact support.
+        </Alert>
+      )}
+      {active && evaluation.workerOnline !== false && (
         <p className="text-sm text-foreground-muted">
+          {status === "scanning" &&
+            "Repository checks can take several minutes. "}
           You can leave this page while the worker runs. Return to check the
           latest status.
         </p>
       )}
-      {pollError && (
-        <Alert variant="error">
-          {pollError}
-          {!expired && active && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="ml-2"
-              onClick={() => void refresh()}
-            >
-              Retry status
-            </Button>
-          )}
-          {expired && (
-            <Link
-              prefetch={false}
-              href="/sign-in"
-              className="ml-2 font-medium underline"
-            >
-              Sign in
-            </Link>
-          )}
-        </Alert>
-      )}
+      {statusError}
       {retryAt && (
         <p className="text-sm" role="status">
           Try again after{" "}
@@ -286,7 +317,6 @@ export function Evaluation({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {status === "done" && resultAction}
         {!active &&
           (disabledReason ? (
             <Tooltip text={disabledReason}>
@@ -300,7 +330,8 @@ export function Evaluation({
           ) : (
             submitButton
           ))}
-        {!active && (
+        {status === "done" && resultAction}
+        {!pollError && !expired && (
           <Button type="button" variant="ghost" onClick={() => void refresh()}>
             Refresh status
           </Button>

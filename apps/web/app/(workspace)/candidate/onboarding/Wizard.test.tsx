@@ -88,6 +88,9 @@ beforeEach(() => {
       manualFallbackPlatforms: [],
     },
   };
+  vi.mocked(actions.readEvaluation).mockImplementation(async () => ({
+    data: props.evaluation,
+  }));
   vi.mocked(actions.updateProfile).mockImplementation(async (input) => {
     props.profile = { ...props.profile, ...input };
     return { data: props.profile };
@@ -132,6 +135,162 @@ async function reopen() {
 }
 
 describe("candidate evaluation setup", () => {
+  const scanning = {
+    id: "previous",
+    candidateProfileId: "profile",
+    status: "scanning" as const,
+    triggeredBy: null,
+    startedAt: timestamp,
+    completedAt: null,
+    errorMessage: null,
+    metadata: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+
+  it.each(["done", "failed"] as const)(
+    "refreshes a cached 50%% scan on entry and starts fresh after a %s run",
+    async (status) => {
+      props.profile = {
+        ...props.profile,
+        targetRole: "sde",
+        onboardingStep: "evaluation",
+      };
+      props.step = "consent";
+      props.consents.permissions.data_collection = true;
+      props.evaluation = {
+        ...props.evaluation,
+        collectionStatus: "scanning",
+        latestRun: scanning,
+        progressPercentage: 50,
+      };
+      const previous = {
+        ...props.evaluation,
+        collectionStatus: status,
+        latestRun: { ...scanning, status, completedAt: timestamp },
+      };
+      let finish!: (result: { data: typeof previous }) => void;
+      vi.mocked(actions.readEvaluation).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      vi.mocked(actions.startEvaluation).mockResolvedValue({
+        data: { ...scanning, id: "fresh", status: "pending", startedAt: null },
+      });
+      await render();
+      await click("Continue");
+      expect(container.textContent).toContain(
+        "Checking for an active evaluation",
+      );
+      expect(container.querySelector("progress")).toBeNull();
+      await act(async () => finish({ data: previous }));
+      expect(container.textContent).toContain("Review assessment inputs");
+      expect(container.textContent).toContain("Previous evaluation");
+      expect(container.textContent).not.toContain("50%");
+      expect(button("Start Evaluation").disabled).toBe(false);
+      await click("Start Evaluation");
+      expect(actions.startEvaluation).toHaveBeenCalledOnce();
+      expect(container.textContent).toContain("Queued");
+      expect(container.textContent).not.toContain("Previous evaluation");
+      expect(container.textContent).not.toContain("Start Evaluation");
+    },
+  );
+
+  it("keeps an offline worker's reservation until recovery and refreshes on re-entry", async () => {
+    props.profile = {
+      ...props.profile,
+      targetRole: "sde",
+      onboardingStep: "evaluation",
+    };
+    props.consents.permissions.data_collection = true;
+    await render();
+    expect(button("Start Evaluation").disabled).toBe(false);
+    await click("Previous");
+    vi.mocked(actions.readEvaluation)
+      .mockResolvedValueOnce({
+        data: {
+          ...props.evaluation,
+          latestRun: scanning,
+          collectionStatus: "scanning",
+          progressPercentage: 50,
+          workerOnline: false,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          ...props.evaluation,
+          latestRun: {
+            ...scanning,
+            status: "failed",
+            errorMessage: "stalled",
+            completedAt: timestamp,
+          },
+          collectionStatus: "failed",
+        },
+      });
+    await click("Continue");
+    expect(container.textContent).toContain(
+      "No evaluation worker has checked in",
+    );
+    expect(container.textContent).not.toContain("Start Evaluation");
+    expect(container.querySelector("progress")?.value).toBe(50);
+    await click("Refresh status");
+    expect(container.textContent).toContain("The worker stopped");
+    expect(button("Start Evaluation").disabled).toBe(false);
+    expect(actions.startEvaluation).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late status refresh from before a fresh submission", async () => {
+    props.profile = {
+      ...props.profile,
+      targetRole: "sde",
+      onboardingStep: "evaluation",
+    };
+    props.consents.permissions.data_collection = true;
+    await render();
+    let finish!: (result: { data: typeof props.evaluation }) => void;
+    vi.mocked(actions.readEvaluation).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    vi.mocked(actions.startEvaluation).mockResolvedValue({
+      data: { ...scanning, id: "new", status: "pending", startedAt: null },
+    });
+    await click("Refresh status");
+    await click("Start Evaluation");
+    await act(async () => finish({ data: props.evaluation }));
+    expect(container.textContent).toContain("Queued");
+    expect(container.textContent).not.toContain("Start Evaluation");
+  });
+
+  it("checks status again after a conflict from a simultaneous start in another tab", async () => {
+    props.profile = {
+      ...props.profile,
+      targetRole: "sde",
+      onboardingStep: "evaluation",
+    };
+    props.consents.permissions.data_collection = true;
+    await render();
+    vi.mocked(actions.startEvaluation).mockResolvedValueOnce({
+      status: 409,
+      error: "An evaluation is already running.",
+    });
+    vi.mocked(actions.readEvaluation).mockResolvedValueOnce({
+      data: {
+        ...props.evaluation,
+        latestRun: scanning,
+        collectionStatus: "scanning",
+        progressPercentage: 50,
+      },
+    });
+    await click("Start Evaluation");
+    expect(container.querySelector("progress")?.value).toBe(50);
+    expect(container.textContent).not.toContain("Start Evaluation");
+    expect(actions.startEvaluation).toHaveBeenCalledOnce();
+  });
+
   it("requires a valid role, restores saved progress, and can skip both optional steps", async () => {
     await render();
     expect(heading()).toBe("Target role");
@@ -486,7 +645,7 @@ describe("candidate evaluation setup", () => {
     expect(review?.textContent).toContain("Target role · required");
     expect(review?.textContent).toContain("Ownership unverified");
     expect(review?.textContent).toContain("No resume uploaded");
-    expect(button("Submit evaluation").disabled).toBe(false);
+    expect(button("Start Evaluation").disabled).toBe(false);
     await click("Previous");
     expect(heading()).toBe("Data permissions");
     const step = container.querySelector<HTMLSelectElement>("nav select")!;
@@ -527,12 +686,12 @@ describe("candidate evaluation setup", () => {
     await click("Confirm");
     expect(button("Grant Recruiter Resume Access")).toBeTruthy();
     await click("Continue");
-    expect(button("Submit evaluation").disabled).toBe(true);
+    expect(button("Start Evaluation").disabled).toBe(true);
     await click("Review data permissions");
     await click("Grant Data Collection & Evaluation");
     await click("Continue");
     await act(async () => {
-      const submit = button("Submit evaluation");
+      const submit = button("Start Evaluation");
       submit.click();
       submit.click();
     });
@@ -554,7 +713,7 @@ describe("candidate evaluation setup", () => {
       }),
     );
     expect(container.textContent).toContain("Queued");
-    expect(container.textContent).not.toContain("Submit evaluation");
+    expect(container.textContent).not.toContain("Start Evaluation");
   });
 
   it("polls active work, offers manual fallback, and respects a retry cooldown", async () => {
@@ -596,6 +755,7 @@ describe("candidate evaluation setup", () => {
         manualFallbackPlatforms: ["leetcode" as const],
       };
       vi.mocked(actions.readEvaluation)
+        .mockResolvedValueOnce({ data: props.evaluation })
         .mockResolvedValueOnce({ status: 503, error: "Status unavailable" })
         .mockResolvedValue({ data: failed });
       vi.mocked(actions.startEvaluation).mockResolvedValue({
@@ -610,10 +770,10 @@ describe("candidate evaluation setup", () => {
       await act(() => vi.advanceTimersByTimeAsync(4000));
       expect(container.textContent).toContain("Evaluation failed");
       expect(button("Add LeetCode stats")).toBeTruthy();
-      await click("Retry evaluation");
-      expect(button("Retry evaluation").disabled).toBe(true);
+      await click("Start Evaluation");
+      expect(button("Start Evaluation").disabled).toBe(true);
       await act(() => vi.advanceTimersByTimeAsync(12000));
-      expect(button("Retry evaluation").disabled).toBe(false);
+      expect(button("Start Evaluation").disabled).toBe(false);
     } finally {
       vi.useRealTimers();
     }

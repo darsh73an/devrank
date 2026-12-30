@@ -113,7 +113,7 @@ export function Alert({
     <div
       role="alert"
       className={clsx(
-        "flex gap-3 rounded-lg border px-3 py-2.5 text-sm",
+        "flex gap-3 rounded-xl border px-4 py-3 text-sm",
         container,
         className,
       )}

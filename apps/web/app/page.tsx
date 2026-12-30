@@ -4,6 +4,7 @@ import { PublicFooter } from "../components/nav/PublicFooter";
 import Link from "../components/nav/GuardedLink";
 import { Icon, type IconName } from "../components/ui/Icon";
 import { clerkConfigured } from "../lib/auth-config";
+import { WeightPreview } from "../components/WeightPreview";
 
 const workflow = [
   {
@@ -35,7 +36,9 @@ export default async function HomePage() {
         <section className="landing-hero border-b border-line">
           <div className="site-container landing-hero-grid">
             <div>
-              <h1>Developer evaluations backed by real work</h1>
+              <h1>
+                Developer evaluations backed by <span>real work.</span>
+              </h1>
               <p className="mt-4 max-w-lg text-base leading-relaxed text-foreground-muted">
                 DevRank turns coding profiles and project evidence into
                 role-specific assessments. Developers choose what to share.
@@ -59,47 +62,7 @@ export default async function HomePage() {
                 </Link>
               </div>
             </div>
-            <section
-              className="ui-card p-4 sm:p-6"
-              aria-labelledby="assessment-contents"
-            >
-              <header className="mb-1 flex items-center gap-3 border-b border-line pb-4">
-                <span className="icon-tile">
-                  <Icon name="file" />
-                </span>
-                <h2 id="assessment-contents" className="text-lg">
-                  What an assessment shows
-                </h2>
-              </header>
-              <dl className="divide-y divide-line text-sm">
-                <div className="space-y-1 py-3">
-                  <dt>Developer Score</dt>
-                  <dd className="text-foreground-muted">
-                    A breakdown of how each component contributes for your role.
-                  </dd>
-                </div>
-                <div className="space-y-1 py-3">
-                  <dt>Role readiness</dt>
-                  <dd className="text-foreground-muted">
-                    How the available evidence meets the role’s assessment
-                    rules.
-                  </dd>
-                </div>
-                <div className="space-y-1 py-3">
-                  <dt>Evidence quality</dt>
-                  <dd className="text-foreground-muted">
-                    What DevRank could observe, where the data came from and
-                    where there are gaps.
-                  </dd>
-                </div>
-              </dl>
-              <Link
-                className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent underline underline-offset-4"
-                href="/methodology"
-              >
-                Explore the scoring methodology <Icon name="arrow" />
-              </Link>
-            </section>
+            <WeightPreview />
           </div>
         </section>
         <section
@@ -111,17 +74,60 @@ export default async function HomePage() {
           </h2>
           <ol className="mt-4 grid gap-3 md:grid-cols-3">
             {workflow.map(({ icon, title, detail }) => (
-              <li key={title} className="ui-card flex items-start gap-3 p-4">
+              <li
+                key={title}
+                className="ui-card grid content-start gap-4 p-5 sm:p-6"
+              >
                 <span className="icon-tile">
                   <Icon name={icon} />
                 </span>
                 <div>
-                  <h3 className="text-sm">{title}</h3>
+                  <h3 className="text-lg tracking-tight">{title}</h3>
                   <p className="mt-1 text-sm text-foreground-muted">{detail}</p>
                 </div>
               </li>
             ))}
           </ol>
+        </section>
+        <section
+          className="site-container pb-10"
+          aria-labelledby="assessment-contents"
+        >
+          <header className="mb-1 flex items-center gap-3 border-b border-line pb-4">
+            <span className="icon-tile">
+              <Icon name="file" />
+            </span>
+            <h2 id="assessment-contents" className="text-lg">
+              What an assessment shows
+            </h2>
+          </header>
+          <dl className="grid gap-4 text-sm md:grid-cols-3">
+            <div className="space-y-1 py-3">
+              <dt className="font-semibold">Developer Score</dt>
+              <dd className="text-foreground-muted">
+                A breakdown of how each component contributes for your role.
+              </dd>
+            </div>
+            <div className="space-y-1 py-3">
+              <dt className="font-semibold">Role readiness</dt>
+              <dd className="text-foreground-muted">
+                How the available evidence meets the role’s assessment rules.
+              </dd>
+            </div>
+            <div className="space-y-1 py-3">
+              <dt className="font-semibold">Evidence quality</dt>
+              <dd className="text-foreground-muted">
+                What DevRank could observe, where the data came from and where
+                there are gaps.
+              </dd>
+            </div>
+          </dl>
+          <Link
+            className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent underline underline-offset-4"
+            href="/methodology"
+          >
+            Explore the scoring methodology <Icon name="arrow" />
+          </Link>
         </section>
         <section
           className="border-t border-line bg-surface"

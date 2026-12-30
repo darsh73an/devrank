@@ -184,7 +184,7 @@ Data collection consent gates evaluation. Recruiter discovery and resume sharing
 - **Verify:** Role-based route protection and production `next build` succeed.
 
 ### Day 27 — Candidate Onboarding, Verification, Resume Upload & Consent UI
-- Build the signed-in candidate wizard in this order. Select a target role (`SDE`, `Frontend`, `Backend`, `Full Stack`), set up a profile, link coding platforms (GitHub, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), and CodeChef), verify supported accounts, optionally upload a PDF resume, optionally add live project links, and review granular consent controls. Retain the manual fallback modal for platform stats.
+- Build the signed-in candidate wizard in this order. Select a target role (`SDE`, `Frontend`, `Backend`, `Full Stack`), set up a profile, link coding platforms (GitHub, GitLab, LeetCode, Codeforces, Codewars, AtCoder, GeeksforGeeks (`gfg`), CodeChef and HackerRank), verify supported accounts, optionally upload a PDF resume, optionally add live project links, and review granular consent controls. Retain the manual fallback modal for platform stats.
 - Integrate the Day 23 resume APIs for upload, validation feedback, and deletion. Make the resume and live project link steps skippable. Keep resume sharing off by default with a dedicated grant and revoke control.
 - **Verify:** Component and integration tests cover form validation, verification state updates, upload and deletion, skipping either optional step, and independent consent controls.
 
@@ -198,12 +198,21 @@ Data collection consent gates evaluation. Recruiter discovery and resume sharing
 
 ### Day 30 — End-to-End Integration, Security & Final Release Audit
 
-- **Local verification passed.** All five mandatory checks passed with 502 tests. Nine migrations applied to a fresh local PostgreSQL database. Audited Clerk identity binding, role selection, recruiter ownership and candidate consent, outbound request safety, private documents, and advisory score isolation.
+- **Day 30 historical checkpoint.** All five mandatory checks passed with 502 tests at that revision. Nine migrations applied to a fresh local PostgreSQL database. Audited Clerk identity binding, role selection, recruiter ownership and candidate consent, outbound request safety, private documents, and advisory score isolation.
 - **Redis caching target met.** Controlled equivalent workloads made 55 cold and 10 warm outbound HTTP requests, a reduction of 81.82%.
 - **Evaluation concurrency target met.** 100 simultaneous requests admitted one evaluation. The other 99 received conflicts. One run, one BullMQ job and one execution were observed, with zero duplicates.
 - **Release acceptance pending.** Days 26–30 still require configured Clerk accounts and live candidate/recruiter journeys, plus OpenAI provider verification for Day 30. The audit records test conditions, browser coverage, and remaining deployment prerequisites. [Day 30 audit](docs/RELEASE-AUDIT.md)
 
 ---
+
+## Follow-up work after Day 30
+
+### Evaluation recovery and appearance
+
+- Recheck evaluation status when candidates enter the final setup step. Show the active run that blocks admission, refresh after a conflict and let candidates start again after completion or failure, subject to cooldowns.
+- Report missing worker heartbeats on delayed runs. Reconcile unfinished runs with terminal queue jobs under the candidate lease and preserve previous assessments.
+- Apply Midnight Bento and Misty Violet across public and signed-in screens. Verify theme persistence, keyboard navigation, responsive layouts and the home page's role weight preview.
+- Record local verification in [PROGRESS.md](PROGRESS.md). Provider-backed release checks remain open.
 
 ## 3. Mandatory Daily Completion Report Format (For `PROGRESS.md`)
 

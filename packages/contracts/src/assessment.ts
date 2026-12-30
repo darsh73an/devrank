@@ -59,6 +59,7 @@ export const CollectionStatusResponseSchema = z.object({
   candidateProfileId: IdSchema,
   collectionStatus: CollectionStatusSchema,
   latestRun: CollectionRunSchema.nullable(),
+  workerOnline: z.boolean().optional(),
   progressPercentage: z.number().min(0).max(100),
   logs: z.array(CollectionEventLogSchema),
   manualFallbackPlatforms: z.array(PlatformSchema),

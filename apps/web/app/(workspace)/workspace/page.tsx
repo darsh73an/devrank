@@ -37,13 +37,12 @@ export default async function WorkspacePage({
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <Link
-                className="ui-card flex items-start gap-3 p-4 hover:bg-surface-muted"
+                className="ui-card flex items-start gap-4 p-5 hover:bg-surface-muted"
                 href="/workspace/applications"
               >
-                <Icon
-                  name="briefcase"
-                  className="mt-1 shrink-0 text-foreground-muted"
-                />
+                <span className="icon-tile">
+                  <Icon name="briefcase" />
+                </span>
                 <div className="space-y-1">
                   <h2 className="font-semibold">Recruiter applications</h2>
                   <p className="text-sm text-foreground-muted">
@@ -53,13 +52,12 @@ export default async function WorkspacePage({
                 <Icon name="arrow" className="ml-auto mt-1 shrink-0" />
               </Link>
               <Link
-                className="ui-card flex items-start gap-3 p-4 hover:bg-surface-muted"
+                className="ui-card flex items-start gap-4 p-5 hover:bg-surface-muted"
                 href="/workspace/support"
               >
-                <Icon
-                  name="inbox"
-                  className="mt-1 shrink-0 text-foreground-muted"
-                />
+                <span className="icon-tile">
+                  <Icon name="inbox" />
+                </span>
                 <div className="space-y-1">
                   <h2 className="font-semibold">Support tickets</h2>
                   <p className="text-sm text-foreground-muted">

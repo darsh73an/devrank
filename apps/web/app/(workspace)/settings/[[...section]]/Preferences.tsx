@@ -141,8 +141,8 @@ export function NotificationSettings({
 }
 
 const themes = [
-  { value: "light", label: "Light", icon: "sun" },
-  { value: "dark", label: "Dark", icon: "moon" },
+  { value: "light", label: "Misty Violet", icon: "sun" },
+  { value: "dark", label: "Midnight Bento", icon: "moon" },
   { value: "system", label: "System", icon: "monitor" },
 ] as const satisfies readonly {
   value: "light" | "dark" | "system";
@@ -161,7 +161,7 @@ export function AppearanceSettings() {
         {themes.map(({ value, label, icon }) => (
           <label
             key={value}
-            className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border border-control p-3 has-checked:border-accent has-checked:bg-surface-muted"
+            className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border border-control p-3 has-checked:border-accent has-checked:bg-accent-subtle"
           >
             <input
               type="radio"

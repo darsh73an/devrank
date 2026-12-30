@@ -12,7 +12,15 @@ DevRank helps developers and recruiters assess engineering evidence that is scat
 - **Account settings** are available from the account menu for candidates, recruiters and admins. Open `/settings` to manage account information with Clerk, edit eligible privacy and developer platform settings, manage in-app notification preferences, choose a theme, download personal data or request deletion through support. On narrow screens, open the section selector under Account settings to switch sections. [Account settings and API](docs/ARCHITECTURE.md#account-settings)
 - **Notifications** appear in the authenticated header and at `/notifications`. The inbox supports category filters, unread counts, mark-as-read actions and deletion. Optional updates use the existing opt-in preferences. The existing worker delivers committed events from PostgreSQL, and inbox items expire after 90 days. [Notification events, endpoints, and delivery](docs/ARCHITECTURE.md#notification-centre)
 
+## Appearance
+
+Midnight Bento (dark) and Misty Violet (light) share the same page layouts and controls. Use the header toggle to switch palettes, or select **System** under **Settings → Appearance** to follow your device. DevRank saves the choice in this browser and applies it before first paint.
+
+Shared color, surface and control tokens live in `apps/web/app/globals.css`. The home page’s interactive scoring breakdown uses the same role metadata as Methodology.
+
 ## Stack and architecture
+
+[System architecture diagram (SVG)](docs/DevRank-Architecture.svg) · [High-resolution PNG](docs/DevRank-Architecture.png)
 
 | Layer | Technology |
 | --- | --- |

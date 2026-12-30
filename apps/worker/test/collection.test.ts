@@ -2,7 +2,7 @@ import { pendingCollectionPipeline } from "@devrank/api/collection";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { CodeAnalysisReportSchema } from "@devrank/contracts";
-import { QueueEvents } from "bullmq";
+import { QueueEvents, Worker } from "bullmq";
 import { setTimeout as delay } from "node:timers/promises";
 import Redis from "ioredis";
 import {
@@ -616,6 +616,59 @@ describe("BullMQ collection with PostgreSQL and Redis", () => {
         ],
       },
     });
+  });
+
+  it("recovers an unfinished scan with a completed queue job only after its lease ends", async () => {
+    const runtime = await setup({}, { stalledIntervalMs: 60_000 });
+    const id = await candidate();
+    const run = await createRun(id);
+    const job = await runtime.enqueue(run.id);
+    // Simulate a queue completion without the corresponding database transition.
+    const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
+    const detached = new Worker(runtime.queue.name, null, {
+      autorun: false,
+      connection,
+      prefix: runtime.queue.opts.prefix,
+    });
+    try {
+      const token = randomUUID();
+      const claimed = await detached.getNextJob(token, { block: false });
+      expect(claimed.id).toBe(job.id);
+      await claimed.moveToCompleted(null, token, false);
+    } finally {
+      await detached.close();
+      connection.disconnect();
+    }
+    await prisma.collectionRun.update({
+      where: { id: run.id },
+      data: {
+        status: "scanning",
+        startedAt: new Date(0),
+        updatedAt: new Date(0),
+      },
+    });
+    const leaseKey = runtime.queue.toKey("candidate:" + digest(id));
+    await runtime.redis.set(leaseKey, "held", "PX", 60_000);
+    const worker = await runtime.start();
+    await worker.reconcileInterruptedRuns();
+    expect((await status(run.id)).run.status).toBe("scanning");
+    expect(await runtime.redis.get(leaseKey)).toBe("held");
+    await runtime.redis.del(leaseKey);
+    await worker.reconcileInterruptedRuns();
+    await worker.reconcileInterruptedRuns();
+    const result = await status(run.id);
+    expect(result.run).toMatchObject({
+      status: "failed",
+      errorMessage: "stalled",
+      completedAt: expect.any(Date),
+    });
+    expect(
+      result.state.logs.filter((entry) => entry.step === "failed"),
+    ).toHaveLength(1);
+    expect(await runtime.queue.getWaitingCount()).toBe(0);
+    expect(
+      await prisma.collectionRun.count({ where: { candidateProfileId: id } }),
+    ).toBe(1);
   });
 
   it("recovers a pending PostgreSQL run whose Redis job was lost", async () => {

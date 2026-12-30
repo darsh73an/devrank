@@ -512,11 +512,11 @@ export function JobsView({
         </Button>
       </form>
       {items.length ? (
-        <ul className="divide-y divide-line">
+        <ul className="grid gap-3 lg:grid-cols-2">
           {items.map((listing) => (
             <li
               key={listing.id}
-              className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+              className="flex min-w-0 flex-col justify-between gap-5 rounded-xl border border-line bg-canvas p-4"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">

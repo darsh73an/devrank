@@ -137,7 +137,7 @@ export default async function CandidateDashboard({
         }
       />
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+      <div className="dashboard-bento">
         <section
           id="assessment-overview"
           className="min-w-0 scroll-mt-20 space-y-3"
@@ -268,7 +268,7 @@ export default async function CandidateDashboard({
         </Alert>
       )}
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+      <div className="dashboard-bento">
         <div className="min-w-0 space-y-4">
           <ScoreProgression report={report} role={actualRole} />
           {score && report && <AssessmentComparison report={report} />}

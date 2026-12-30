@@ -11,7 +11,7 @@ import "./globals.css";
 const clerkAppearance = {
   cssLayerName: "clerk",
   variables: {
-    borderRadius: "0.5rem",
+    borderRadius: "var(--radius-control)",
     colorPrimary: "var(--color-brand)",
     colorPrimaryForeground: "var(--color-brand-foreground)",
     colorBackground: "var(--color-bg-subtle)",

@@ -98,7 +98,7 @@ export function Tooltip({
               top: point.top,
               transform: point.above ? "translateY(-100%)" : undefined,
             }}
-            className="fixed z-[110] w-60 max-w-[calc(100vw-24px)] rounded-md border border-line bg-surface p-2 text-xs font-normal text-foreground shadow-lg"
+            className="fixed z-[110] w-60 max-w-[calc(100vw-24px)] rounded-lg border border-line bg-foreground px-3 py-2 text-xs font-normal text-surface shadow-[var(--shadow-raised)]"
           >
             {text}
           </span>,

@@ -100,6 +100,12 @@ export function startCollectionWorker(options: {
   } = options;
   const queuePrefix = queue.opts.prefix ?? collectionQueuePrefix;
   const prefix = `${queuePrefix}:${collectionQueueName}`;
+  const acquireLease = (candidateProfileId: string) =>
+    acquireCandidateLease(
+      control,
+      `${prefix}:candidate:${digest(candidateProfileId)}`,
+      config.lockMs,
+    );
 
   async function process(
     job: Job<Payload, void, "collect">,
@@ -136,11 +142,7 @@ export function startCollectionWorker(options: {
       throw new UnrecoverableError("invalid_job");
     const { candidateProfileId } = initial;
     const scope = { collectionRunId, candidateProfileId };
-    const lease = await acquireCandidateLease(
-      control,
-      `${prefix}:candidate:${digest(candidateProfileId)}`,
-      config.lockMs,
-    );
+    const lease = await acquireLease(candidateProfileId);
     if (!lease) return deferForLease();
     const signal = workerSignal
       ? AbortSignal.any([workerSignal, lease.signal])
@@ -387,14 +389,11 @@ export function startCollectionWorker(options: {
     },
   );
 
-  async function reconcileFailed(job: Job<Payload, void, "collect">) {
+  async function reconcileTerminal(job: Job<Payload, void, "collect">) {
     const id = IdSchema.safeParse(job.data?.collectionRunId);
-    if (
-      !id.success ||
-      job.id !== collectionJobId(id.data) ||
-      (await job.getState()) !== "failed"
-    )
-      return;
+    if (!id.success || job.id !== collectionJobId(id.data)) return;
+    const outcome = await job.getState();
+    if (outcome !== "failed" && outcome !== "completed") return;
     const run = await client.collectionRun.findUnique({
       where: { id: id.data },
       select: { candidateProfileId: true, status: true, metadata: true },
@@ -404,16 +403,30 @@ export function startCollectionWorker(options: {
     if (state.queuePrefix !== queuePrefix) return;
     const prior = state.lastFailure;
     const failure: Failure =
+      outcome === "completed" ||
       job.failedReason === "job stalled more than allowable limit"
         ? { code: "stalled" }
         : (failureSchema.safeParse({
             code: job.failedReason,
             attempt: prior?.attempt,
           }).data ?? { code: "worker_error" });
-    await createCollectionState(client, {
-      candidateProfileId: run.candidateProfileId,
-      collectionRunId: id.data,
-    }).fail(failure);
+    // A finished job cannot advance an unfinished run. Never infer success
+    // without the worker's score checkpoint, or interrupt a live lease holder.
+    const lease = await acquireLease(run.candidateProfileId);
+    if (!lease) return;
+    try {
+      if ((await job.getState()) !== outcome) return;
+      await createCollectionState(
+        client,
+        {
+          candidateProfileId: run.candidateProfileId,
+          collectionRunId: id.data,
+        },
+        lease.assertActive,
+      ).fail(failure);
+    } finally {
+      await lease.release().catch(() => onError("lease_release_error"));
+    }
   }
 
   const reconciliation = new Set<Promise<void>>();
@@ -445,7 +458,7 @@ export function startCollectionWorker(options: {
       for (const { id, metadata, status } of runs) {
         try {
           const job = await queue.getJob(collectionJobId(id));
-          if (job) await reconcileFailed(job);
+          if (job) await reconcileTerminal(job);
           else {
             const retryAt = readCollectionState(metadata, status).state
               .lastFailure?.retryAt;
@@ -462,7 +475,7 @@ export function startCollectionWorker(options: {
 
   worker.on("error", () => onError("worker_error"));
   worker.on("failed", (job) => {
-    if (job) track(reconcileFailed(job));
+    if (job) track(reconcileTerminal(job));
   });
   void worker.run().catch(() => onError("worker_error"));
   const timer = setInterval(
