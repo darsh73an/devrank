@@ -6,6 +6,7 @@ import { useLinkStatus } from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { Icon } from "../ui/Icon";
+import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { Tooltip } from "../ui/Tooltip";
 import { AccountMenu } from "./AccountMenu";
 import { Brand } from "./Brand";
@@ -26,7 +27,7 @@ function DestinationIcon({
   return pending ? (
     <span role="status">
       <span className="sr-only">Loading {label}…</span>
-      <span className="block size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />
+      <LoadingIndicator />
     </span>
   ) : (
     <Icon name={icon} />

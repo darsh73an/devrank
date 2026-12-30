@@ -799,11 +799,38 @@
 }
 
 @layer components {
+  .loading-indicator {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 1rem;
+    height: 1rem;
+
+    & > span {
+      width: 3px;
+      height: 0.875rem;
+      border-radius: 999px;
+      background: currentColor;
+      transform: scaleY(0.5);
+    }
+
+    & > span:nth-child(2) {
+      transform: scaleY(1);
+      animation-delay: 120ms;
+    }
+
+    & > span:nth-child(3) {
+      animation-delay: 240ms;
+    }
+  }
+
   .navigation-progress {
     position: fixed;
     z-index: 45;
     inset: var(--site-header-height, 0px) 0 auto;
-    height: 2px;
+    height: 3px;
     pointer-events: none;
     overflow: hidden;
     background: var(--color-brand);
@@ -814,30 +841,61 @@
   .navigation-progress[data-pending],
   body:has([data-route-loading]:not([hidden] *)) .navigation-progress {
     opacity: 1;
-    background: var(--color-brand-subtle);
     transition-duration: 70ms;
-
-    &::after {
-      content: "";
-      display: block;
-      width: 45%;
-      height: 100%;
-      background: var(--color-brand);
-      animation: navigation-sweep 1.25s ease-in-out infinite alternate;
-    }
   }
 
-  @keyframes navigation-sweep {
-    to {
-      transform: translateX(123%);
+  @media (prefers-reduced-motion: no-preference) {
+    .loading-indicator > span {
+      animation-name: loading-bar;
+      animation-duration: 900ms;
+      animation-timing-function: ease-in-out;
+      animation-iteration-count: infinite;
+    }
+
+    .loading-placeholder {
+      --loading-highlight: color-mix(
+        in srgb,
+        var(--color-brand) 15%,
+        transparent
+      );
+    }
+
+    .loading-placeholder,
+    .navigation-progress[data-pending],
+    body:has([data-route-loading]:not([hidden] *)) .navigation-progress {
+      background-image: linear-gradient(
+        100deg,
+        transparent 35%,
+        var(--loading-highlight, var(--color-brand-foreground)) 50%,
+        transparent 65%
+      );
+      background-size: 200% 100%;
+      animation: loading-sweep 1.6s ease-in-out infinite;
+    }
+
+    @keyframes loading-bar {
+      0%,
+      100% {
+        transform: scaleY(0.35);
+      }
+      50% {
+        transform: scaleY(1);
+      }
+    }
+
+    @keyframes loading-sweep {
+      from {
+        background-position: 100% 0;
+      }
+      to {
+        background-position: 0 0;
+      }
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .navigation-progress,
-    .navigation-progress::after {
+    .navigation-progress {
       transition: none;
-      animation: none !important;
     }
   }
 }
